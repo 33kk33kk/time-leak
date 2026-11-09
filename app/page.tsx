@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 import { useLife } from "@/components/LifeProvider";
 import { useBgm } from "@/components/BgmProvider";
@@ -116,7 +115,7 @@ export default function HomePage() {
   }, [life.ready, life.flash, life.holdings]);
 
   useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 250);
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, []);
 
@@ -228,21 +227,11 @@ export default function HomePage() {
 
   return (
     <div className="relative overflow-hidden px-4 py-6">
-      <motion.section
-        initial={{ opacity: 0, y: 18 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-        className="relative"
-      >
+      <section className="relative">
         <p className="font-display text-7xl leading-[0.8] tracking-[0.08em] text-[color:var(--ink)]">
           {t("brand")}
         </p>
-        <motion.div
-          initial={{ opacity: 0, x: -8 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ delay: 0.12, duration: 0.4 }}
-          className="mt-4 flex flex-wrap items-center gap-2"
-        >
+        <div className="mt-4 flex flex-wrap items-center gap-2">
           {prestige.titleId ? (
             <span
               className="font-prestige px-2.5 py-1 text-[12px] font-semibold tracking-wide text-[color:var(--death-ink)]"
@@ -262,16 +251,11 @@ export default function HomePage() {
             {t("prestigeWastedLabel")}{" "}
             {formatDurationSeconds(prestige.wastedT, locale)}
           </span>
-        </motion.div>
+        </div>
         <p className="eyebrow mt-5">{t("homeStatusTitle")}</p>
-      </motion.section>
+      </section>
 
-      <motion.section
-        initial={{ opacity: 0, y: 14 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.1, duration: 0.45 }}
-        className="relative mt-5 grid grid-cols-2 gap-2.5"
-      >
+      <section className="relative mt-5 grid grid-cols-2 gap-2.5">
         <div className="panel px-3 py-3">
           <p className="eyebrow">{t("homeLivedLabel")}</p>
           <p className="mt-2 font-mono text-lg tabular-nums text-[color:var(--ink)]">
@@ -300,14 +284,9 @@ export default function HomePage() {
                 : formatCountdownClock(life.displayMs)}
           </p>
         </div>
-      </motion.section>
+      </section>
 
-      <motion.section
-        initial={{ opacity: 0, y: 14 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.16, duration: 0.45 }}
-        className="panel relative mt-8"
-      >
+      <section className="panel relative mt-8">
         <div className="panel-head flex items-center justify-between gap-2">
           <p className="eyebrow">{t("homePortfolioBoard")}</p>
           <p className="font-mono text-[11px] tabular-nums text-[color:var(--gain)]">
@@ -368,14 +347,9 @@ export default function HomePage() {
         <p className="border-t border-[color:var(--line)] px-3 py-1.5 text-[10px] text-[color:var(--muted)]">
           {t("homeIncomeHint")} · {t("homeShareOfTotal")}
         </p>
-      </motion.section>
+      </section>
 
-      <motion.section
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.2, duration: 0.4 }}
-        className="relative mt-8"
-      >
+      <section className="relative mt-8">
         <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
           {t("homeAchievementsTitle")}
         </p>
@@ -430,16 +404,11 @@ export default function HomePage() {
             </p>
           </div>
         </div>
-      </motion.section>
+      </section>
 
       <PrestigeShop onChange={setPrestige} />
 
-      <motion.section
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.26, duration: 0.4 }}
-        className="relative mt-8"
-      >
+      <section className="relative mt-8">
         <button
           type="button"
           onClick={() => {
@@ -452,14 +421,9 @@ export default function HomePage() {
           {showRankings ? t("homeHideRankings") : t("homeViewRankings")}
         </button>
 
-        <AnimatePresence>
+        
           {showRankings ? (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              className="overflow-hidden"
-            >
+            <div className="overflow-hidden">
               <div className="mt-4">
                 {rankingsLoading ? (
                   <p className="font-mono text-sm text-[color:var(--muted)]">
@@ -482,18 +446,12 @@ export default function HomePage() {
                   />
                 )}
               </div>
-            </motion.div>
+            </div>
           ) : null}
-        </AnimatePresence>
-      </motion.section>
+        
+      </section>
 
-      <motion.section
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.32, duration: 0.4 }}
-        className="relative mt-10 border-t border-[color:var(--line)] pt-6"
-        id="settings"
-      >
+      <section className="relative mt-10 border-t border-[color:var(--line)] pt-6">
         <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
           {t("homeSettingsTitle")}
         </p>
@@ -612,7 +570,7 @@ export default function HomePage() {
         <p className="mt-4 text-xs leading-relaxed text-[color:var(--muted)]">
           {t("homeSyncHint")}
         </p>
-      </motion.section>
+      </section>
     </div>
   );
 }

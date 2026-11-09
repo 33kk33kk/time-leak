@@ -2,12 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { motion } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 import { LifeChip } from "@/components/LifeChip";
 import { DeathOverlay } from "@/components/DeathOverlay";
 import { SceneAtmosphere } from "@/components/SceneAtmosphere";
-import { springSnappy } from "@/lib/motion";
 
 export function AppChrome({ children }: { children: React.ReactNode }) {
   const { t } = useI18n();
@@ -39,14 +37,9 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
             prefetch={false}
             className="group relative shrink-0"
           >
-            <motion.span
-              initial={{ opacity: 0, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={springSnappy}
-              className="font-display text-[1.85rem] leading-none tracking-[0.12em] text-[color:var(--ink)]"
-            >
+            <span className="font-display text-[1.85rem] leading-none tracking-[0.12em] text-[color:var(--ink)]">
               {t("brand")}
-            </motion.span>
+            </span>
             <span
               aria-hidden
               className="absolute -bottom-0.5 left-0 h-px w-full origin-left scale-x-100 bg-[color:var(--accent)] transition group-active:scale-x-75"
@@ -77,15 +70,13 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
                     : "text-[color:var(--muted)] active:text-[color:var(--ink)]"
                 }`}
               >
-                {active ? (
-                  <motion.span
-                    layoutId="tab-pill"
-                    className="absolute inset-0 bg-[color:var(--accent)]"
-                    transition={springSnappy}
-                  />
-                ) : (
-                  <span className="absolute inset-0 bg-[color:var(--surface)]" />
-                )}
+                <span
+                  className={`absolute inset-0 ${
+                    active
+                      ? "bg-[color:var(--accent)]"
+                      : "bg-[color:var(--surface)]"
+                  }`}
+                />
                 <span className="relative z-[1]">{link.label}</span>
               </Link>
             );

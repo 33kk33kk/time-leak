@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 import { useLife } from "@/components/LifeProvider";
 import { SpendLifeConfirmModal } from "@/components/SpendLifeConfirmModal";
@@ -120,12 +120,7 @@ export function PrestigeShop({ onChange }: PrestigeShopProps) {
   }
 
   return (
-    <motion.section
-      initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.22, duration: 0.5 }}
-      className="panel relative mt-8"
-    >
+    <section className="panel relative mt-8">
       <div
         aria-hidden
         className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-[radial-gradient(ellipse_at_20%_0%,rgba(196,30,58,0.18),transparent_70%)]"
@@ -284,7 +279,7 @@ export function PrestigeShop({ onChange }: PrestigeShopProps) {
           />
         ) : null}
       </AnimatePresence>
-    </motion.section>
+    </section>
   );
 }
 

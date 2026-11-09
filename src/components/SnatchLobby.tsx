@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
 import { TimeSnatchArena } from "@/components/TimeSnatchArena";
 import { useI18n } from "@/components/I18nProvider";
 import { useLife } from "@/components/LifeProvider";
@@ -541,17 +540,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
           ? t("snatchLose", { stake: stakeLabel })
           : t("snatchDraw");
     return (
-      <motion.div
-        initial={{ opacity: 0, scale: 0.96 }}
-        animate={{ opacity: 1, scale: 1 }}
-        className={`mx-auto max-w-lg border px-6 py-12 text-center ${
-          phase.outcome === "win"
-            ? "border-[color:var(--gain)] bg-[color:var(--gain)]/10"
-            : phase.outcome === "lose"
-              ? "border-[color:var(--danger)] bg-[color:var(--danger)]/10"
-              : "border-[color:var(--line)] bg-[color:var(--surface)]"
-        }`}
-      >
+      <div>
         <p className="font-display text-5xl tracking-[0.04em] text-[color:var(--ink)]">
           {t("snatchResult")}
         </p>
@@ -578,7 +567,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         >
           {t("snatchReturnLobby")}
         </button>
-      </motion.div>
+      </div>
     );
   }
 
@@ -687,12 +676,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         </div>
       )}
 
-      <motion.section
-        initial={{ opacity: 0, y: 24, scale: 0.96 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ type: "spring", stiffness: 280, damping: 22 }}
-        className="stake-mark relative overflow-hidden border border-[color:var(--accent)]/50 px-5 py-8"
-      >
+      <section className="stake-mark relative overflow-hidden border border-[color:var(--accent)]/50 px-5 py-8">
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_80%_0%,rgba(196,30,58,0.25),transparent_55%)]"
@@ -708,7 +692,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         <p className="relative mt-3 font-mono text-sm tabular-nums text-[color:var(--muted)]">
           {t("snatchPot")}: {formatDurationSeconds(session.stakeT * 2, locale)}
         </p>
-      </motion.section>
+      </section>
 
       <section className="space-y-3">
         <p className="eyebrow">{t("snatchRequirements")}</p>
@@ -843,19 +827,13 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         </div>
       )}
 
-      <AnimatePresence>
+      
         {flash ? (
-          <motion.p
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="text-center text-sm text-[color:var(--danger)]"
-            role="alert"
-          >
+          <p className="text-center text-sm text-[color:var(--danger)]">
             {flash}
-          </motion.p>
+          </p>
         ) : null}
-      </AnimatePresence>
+      
     </div>
   );
 }

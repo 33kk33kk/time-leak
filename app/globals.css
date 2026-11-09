@@ -79,117 +79,61 @@ body > * {
   font-family: var(--font-mono), ui-monospace, monospace;
 }
 
-/* —— Atmospheric layers (used by SceneAtmosphere) —— */
+/* —— Atmospheric layers (cheap: no blur / blend / 3D transforms) —— */
 .bg-atm-base {
-  background:
-    linear-gradient(168deg, #d0d6de 0%, #9aa6b4 38%, #667584 72%, #4e5a68 100%);
+  background: linear-gradient(168deg, #c8d0d8 0%, #8f9aa7 48%, #667584 100%);
 }
 
 .bg-atm-texture {
-  background-image: var(--grid), var(--noise);
-  background-size: 32px 32px, 140px 140px;
+  background-image: var(--grid);
+  background-size: 40px 40px;
 }
 
 .bg-atm-vignette {
   background: radial-gradient(
-    ellipse at 50% 38%,
-    transparent 22%,
-    rgba(18, 21, 26, 0.28) 68%,
-    rgba(12, 14, 18, 0.55) 100%
+    ellipse at 50% 40%,
+    transparent 40%,
+    rgba(18, 21, 26, 0.22) 100%
   );
 }
 
-/* Home — prestige hall: cool stone + blood-cardinal shafts */
 .bg-atm-home-wash {
   background:
-    radial-gradient(980px 620px at 82% -8%, rgba(196, 30, 58, 0.42), transparent 56%),
-    radial-gradient(640px 520px at 6% 108%, rgba(42, 50, 60, 0.4), transparent 52%),
-    linear-gradient(198deg, rgba(248, 250, 252, 0.28) 0%, transparent 42%),
-    linear-gradient(180deg, #c8d0d8 0%, #8e9aa8 55%, #6a7686 100%);
+    radial-gradient(900px 520px at 80% -8%, rgba(196, 30, 58, 0.32), transparent 58%),
+    radial-gradient(640px 480px at 8% 100%, rgba(42, 50, 60, 0.28), transparent 55%);
 }
 
-.bg-atm-home-flare {
-  background: radial-gradient(
-    ellipse at center,
-    rgba(196, 30, 58, 0.34),
-    transparent 70%
-  );
-  filter: blur(3px);
-}
-
-.bg-atm-home-ember {
-  background: radial-gradient(
-    ellipse at center,
-    rgba(26, 74, 114, 0.28),
-    transparent 72%
-  );
-}
-
-/* Invest — market floor: ticker board + perspective floor */
 .bg-atm-invest-wash {
   background:
-    radial-gradient(1100px 560px at 92% -4%, rgba(26, 74, 114, 0.4), transparent 52%),
-    radial-gradient(820px 540px at 8% 96%, rgba(30, 48, 64, 0.38), transparent 54%),
-    linear-gradient(180deg, #b4c0cc 0%, #8492a0 48%, #5c6a78 100%);
+    radial-gradient(1000px 480px at 90% 0%, rgba(26, 74, 114, 0.3), transparent 55%),
+    radial-gradient(720px 440px at 10% 100%, rgba(30, 48, 64, 0.26), transparent 55%);
 }
 
 .bg-atm-invest-board {
-  background:
-    repeating-linear-gradient(
-      90deg,
-      transparent,
-      transparent 39px,
-      rgba(18, 21, 26, 0.08) 39px,
-      rgba(18, 21, 26, 0.08) 40px
-    ),
-    linear-gradient(180deg, rgba(236, 240, 244, 0.34), transparent 78%);
+  background: repeating-linear-gradient(
+    90deg,
+    transparent,
+    transparent 39px,
+    rgba(18, 21, 26, 0.06) 39px,
+    rgba(18, 21, 26, 0.06) 40px
+  );
 }
 
-.bg-atm-invest-floor {
-  background-image: var(--ticks);
-  background-size: 8px 24px;
-  opacity: 0.75;
-  mask-image: linear-gradient(180deg, transparent 10%, black 65%);
-}
-
-.bg-atm-invest-perspective {
-  background:
-    linear-gradient(180deg, transparent, rgba(18, 21, 26, 0.32)),
-    var(--floor);
-  background-size: auto, 64px 64px;
-  transform: perspective(420px) rotateX(58deg);
-  transform-origin: 50% 100%;
-  opacity: 0.78;
-}
-
-/* Snatch — arena tension: cooler slate stage, hot blood wash, edge vignette */
 .bg-atm-snatch-wash {
-  background:
-    linear-gradient(180deg, #7a8490 0%, #58626e 36%, #3a4450 100%);
+  background: linear-gradient(180deg, #7a8490 0%, #58626e 40%, #3a4450 100%);
 }
 
 .bg-atm-snatch-hot {
   background:
-    radial-gradient(760px 520px at 50% 6%, rgba(196, 30, 58, 0.52), transparent 56%),
-    radial-gradient(520px 360px at 18% 62%, rgba(138, 20, 40, 0.22), transparent 60%),
-    radial-gradient(980px 640px at 50% 110%, rgba(10, 12, 16, 0.55), transparent 50%);
-}
-
-.bg-atm-snatch-slash {
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(196, 30, 58, 0.2),
-    transparent
-  );
+    radial-gradient(720px 460px at 50% 8%, rgba(196, 30, 58, 0.42), transparent 58%),
+    radial-gradient(900px 560px at 50% 110%, rgba(10, 12, 16, 0.45), transparent 52%);
 }
 
 .bg-atm-snatch-vignette {
   background: radial-gradient(
-    ellipse at 50% 40%,
-    transparent 18%,
-    rgba(10, 12, 16, 0.38) 66%,
-    rgba(4, 6, 8, 0.7) 100%
+    ellipse at 50% 42%,
+    transparent 30%,
+    rgba(10, 12, 16, 0.45) 100%
   );
 }
 
@@ -257,7 +201,6 @@ body > * {
     overflow: hidden;
     border: 1px solid var(--line);
     background: var(--market-panel);
-    backdrop-filter: blur(6px);
   }
 
   .panel-head {
@@ -275,34 +218,9 @@ body > * {
   .chrome-glass {
     background: linear-gradient(
       180deg,
-      rgba(236, 240, 244, 0.92),
-      rgba(197, 204, 212, 0.84)
+      rgba(236, 240, 244, 0.96),
+      rgba(197, 204, 212, 0.92)
     );
-    backdrop-filter: blur(16px) saturate(1.12);
-  }
-
-  .life-pulse {
-    animation: life-pulse 2.8s ease-in-out infinite;
-  }
-
-  .scanline {
-    background: repeating-linear-gradient(
-      0deg,
-      transparent,
-      transparent 2px,
-      rgba(18, 21, 26, 0.035) 2px,
-      rgba(18, 21, 26, 0.035) 4px
-    );
-  }
-}
-
-@keyframes life-pulse {
-  0%,
-  100% {
-    box-shadow: inset 0 0 0 1px rgba(196, 30, 58, 0.18);
-  }
-  50% {
-    box-shadow: inset 0 0 0 1px rgba(196, 30, 58, 0.42);
   }
 }
 
@@ -316,38 +234,3 @@ body:has([data-mood="snatch"]) .chrome-glass,
   );
 }
 
-/* Soft ambient drift — depth without distracting from UI */
-@keyframes atm-drift {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(1.5%, -1%, 0) scale(1.03);
-  }
-}
-
-@keyframes atm-pulse-hot {
-  0%,
-  100% {
-    opacity: 0.85;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-.atm-drift {
-  animation: atm-drift 18s ease-in-out infinite;
-}
-
-.atm-pulse-hot {
-  animation: atm-pulse-hot 5.5s ease-in-out infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .atm-drift,
-  .atm-pulse-hot {
-    animation: none;
-  }
-}

@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
-import { useLife } from "@/components/LifeProvider";
+import { useLife, useLifeDisplayMs } from "@/components/LifeProvider";
 import {
   formatCountdownClock,
   formatDeltaSeconds,
@@ -17,6 +16,7 @@ import {
 export function LifeChip({ compact = false }: { compact?: boolean }) {
   const { t, locale } = useI18n();
   const life = useLife();
+  const displayMs = useLifeDisplayMs(life.ready && !life.isDead);
   const [flairId, setFlairId] = useState<PrestigeItemId | null>(null);
 
   useEffect(() => {
@@ -54,9 +54,8 @@ export function LifeChip({ compact = false }: { compact?: boolean }) {
   const accent = flair?.accent;
 
   return (
-    <motion.div
-      layout
-      className={`life-pulse relative flex items-center gap-2 border bg-[color:var(--chip-bg)] px-2.5 py-1.5 ${
+    <div
+      className={`relative flex items-center gap-2 border bg-[color:var(--chip-bg)] px-2.5 py-1.5 ${
         compact ? "" : "sm:px-3 sm:py-1.5"
       }`}
       style={{
@@ -102,46 +101,23 @@ export function LifeChip({ compact = false }: { compact?: boolean }) {
         }`}
         style={!life.isDead && accent ? { color: accent } : undefined}
       >
-        {life.isDead ? t("lifeTimeUp") : formatCountdownClock(life.displayMs)}
+        {life.isDead ? t("lifeTimeUp") : formatCountdownClock(displayMs)}
       </span>
 
-      <AnimatePresence>
-        {life.flash ? (
-          <motion.span
-            key={life.flash.id}
-            initial={{ opacity: 0, y: 8, scale: 0.88 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-            className={`absolute -bottom-5 right-0 font-mono text-[11px] font-semibold tabular-nums ${
-              positive
-                ? "text-[color:var(--gain)]"
-                : negative
-                  ? "text-[color:var(--danger)]"
-                  : "text-[color:var(--muted)]"
-            }`}
-          >
-            {formatDeltaSeconds(life.flash.deltaT, locale)}
-          </motion.span>
-        ) : null}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {life.flash ? (
-          <motion.span
-            key={`flash-ring-${life.flash.id}`}
-            initial={{ opacity: 0.55 }}
-            animate={{ opacity: 0 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.85 }}
-            className={`pointer-events-none absolute inset-0 ${
-              positive
-                ? "bg-[color:var(--gain)]/18"
-                : "bg-[color:var(--danger)]/22"
-            }`}
-          />
-        ) : null}
-      </AnimatePresence>
-    </motion.div>
+      {life.flash ? (
+        <span
+          key={life.flash.id}
+          className={`absolute -bottom-5 right-0 font-mono text-[11px] font-semibold tabular-nums ${
+            positive
+              ? "text-[color:var(--gain)]"
+              : negative
+                ? "text-[color:var(--danger)]"
+                : "text-[color:var(--muted)]"
+          }`}
+        >
+          {formatDeltaSeconds(life.flash.deltaT, locale)}
+        </span>
+      ) : null}
+    </div>
   );
 }

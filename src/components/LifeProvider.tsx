@@ -41,6 +41,7 @@ type LifeContextValue = {
   error: string | null;
   mode: "mock" | "live" | null;
   deadlineEpochMs: number;
+  /** Floor seconds from durable deadline — updates ~1Hz, not every frame. */
   remainingMs: number;
   remainingTimeT: number;
   isDead: boolean;
@@ -58,11 +59,30 @@ type LifeContextValue = {
   setHoldings: (holdings: PersistedHoldings) => void;
   /** Death reset — fresh 24h mock life. */
   resetAfterDeath: () => void;
-  /** Soft tick value for display (raf-driven). */
+  /**
+   * Soft display ms — same as remainingMs for non-chip consumers.
+   * LifeChip should use `useLifeDisplayMs()` for tenths without thrashing trees.
+   */
   displayMs: number;
 };
 
 const LifeContext = createContext<LifeContextValue | null>(null);
+
+/** Shared deadline for chip-local ticking without Provider setState. */
+const deadlineStore = {
+  epochMs: Date.now() + INITIAL_LIFE_SECONDS * 1_000,
+  listeners: new Set<() => void>(),
+  set(next: number) {
+    this.epochMs = next;
+    this.listeners.forEach((l) => l());
+  },
+  subscribe(listener: () => void) {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  },
+};
 
 export type LifeProviderProps = {
   accessToken?: string;
@@ -78,7 +98,8 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
   );
   const [holdings, setHoldingsState] = useState<PersistedHoldings>(defaultHoldings);
   const [flash, setFlash] = useState<LifeFlash>(null);
-  const [displayMs, setDisplayMs] = useState(INITIAL_LIFE_SECONDS * 1_000);
+  /** Coarse remaining for tree consumers — 1Hz, not rAF. */
+  const [coarseMs, setCoarseMs] = useState(INITIAL_LIFE_SECONDS * 1_000);
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const deadlineRef = useRef(deadlineEpochMs);
   deadlineRef.current = deadlineEpochMs;
@@ -86,9 +107,10 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
   const applyDeadline = useCallback((next: number, persist = true) => {
     setDeadlineEpochMs(next);
     deadlineRef.current = next;
+    deadlineStore.set(next);
     if (persist) writeDeadline(next);
     const snap = remainingFromDeadline(next);
-    setDisplayMs(snap.remainingMs);
+    setCoarseMs(snap.remainingMs);
   }, []);
 
   const setHoldings = useCallback((next: PersistedHoldings) => {
@@ -160,8 +182,6 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
         setMode("mock");
         setReady(true);
 
-        // Soft sync with API when available (live). Mock responses are ignored
-        // so they never reset a durable local deadline back to 24h.
         try {
           const headers: HeadersInit = {};
           if (accessToken) {
@@ -179,9 +199,7 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
             lastCalculatedAt: string;
             mode?: "mock" | "live";
           };
-          // Only trust live authenticated sync to overwrite local deadline.
           if (accessToken && data && !("error" in data)) {
-            // Heuristic: if Supabase env present + token, treat as live.
             syncFromServer({
               remainingTimeT: data.remainingTimeT,
               lastCalculatedAt: data.lastCalculatedAt,
@@ -195,7 +213,6 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
         return;
       }
 
-      // First visit: try API, else seed 24h and persist.
       try {
         const headers: HeadersInit = {};
         if (accessToken) {
@@ -211,7 +228,6 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
             error?: string;
           } | null;
           if (!cancelled) {
-            // Unauthenticated / mock path without stored life: seed locally.
             if (res.status === 401 || !accessToken) {
               const fresh = Date.now() + INITIAL_LIFE_SECONDS * 1_000;
               applyDeadline(fresh, true);
@@ -240,7 +256,6 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
         setReady(true);
       } catch {
         if (cancelled) return;
-        // Server down mid-bootstrap — still seed durable mock life.
         const fresh = Date.now() + INITIAL_LIFE_SECONDS * 1_000;
         applyDeadline(fresh, true);
         setMode("mock");
@@ -254,20 +269,25 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
     };
   }, [accessToken, applyDeadline, syncFromServer]);
 
-  // rAF countdown from durable deadline.
+  // Coarse 1Hz tick for tree consumers (Invest cash, Snatch lobby, Home).
+  // LifeChip uses useLifeDisplayMs() for tenths without Provider setState.
   useEffect(() => {
-    let raf = 0;
-    const tick = () => {
+    const sync = () => {
       const left = Math.max(0, deadlineRef.current - Date.now());
-      setDisplayMs(left);
-      raf = requestAnimationFrame(tick);
+      setCoarseMs((prev) => {
+        // Skip React update when whole-second bucket unchanged.
+        if (Math.floor(prev / 1000) === Math.floor(left / 1000) && (prev > 0) === (left > 0)) {
+          return prev;
+        }
+        return left;
+      });
     };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    sync();
+    const id = window.setInterval(sync, 1000);
+    return () => window.clearInterval(id);
   }, [deadlineEpochMs]);
 
-  const snap = remainingFromDeadline(deadlineEpochMs);
-  const isDead = snap.isDead || displayMs <= 0;
+  const isDead = coarseMs <= 0;
 
   const value = useMemo<LifeContextValue>(
     () => ({
@@ -275,8 +295,8 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
       error,
       mode,
       deadlineEpochMs,
-      remainingMs: displayMs,
-      remainingTimeT: displayMs / 1_000,
+      remainingMs: coarseMs,
+      remainingTimeT: coarseMs / 1_000,
       isDead,
       holdings,
       flash,
@@ -284,14 +304,14 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
       syncFromServer,
       setHoldings,
       resetAfterDeath,
-      displayMs,
+      displayMs: coarseMs,
     }),
     [
       ready,
       error,
       mode,
       deadlineEpochMs,
-      displayMs,
+      coarseMs,
       isDead,
       holdings,
       flash,
@@ -313,6 +333,44 @@ export function useLife(): LifeContextValue {
 
 export function useLifeOptional(): LifeContextValue | null {
   return useContext(LifeContext);
+}
+
+/**
+ * Tenths-resolution countdown for the life chip only.
+ * Local 100ms timer — does not re-render LifeProvider consumers.
+ */
+export function useLifeDisplayMs(enabled = true): number {
+  const life = useLife();
+  const [ms, setMs] = useState(() =>
+    Math.max(0, deadlineStore.epochMs - Date.now())
+  );
+
+  useEffect(() => {
+    if (!enabled || !life.ready) return;
+    let raf = 0;
+    let lastBucket = -1;
+    const tick = () => {
+      const left = Math.max(0, deadlineStore.epochMs - Date.now());
+      // Update at most every 100ms (tenths of a second).
+      const bucket = Math.floor(left / 100);
+      if (bucket !== lastBucket) {
+        lastBucket = bucket;
+        setMs(left);
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    const unsub = deadlineStore.subscribe(() => {
+      lastBucket = -1;
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      unsub();
+    };
+  }, [enabled, life.ready, life.deadlineEpochMs]);
+
+  if (!life.ready) return life.displayMs;
+  return ms;
 }
 
 export { formatLifeMs, formatLifeSeconds } from "@/lib/lifePersistence";

@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 import { useLife } from "@/components/LifeProvider";
 import { Sparkline } from "@/components/Sparkline";
@@ -274,11 +273,18 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
     };
   }, [mode]);
 
+  const holdingsRef = useRef(life.holdings);
+  holdingsRef.current = life.holdings;
+  const isDeadRef = useRef(life.isDead);
+  isDeadRef.current = life.isDead;
+  const adjustLifeRef = useRef(life.adjustLifeSeconds);
+  adjustLifeRef.current = life.adjustLifeSeconds;
+
   useEffect(() => {
-    if (state.status !== "ready" || life.isDead) return;
+    if (state.status !== "ready" || isDeadRef.current) return;
 
     const tryPay = () => {
-      if (life.isDead) return;
+      if (isDeadRef.current) return;
       const last = readLastDividendAt() ?? ensureLastDividendAt();
       const now = Date.now();
       if (now - last < DIVIDEND_INTERVAL_MS) return;
@@ -288,13 +294,13 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
       setState((prev) => {
         if (prev.status !== "ready") return prev;
         const perInterval = computeDividendPayoutT(
-          life.holdings,
+          holdingsRef.current,
           priceMap(prev.prices)
         );
         const payout = perInterval * intervals;
         if (payout > 0) {
           queueMicrotask(() => {
-            life.adjustLifeSeconds(payout);
+            adjustLifeRef.current(payout);
             setFlash(
               t("investDividendFlash", {
                 amount: formatDurationSeconds(payout, locale),
@@ -315,7 +321,7 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
         dividendRef.current = null;
       }
     };
-  }, [state.status, life, life.isDead, life.holdings, locale, t]);
+  }, [state.status, locale, t]);
 
   async function executeTrade(
     assetId: AssetId,
@@ -533,10 +539,7 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
           top: "var(--app-chrome-h, calc(env(safe-area-inset-top) + 6.5rem))",
         }}
       >
-        <motion.section
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.35 }}
+        <section
           className="panel"
           aria-label={t("investPortfolio")}
         >
@@ -573,7 +576,7 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
               </div>
             ))}
           </div>
-        </motion.section>
+        </section>
 
         <div
           role="tablist"
@@ -617,7 +620,7 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
 
       {/* Dense asset cards — expand one for buy/sell */}
       <ul className="space-y-2.5">
-        {visiblePrices.map((row, i) => {
+        {visiblePrices.map((row) => {
           const active = row.assetId === expanded;
           const flavor = ASSET_FLAVOR[row.assetId];
           const series = histories[row.assetId] ?? [];
@@ -642,12 +645,7 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
               : 0;
 
           return (
-            <motion.li
-              key={row.assetId}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: Math.min(0.04 * i, 0.28), duration: 0.35 }}
-            >
+            <li key={row.assetId}>
               <div
                 className="overflow-hidden border transition"
                 style={{
@@ -751,16 +749,8 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
                   ) : null}
                 </button>
 
-                <AnimatePresence initial={false}>
-                  {active ? (
-                    <motion.div
-                      key="expand"
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: "auto", opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.22 }}
-                      className="overflow-hidden border-t border-[color:var(--line)]"
-                    >
+                {active ? (
+                    <div className="border-t border-[color:var(--line)]">
                       <div
                         className={`px-3 pt-3 ${
                           up
@@ -888,11 +878,10 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
                           {t("investCollapse")}
                         </button>
                       </div>
-                    </motion.div>
+                    </div>
                   ) : null}
-                </AnimatePresence>
               </div>
-            </motion.li>
+            </li>
           );
         })}
       </ul>
@@ -918,35 +907,33 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
         {state.tradeNote} · {t("investRankingsViaHome")}
       </p>
 
-      <AnimatePresence>
-        {pending && activeId != null ? (
-          <TradeConfirmModal
-            side={pending.side}
-            amount={pending.amount}
-            assetLabel={t(assetMessageKey(activeId))}
-            priceLabel={formatPrice(price)}
-            deltaLabel={formatDeltaSeconds(
-              pending.side === "buy"
-                ? -pending.costOrProceeds
-                : pending.costOrProceeds,
-              locale
-            )}
-            remainingAfterLabel={formatCountdownClock(
-              Math.max(
-                0,
-                (life.remainingTimeT +
-                  (pending.side === "buy"
-                    ? -pending.costOrProceeds
-                    : pending.costOrProceeds)) *
-                  1_000
-              )
-            )}
-            busy={busy}
-            onConfirm={() => void confirmTrade()}
-            onCancel={() => setPending(null)}
-          />
-        ) : null}
-      </AnimatePresence>
+      {pending && activeId != null ? (
+        <TradeConfirmModal
+          side={pending.side}
+          amount={pending.amount}
+          assetLabel={t(assetMessageKey(activeId))}
+          priceLabel={formatPrice(price)}
+          deltaLabel={formatDeltaSeconds(
+            pending.side === "buy"
+              ? -pending.costOrProceeds
+              : pending.costOrProceeds,
+            locale
+          )}
+          remainingAfterLabel={formatCountdownClock(
+            Math.max(
+              0,
+              (life.remainingTimeT +
+                (pending.side === "buy"
+                  ? -pending.costOrProceeds
+                  : pending.costOrProceeds)) *
+                1_000
+            )
+          )}
+          busy={busy}
+          onConfirm={() => void confirmTrade()}
+          onCancel={() => setPending(null)}
+        />
+      ) : null}
     </div>
   );
 }
