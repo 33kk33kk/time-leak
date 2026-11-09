@@ -1,6 +1,6 @@
 /**
  * POST /api/snatch/create — host opens a waiting room (mock or live RPC).
- * Body: { simulateOpponent?: boolean }
+ * Body: { simulateOpponent?: boolean, stakeT?: number }
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -21,9 +21,11 @@ import {
   supabaseEnvPresent,
 } from "@/lib/supabaseServer";
 import { channelNameForMatch } from "@/lib/timeSnatchChannel";
+import { SNATCH_STAKE_T } from "@/lib/timeSnatchRules";
 
 type Body = {
   simulateOpponent?: boolean;
+  stakeT?: number;
 };
 
 function rowFromDb(row: Record<string, unknown>, roomCode?: string) {
@@ -52,11 +54,15 @@ function rowFromDb(row: Record<string, unknown>, roomCode?: string) {
 export async function POST(req: NextRequest) {
   const body = (await req.json().catch(() => ({}))) as Body;
   const simulateOpponent = body.simulateOpponent !== false;
+  const stakeT =
+    typeof body.stakeT === "number" && Number.isFinite(body.stakeT)
+      ? body.stakeT
+      : SNATCH_STAKE_T;
 
   if (!supabaseEnvPresent()) {
     try {
       syncDemoBalanceFromClient(readMockLifeHeader(req.headers));
-      let match = createMockMatch(SNATCH_DEMO_USER_ID);
+      let match = createMockMatch(SNATCH_DEMO_USER_ID, stakeT);
       if (simulateOpponent) {
         simulateMockOpponent(match.id);
         match = lockBothMockStakes(match.id);

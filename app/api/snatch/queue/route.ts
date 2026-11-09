@@ -2,6 +2,7 @@
  * POST /api/snatch/queue — open queue: join a waiting room or create + match.
  * Mock: always pairs with a bot and locks stakes.
  * Live: join oldest waiting match, else create and return waiting.
+ * Body (mock): { stakeT?: number }
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -20,6 +21,7 @@ import {
   supabaseEnvPresent,
 } from "@/lib/supabaseServer";
 import { channelNameForMatch } from "@/lib/timeSnatchChannel";
+import { SNATCH_STAKE_T } from "@/lib/timeSnatchRules";
 
 function rowFromDb(row: Record<string, unknown>) {
   const id = String(row.id);
@@ -45,10 +47,16 @@ function rowFromDb(row: Record<string, unknown>) {
 }
 
 export async function POST(req: NextRequest) {
+  const body = (await req.json().catch(() => ({}))) as { stakeT?: number };
+  const stakeT =
+    typeof body.stakeT === "number" && Number.isFinite(body.stakeT)
+      ? body.stakeT
+      : SNATCH_STAKE_T;
+
   if (!supabaseEnvPresent()) {
     try {
       syncDemoBalanceFromClient(readMockLifeHeader(req.headers));
-      const { match, seat } = queueMockMatch(SNATCH_DEMO_USER_ID);
+      const { match, seat } = queueMockMatch(SNATCH_DEMO_USER_ID, stakeT);
       const bal = getMockBalance(SNATCH_DEMO_USER_ID);
       return NextResponse.json({
         mode: "mock",

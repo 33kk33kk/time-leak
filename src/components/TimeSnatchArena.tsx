@@ -30,6 +30,8 @@ export type TimeSnatchArenaProps = {
   userId: string;
   seat: PlayerSeat;
   channelName?: string;
+  /** Match stake in life-seconds (defaults to 30 min). */
+  stakeT?: number;
   initialState?: Partial<ArenaSyncState>;
   className?: string;
   onSettled?: (info: {
@@ -113,6 +115,7 @@ export function TimeSnatchArena({
   userId,
   seat,
   channelName,
+  stakeT = SNATCH_STAKE_T,
   initialState,
   className = "",
   onSettled,
@@ -120,8 +123,8 @@ export function TimeSnatchArena({
 }: TimeSnatchArenaProps) {
   const { t, locale } = useI18n();
   const bgm = useBgmOptional();
-  const stakeLabel = formatDurationSeconds(SNATCH_STAKE_T, locale);
-  const potLabel = formatDurationSeconds(SNATCH_STAKE_T * 2, locale);
+  const stakeLabel = formatDurationSeconds(stakeT, locale);
+  const potLabel = formatDurationSeconds(stakeT * 2, locale);
   const roomRef = useRef<TimeSnatchRoom | null>(null);
   const [state, setState] = useState<ArenaSyncState | null>(null);
   const [timerMs, setTimerMs] = useState<number>(MATCH_DURATION_MS);

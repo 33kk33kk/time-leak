@@ -16,10 +16,35 @@
  * - Same command        — clash / tie, no damage
  */
 
+/** Default stake (30 minutes) — used when caller omits an explicit stake. */
 export const SNATCH_STAKE_T = 1800 as const;
+
+/** Lobby presets: 10分 / 30分 / 1時間 (life-seconds). */
+export const SNATCH_STAKE_PRESETS_T = [600, 1800, 3600] as const;
+
+/** Custom stake bounds (seconds). Upper bound still clamped to affordability. */
+export const SNATCH_STAKE_MIN_T = 60;
+export const SNATCH_STAKE_MAX_T = 86_400;
+
 export const MATCH_DURATION_MS = 45_000 as const;
 export const MATCH_LIFE_START = 3 as const;
 export const DAMAGE_PER_WIN = 1 as const;
+
+/** Normalize a requested stake to a positive integer within rules + affordability. */
+export function normalizeStakeT(
+  requested: number,
+  remainingTimeT: number
+): number {
+  const raw = Math.floor(Number(requested));
+  if (!Number.isFinite(raw)) return SNATCH_STAKE_T;
+  const cappedAfford = Math.max(0, Math.floor(remainingTimeT));
+  const clamped = Math.min(
+    Math.max(raw, SNATCH_STAKE_MIN_T),
+    SNATCH_STAKE_MAX_T,
+    cappedAfford > 0 ? cappedAfford : SNATCH_STAKE_MAX_T
+  );
+  return clamped;
+}
 
 export type SnatchCommand = "SNATCH" | "GUARD" | "CHARGE";
 export type RoundResult = "a_wins" | "b_wins" | "tie";
@@ -156,18 +181,25 @@ export function decideMatchOutcome(
 }
 
 /** Pot paid to the winner (both stakes). Draw → each recovers own stake. */
-export function potPayoutT(outcome: MatchOutcome): {
+export function potPayoutT(
+  outcome: MatchOutcome,
+  stakeT: number = SNATCH_STAKE_T
+): {
   toA: number;
   toB: number;
 } {
-  const pot = SNATCH_STAKE_T * 2;
+  const stake = Math.max(0, Math.floor(stakeT));
+  const pot = stake * 2;
   if (outcome === "a") return { toA: pot, toB: 0 };
   if (outcome === "b") return { toA: 0, toB: pot };
-  return { toA: SNATCH_STAKE_T, toB: SNATCH_STAKE_T };
+  return { toA: stake, toB: stake };
 }
 
-export function canAffordStake(remainingTimeT: number): boolean {
-  return remainingTimeT >= SNATCH_STAKE_T;
+export function canAffordStake(
+  remainingTimeT: number,
+  stakeT: number = SNATCH_STAKE_T
+): boolean {
+  return remainingTimeT >= stakeT && stakeT > 0;
 }
 
 export function buildEndsAtMs(startedAtMs: number): number {

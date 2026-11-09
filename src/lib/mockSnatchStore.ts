@@ -10,6 +10,7 @@ import {
   applyRoundDamage,
   canAffordStake,
   isSnatchCommand,
+  normalizeStakeT,
   potPayoutT,
   resolveCommands,
   type MatchOutcome,
@@ -153,12 +154,14 @@ export function listWaitingMockMatches(): MockSnatchMatch[] {
 }
 
 export function createMockMatch(
-  playerId: string = MOCK_DEMO_USER_ID
+  playerId: string = MOCK_DEMO_USER_ID,
+  requestedStakeT: number = SNATCH_STAKE_T
 ): MockSnatchMatch {
   const bal = getMockBalance(playerId);
-  if (bal.isDead || !canAffordStake(bal.remainingTimeT)) {
+  const stakeT = normalizeStakeT(requestedStakeT, bal.remainingTimeT);
+  if (bal.isDead || !canAffordStake(bal.remainingTimeT, stakeT)) {
     throw new Error(
-      `insufficient remaining_time_t to stake ${SNATCH_STAKE_T} (have ${bal.remainingTimeT})`
+      `insufficient remaining_time_t to stake ${stakeT} (have ${bal.remainingTimeT})`
     );
   }
 
@@ -171,7 +174,7 @@ export function createMockMatch(
     status: "waiting",
     playerA: playerId,
     playerB: null,
-    stakeT: SNATCH_STAKE_T,
+    stakeT,
     stakeLockedA: false,
     stakeLockedB: false,
     matchLifeA: MATCH_LIFE_START,
@@ -206,9 +209,9 @@ export function joinMockMatch(
   }
 
   const bal = getMockBalance(playerId);
-  if (bal.isDead || !canAffordStake(bal.remainingTimeT)) {
+  if (bal.isDead || !canAffordStake(bal.remainingTimeT, match.stakeT)) {
     throw new Error(
-      `insufficient remaining_time_t to stake ${SNATCH_STAKE_T} (have ${bal.remainingTimeT})`
+      `insufficient remaining_time_t to stake ${match.stakeT} (have ${bal.remainingTimeT})`
     );
   }
 
@@ -296,7 +299,7 @@ export function settleMockMatch(
         : match.winnerId === match.playerB
           ? "b"
           : "draw";
-    const payout = potPayoutT(outcome);
+    const payout = potPayoutT(outcome, match.stakeT);
     return {
       match,
       outcome,
@@ -322,7 +325,7 @@ export function settleMockMatch(
 
   const outcome: MatchOutcome =
     winner === match.playerA ? "a" : winner === match.playerB ? "b" : "draw";
-  const payout = potPayoutT(outcome);
+  const payout = potPayoutT(outcome, match.stakeT);
 
   const balA = getMockBalance(match.playerA);
   setMockBalance(match.playerA, balA.remainingTimeT + payout.toA, false);
@@ -342,8 +345,8 @@ export function settleMockMatch(
     deltaTFor: (userId) => {
       // Net vs pre-lock: winner +stake (pot − own stake), loser −stake, draw 0.
       if (outcome === "draw") return 0;
-      if (userId === winner) return SNATCH_STAKE_T;
-      if (userId === match.playerA || userId === match.playerB) return -SNATCH_STAKE_T;
+      if (userId === winner) return match.stakeT;
+      if (userId === match.playerA || userId === match.playerB) return -match.stakeT;
       return 0;
     },
   };
@@ -415,7 +418,8 @@ export function submitMockCommand(
 
 /** Open queue: join oldest waiting human match, else create + bot + lock. */
 export function queueMockMatch(
-  playerId: string = MOCK_DEMO_USER_ID
+  playerId: string = MOCK_DEMO_USER_ID,
+  requestedStakeT: number = SNATCH_STAKE_T
 ): { match: MockSnatchMatch; seat: "a" | "b" } {
   const waiting = listWaitingMockMatches().find((m) => m.playerA !== playerId);
   if (waiting) {
@@ -424,7 +428,7 @@ export function queueMockMatch(
     return { match: locked, seat: "b" };
   }
 
-  const created = createMockMatch(playerId);
+  const created = createMockMatch(playerId, requestedStakeT);
   simulateMockOpponent(created.id);
   const locked = lockBothMockStakes(created.id);
   return { match: locked, seat: "a" };
