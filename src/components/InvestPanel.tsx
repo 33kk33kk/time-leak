@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 import { useLife } from "@/components/LifeProvider";
+import { Sparkline } from "@/components/Sparkline";
 import type { MarketResponse, TradeResponse } from "@/lib/marketApi";
 import {
   MOCK_DEMO_USER_ID,
@@ -12,14 +13,20 @@ import {
   type RankingRow,
 } from "@/lib/mockMarket";
 import { mockLifeHeaders } from "@/lib/mockLifeHeader";
+import { generateMockHistory } from "@/lib/gbm";
+import {
+  formatDeltaSeconds,
+  formatDurationSeconds,
+} from "@/lib/formatDuration";
 import {
   ASSET_IDS,
+  ASSET_META,
   buyCostT,
   sellProceedsT,
   type AssetId,
 } from "@/lib/tradeAssets";
 import { RankingsList } from "@/components/RankingsList";
-import type { MessageKey } from "@/lib/i18n/messages";
+import { assetMessageKey } from "@/lib/i18n/messages";
 
 export type InvestPanelProps = {
   accessToken?: string;
@@ -42,6 +49,8 @@ type PendingTrade = {
   costOrProceeds: number;
 };
 
+type HistoryMap = Record<AssetId, number[]>;
+
 function formatPrice(n: number): string {
   if (!Number.isFinite(n)) return "—";
   return n >= 100 ? n.toFixed(1) : n.toFixed(3);
@@ -59,22 +68,38 @@ function holdingsFromRows(
   return out;
 }
 
-function assetLabelKey(id: AssetId): MessageKey {
-  if (id === "STOCKS") return "assetSTOCKS";
-  if (id === "CRYPTO") return "assetCRYPTO";
-  return "assetREAL_ESTATE";
+function seedHistories(prices: MarketPriceRow[]): HistoryMap {
+  const out = {} as HistoryMap;
+  for (const row of prices) {
+    out[row.assetId] = generateMockHistory(row.assetId, row.priceInT, 28);
+  }
+  return out;
+}
+
+function appendHistories(
+  prev: HistoryMap,
+  prices: MarketPriceRow[],
+  maxPoints = 36
+): HistoryMap {
+  const next = { ...prev };
+  for (const row of prices) {
+    const series = [...(next[row.assetId] ?? []), row.priceInT];
+    next[row.assetId] = series.slice(-maxPoints);
+  }
+  return next;
 }
 
 export function InvestPanel({ accessToken }: InvestPanelProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const life = useLife();
   const [state, setState] = useState<LoadState>({ status: "loading" });
-  const [selected, setSelected] = useState<AssetId>("STOCKS");
+  const [selected, setSelected] = useState<AssetId>("AAPL");
   const [amountStr, setAmountStr] = useState("1");
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
   const [tradeError, setTradeError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingTrade | null>(null);
+  const [histories, setHistories] = useState<HistoryMap>({} as HistoryMap);
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const authHeaders = useCallback((): Record<string, string> => {
@@ -113,7 +138,6 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
         const data = (await res.json()) as MarketResponse;
         if (cancelled) return;
 
-        // Mock: keep durable client holdings; live: trust server holdings.
         if (data.mode === "live") {
           life.setHoldings(holdingsFromRows(data.holdings));
           life.syncFromServer({
@@ -124,6 +148,7 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
           });
         }
 
+        setHistories(seedHistories(data.prices));
         setState({
           status: "ready",
           mode: data.mode,
@@ -161,10 +186,9 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
     tickRef.current = setInterval(() => {
       setState((prev) => {
         if (prev.status !== "ready" || prev.mode !== "mock") return prev;
-        return {
-          ...prev,
-          prices: tickMockPrices(prev.prices),
-        };
+        const prices = tickMockPrices(prev.prices);
+        setHistories((h) => appendHistories(h, prices));
+        return { ...prev, prices };
       });
     }, 4_000);
 
@@ -241,7 +265,7 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
       life.adjustLifeSeconds(body.deltaT);
       life.setHoldings(holdingsFromRows(body.holdings));
       setFlash(
-        `${pending.side === "buy" ? t("investFlashBuy") : t("investFlashSell")} ${pending.amount} ${t(assetLabelKey(selected))} · Δ ${body.deltaT} T`
+        `${pending.side === "buy" ? t("investFlashBuy") : t("investFlashSell")} ${pending.amount} ${t(assetMessageKey(selected))} · ${formatDeltaSeconds(body.deltaT, locale)}`
       );
       setPending(null);
     } catch (err) {
@@ -278,9 +302,14 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
     state.mode === "mock"
       ? MOCK_DEMO_USER_ID
       : state.rankings.find((r) => r.displayName === "You")?.userId;
+  const selectedHistory = histories[selected] ?? [];
+  const selectedUp =
+    selectedHistory.length >= 2
+      ? selectedHistory[selectedHistory.length - 1]! >= selectedHistory[0]!
+      : true;
 
   return (
-    <div className="space-y-12">
+    <div className="space-y-10">
       <section>
         <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
           {t("investMarket")}
@@ -290,9 +319,14 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
             {state.mode === "mock" ? t("modeMock") : t("modeLive")}
           </span>
         </p>
-        <ul className="mt-4 grid gap-3 sm:grid-cols-3">
+        <ul className="mt-4 grid grid-cols-1 gap-3">
           {state.prices.map((row) => {
             const active = row.assetId === selected;
+            const series = histories[row.assetId] ?? [];
+            const up =
+              series.length >= 2
+                ? series[series.length - 1]! >= series[0]!
+                : true;
             return (
               <li key={row.assetId}>
                 <button
@@ -301,23 +335,42 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
                     setSelected(row.assetId);
                     setPending(null);
                   }}
-                  className={`w-full border px-4 py-5 text-left transition ${
+                  className={`w-full border px-4 py-4 text-left transition ${
                     active
                       ? "border-[color:var(--accent)] bg-[color:var(--accent)]/10 text-[color:var(--accent)]"
-                      : "border-[color:var(--line)] bg-[color:var(--surface)] text-[color:var(--ink)] hover:border-[color:var(--accent)]/50"
+                      : "border-[color:var(--line)] bg-[color:var(--surface)] text-[color:var(--ink)]"
                   }`}
                 >
-                  <span className="block text-[11px] uppercase tracking-[0.18em] text-[color:var(--muted)]">
-                    {t(assetLabelKey(row.assetId))}
-                  </span>
-                  <span className="mt-3 block font-mono text-3xl tabular-nums tracking-tight">
-                    {formatPrice(row.priceInT)}
-                    <span className="ml-1 text-sm text-[color:var(--muted)]">
-                      T
-                    </span>
-                  </span>
-                  <span className="mt-3 block font-mono text-xs text-[color:var(--muted)]">
-                    {t("investHeld")} {formatPrice(life.holdings[row.assetId] ?? 0)}
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <span className="block font-mono text-[11px] uppercase tracking-[0.16em] text-[color:var(--muted)]">
+                        {ASSET_META[row.assetId].symbol}
+                      </span>
+                      <span className="mt-1 block text-sm font-medium">
+                        {t(assetMessageKey(row.assetId))}
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span className="block font-mono text-xl tabular-nums tracking-tight">
+                        {formatPrice(row.priceInT)}
+                      </span>
+                      <span className="mt-0.5 block text-[10px] text-[color:var(--muted)]">
+                        {t("investPriceUnit")}
+                      </span>
+                    </div>
+                  </div>
+                  <div
+                    className={`mt-3 h-10 ${
+                      up
+                        ? "text-[color:var(--gain)]"
+                        : "text-[color:var(--danger)]"
+                    }`}
+                  >
+                    <Sparkline values={series} height={40} />
+                  </div>
+                  <span className="mt-2 block font-mono text-xs text-[color:var(--muted)]">
+                    {t("investHeld")}{" "}
+                    {formatPrice(life.holdings[row.assetId] ?? 0)}
                   </span>
                 </button>
               </li>
@@ -326,54 +379,71 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
         </ul>
       </section>
 
-      <section className="border-t border-[color:var(--line)] pt-10">
+      <section className="border-t border-[color:var(--line)] pt-8">
         <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
-          {t("investTrade")} · {t(assetLabelKey(selected))}
+          {t("investTrade")} · {t(assetMessageKey(selected))}
         </p>
 
-        <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_auto]">
-          <div className="flex flex-wrap items-end gap-4">
-            <label className="block">
-              <span className="text-[11px] uppercase tracking-[0.16em] text-[color:var(--muted)]">
-                {t("investAmount")}
+        <div
+          className={`mt-4 h-16 ${
+            selectedUp
+              ? "text-[color:var(--gain)]"
+              : "text-[color:var(--danger)]"
+          }`}
+        >
+          <p className="mb-1 text-[10px] uppercase tracking-[0.16em] text-[color:var(--muted)]">
+            {t("investChartLabel")}
+          </p>
+          <Sparkline values={selectedHistory} height={48} />
+        </div>
+
+        <div className="mt-6 space-y-5">
+          <label className="block">
+            <span className="text-[11px] uppercase tracking-[0.16em] text-[color:var(--muted)]">
+              {t("investAmount")}
+            </span>
+            <input
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="any"
+              value={amountStr}
+              onChange={(e) => {
+                setAmountStr(e.target.value);
+                setPending(null);
+              }}
+              disabled={life.isDead || busy}
+              className="mt-2 block w-full min-h-12 border border-[color:var(--line)] bg-[color:var(--surface-strong)] px-3 py-3 font-mono text-base text-[color:var(--ink)] outline-none focus:border-[color:var(--accent)]"
+            />
+          </label>
+
+          <div className="space-y-1 font-mono text-xs text-[color:var(--muted)]">
+            <p>
+              {t("investCost")}:{" "}
+              <span className="text-[color:var(--ink)]">
+                {formatDurationSeconds(estCost, locale)}
               </span>
-              <input
-                type="number"
-                min="0"
-                step="any"
-                value={amountStr}
-                onChange={(e) => {
-                  setAmountStr(e.target.value);
-                  setPending(null);
-                }}
-                disabled={life.isDead || busy}
-                className="mt-2 block w-44 border border-[color:var(--line)] bg-[color:var(--surface-strong)] px-3 py-3 font-mono text-sm text-[color:var(--ink)] outline-none focus:border-[color:var(--accent)]"
-              />
-            </label>
-            <div className="space-y-1 font-mono text-xs text-[color:var(--muted)]">
-              <p>
-                {t("investCost")}:{" "}
-                <span className="text-[color:var(--ink)]">{estCost} T</span>
-              </p>
-              <p>
-                {t("investProceeds")}:{" "}
-                <span className="text-[color:var(--ink)]">{estProceeds} T</span>
-              </p>
-              <p>
-                {t("investHeld")}:{" "}
-                <span className="text-[color:var(--ink)]">
-                  {formatPrice(held)}
-                </span>
-              </p>
-            </div>
+            </p>
+            <p>
+              {t("investProceeds")}:{" "}
+              <span className="text-[color:var(--ink)]">
+                {formatDurationSeconds(estProceeds, locale)}
+              </span>
+            </p>
+            <p>
+              {t("investHeld")}:{" "}
+              <span className="text-[color:var(--ink)]">
+                {formatPrice(held)}
+              </span>
+            </p>
           </div>
 
-          <div className="flex flex-wrap gap-3 self-end">
+          <div className="grid grid-cols-1 gap-3">
             <button
               type="button"
               disabled={life.isDead || busy}
               onClick={() => requestTrade("buy")}
-              className="min-w-[9rem] border border-[color:var(--accent)] bg-[color:var(--accent)] px-5 py-3 text-sm font-semibold text-[color:var(--death-ink)] transition hover:bg-[color:var(--accent-deep)] disabled:cursor-not-allowed disabled:opacity-40"
+              className="min-h-12 border border-[color:var(--accent)] bg-[color:var(--accent)] px-5 py-3 text-sm font-semibold text-[color:var(--death-ink)] transition hover:bg-[color:var(--accent-deep)] disabled:cursor-not-allowed disabled:opacity-40"
             >
               {t("investBuy")}
             </button>
@@ -381,7 +451,7 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
               type="button"
               disabled={life.isDead || busy || held <= 0}
               onClick={() => requestTrade("sell")}
-              className="min-w-[9rem] border border-[color:var(--ink)]/30 bg-[color:var(--surface)] px-5 py-3 text-sm font-semibold text-[color:var(--ink)] transition hover:border-[color:var(--accent)] hover:text-[color:var(--accent)] disabled:cursor-not-allowed disabled:opacity-40"
+              className="min-h-12 border border-[color:var(--ink)]/30 bg-[color:var(--surface)] px-5 py-3 text-sm font-semibold text-[color:var(--ink)] transition hover:border-[color:var(--accent)] hover:text-[color:var(--accent)] disabled:cursor-not-allowed disabled:opacity-40"
             >
               {t("investSell")}
             </button>
@@ -394,36 +464,44 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
-              className="mt-6 flex flex-wrap items-center gap-3 border border-[color:var(--accent)]/40 bg-[color:var(--accent)]/8 px-4 py-4"
+              className="mt-6 space-y-3 border border-[color:var(--accent)]/40 bg-[color:var(--accent)]/8 px-4 py-4"
             >
               <p className="text-sm text-[color:var(--ink)]">
-                {pending.side === "buy" ? t("investConfirmBuy") : t("investConfirmSell")}
-                <span className="ml-2 font-mono text-[color:var(--accent)]">
+                {pending.side === "buy"
+                  ? t("investConfirmBuy")
+                  : t("investConfirmSell")}
+                <span className="mt-1 block font-mono text-[color:var(--accent)]">
                   {pending.amount} × {formatPrice(price)} →{" "}
-                  {pending.side === "buy" ? "−" : "+"}
-                  {pending.costOrProceeds} T
+                  {formatDeltaSeconds(
+                    pending.side === "buy"
+                      ? -pending.costOrProceeds
+                      : pending.costOrProceeds,
+                    locale
+                  )}
                 </span>
               </p>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void confirmTrade()}
-                className="border border-[color:var(--accent)] bg-[color:var(--accent)] px-4 py-2 text-sm font-semibold text-[color:var(--death-ink)] disabled:opacity-50"
-              >
-                {busy
-                  ? "…"
-                  : pending.side === "buy"
-                    ? t("investConfirmBuy")
-                    : t("investConfirmSell")}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setPending(null)}
-                className="px-3 py-2 text-sm text-[color:var(--muted)] hover:text-[color:var(--ink)]"
-              >
-                {t("investCancel")}
-              </button>
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void confirmTrade()}
+                  className="min-h-12 border border-[color:var(--accent)] bg-[color:var(--accent)] px-4 py-3 text-sm font-semibold text-[color:var(--death-ink)] disabled:opacity-50"
+                >
+                  {busy
+                    ? "…"
+                    : pending.side === "buy"
+                      ? t("investConfirmBuy")
+                      : t("investConfirmSell")}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setPending(null)}
+                  className="min-h-11 px-3 py-2 text-sm text-[color:var(--muted)] hover:text-[color:var(--ink)]"
+                >
+                  {t("investCancel")}
+                </button>
+              </div>
             </motion.div>
           ) : null}
         </AnimatePresence>
@@ -441,25 +519,25 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
             {tradeError}
           </p>
         ) : null}
-        <p className="mt-4 max-w-xl text-xs leading-relaxed text-[color:var(--muted)]">
+        <p className="mt-4 text-xs leading-relaxed text-[color:var(--muted)]">
           {state.tradeNote}
         </p>
       </section>
 
-      <section className="border-t border-[color:var(--line)] pt-10">
+      <section className="border-t border-[color:var(--line)] pt-8">
         <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
           {t("investHoldings")}
         </p>
-        <dl className="mt-4 grid gap-3 sm:grid-cols-3">
+        <dl className="mt-4 grid grid-cols-2 gap-2">
           {ASSET_IDS.map((id) => (
             <div
               key={id}
-              className="border border-[color:var(--line)] bg-[color:var(--surface)] px-4 py-4"
+              className="border border-[color:var(--line)] bg-[color:var(--surface)] px-3 py-3"
             >
-              <dt className="text-[11px] uppercase tracking-[0.16em] text-[color:var(--muted)]">
-                {t(assetLabelKey(id))}
+              <dt className="truncate text-[10px] uppercase tracking-[0.14em] text-[color:var(--muted)]">
+                {ASSET_META[id].symbol}
               </dt>
-              <dd className="mt-2 font-mono text-2xl tabular-nums text-[color:var(--ink)]">
+              <dd className="mt-1 font-mono text-lg tabular-nums text-[color:var(--ink)]">
                 {formatPrice(life.holdings[id] ?? 0)}
               </dd>
             </div>
@@ -467,7 +545,7 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
         </dl>
       </section>
 
-      <section className="border-t border-[color:var(--line)] pt-10">
+      <section className="border-t border-[color:var(--line)] pt-8">
         <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
           {t("investRankings")}
           {state.mode === "mock" ? ` · ${t("modeMock")}` : ""}

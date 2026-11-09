@@ -20,6 +20,7 @@ import {
   type SnatchCommand,
   matchTimeRemainingMs,
 } from "@/lib/timeSnatchRules";
+import { formatDurationSeconds } from "@/lib/formatDuration";
 
 export type TimeSnatchArenaProps = {
   supabase: SupabaseClientLike;
@@ -80,7 +81,9 @@ export function TimeSnatchArena({
   onSettled,
   onReturnToLobby,
 }: TimeSnatchArenaProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const stakeLabel = formatDurationSeconds(SNATCH_STAKE_T, locale);
+  const potLabel = formatDurationSeconds(SNATCH_STAKE_T * 2, locale);
   const roomRef = useRef<TimeSnatchRoom | null>(null);
   const [state, setState] = useState<ArenaSyncState | null>(null);
   const [timerMs, setTimerMs] = useState<number>(MATCH_DURATION_MS);
@@ -294,22 +297,23 @@ export function TimeSnatchArena({
     state.outcome === "draw"
       ? t("snatchDrawRefund")
       : state.outcome === seat
-        ? t("snatchWinPot", { pot: SNATCH_STAKE_T * 2 })
+        ? t("snatchWinPot", { pot: potLabel })
         : state.outcome
           ? t("snatchLoseStake")
           : null;
 
   return (
     <div
-      className={`mx-auto flex w-full max-w-lg flex-col gap-6 border border-[color:var(--line)] bg-[color:var(--surface-strong)] p-6 text-[color:var(--ink)] ${className}`}
+      className={`mx-auto flex w-full max-w-md flex-col gap-5 border border-[color:var(--line)] bg-[color:var(--surface-strong)] p-4 text-[color:var(--ink)] ${className}`}
     >
-      <header className="flex items-end justify-between border-b border-[color:var(--line)] pb-4">
+      <header className="flex items-end justify-between gap-3 border-b border-[color:var(--line)] pb-4">
         <div>
           <p className="font-display text-3xl tracking-[0.04em] text-[color:var(--accent)]">
             {t("snatchTitle")}
           </p>
           <p className="mt-1 text-sm text-[color:var(--muted)]">
-            {SNATCH_STAKE_T}T · 45s · {t("snatchSeat")} {seat.toUpperCase()}
+            {stakeLabel} · {formatDurationSeconds(45, locale)} ·{" "}
+            {t("snatchSeat")} {seat.toUpperCase()}
           </p>
         </div>
         <div className="text-right">
@@ -386,7 +390,7 @@ export function TimeSnatchArena({
           >
             {locking
               ? t("snatchLocking")
-              : t("snatchLock", { stake: SNATCH_STAKE_T })}
+              : t("snatchLock", { stake: stakeLabel })}
           </button>
         )}
 

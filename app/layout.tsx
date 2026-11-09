@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono, Noto_Sans_JP, Oswald } from "next/font/google";
 import { Providers } from "@/components/Providers";
 import "./globals.css";
@@ -25,8 +25,16 @@ const mono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "TIME LEAK",
+  title: "TIME",
   description: "Lifespan-as-currency survival and investment game.",
+  applicationName: "TIME",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#d7d1c6",
 };
 
 export default function RootLayout({
@@ -39,7 +47,7 @@ export default function RootLayout({
       lang="ja"
       className={`${display.variable} ${body.variable} ${mono.variable}`}
     >
-      <body className="font-body min-h-screen antialiased">
+      <body className="font-body min-h-dvh antialiased">
         <Providers>{children}</Providers>
       </body>
     </html>

@@ -1,4 +1,4 @@
--- TIME LEAK — Step 1 schema (Supabase / PostgreSQL)
+-- TIME — Step 1 schema (Supabase / PostgreSQL)
 -- Aligns with Supabase Auth via auth.users.
 -- RLS is enabled below. Ranking / market batch writes use the service role
 -- (see sql/03_cron_update_asset_rankings.sql and the update-asset-rankings
@@ -20,21 +20,29 @@ create table if not exists public.profiles (
 create index if not exists profiles_is_dead_idx on public.profiles (is_dead)
   where is_dead = false;
 
--- market_prices: current T valuation for tradeable asset classes
+-- market_prices: current life-second valuation for tradeable assets
 create table if not exists public.market_prices (
   asset_id text primary key
-    check (asset_id in ('STOCKS', 'CRYPTO', 'REAL_ESTATE')),
+    check (asset_id in (
+      'STOCKS', 'CRYPTO', 'REAL_ESTATE',
+      'AAPL', 'TSLA', 'NVDA', 'GOOGL',
+      'BTC', 'ETH', 'SOL', 'DOGE'
+    )),
   price_in_t numeric not null
     check (price_in_t >= 0),
   updated_at timestamptz not null default now()
 );
 
--- user_assets: holdings per user per asset class
+-- user_assets: holdings per user per asset
 create table if not exists public.user_assets (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.profiles (id) on delete cascade,
   asset_id text not null
-    check (asset_id in ('STOCKS', 'CRYPTO', 'REAL_ESTATE')),
+    check (asset_id in (
+      'STOCKS', 'CRYPTO', 'REAL_ESTATE',
+      'AAPL', 'TSLA', 'NVDA', 'GOOGL',
+      'BTC', 'ETH', 'SOL', 'DOGE'
+    )),
   amount numeric not null default 0
     check (amount >= 0),
   unique (user_id, asset_id)
@@ -58,9 +66,17 @@ create index if not exists asset_rankings_total_assets_t_idx on public.asset_ran
 -- Seed canonical market assets (idempotent)
 insert into public.market_prices (asset_id, price_in_t, updated_at)
 values
-  ('STOCKS', 1, now()),
-  ('CRYPTO', 1, now()),
-  ('REAL_ESTATE', 1, now())
+  ('STOCKS', 12.5, now()),
+  ('CRYPTO', 48.2, now()),
+  ('REAL_ESTATE', 220, now()),
+  ('AAPL', 18.4, now()),
+  ('TSLA', 22.1, now()),
+  ('NVDA', 31.7, now()),
+  ('GOOGL', 16.8, now()),
+  ('BTC', 96.5, now()),
+  ('ETH', 54.2, now()),
+  ('SOL', 28.9, now()),
+  ('DOGE', 3.4, now())
 on conflict (asset_id) do nothing;
 
 -- ---------------------------------------------------------------------------

@@ -3,6 +3,10 @@
  * Remaining life is anchored to deadlineEpochMs — never a fresh 24h on remount.
  */
 
+import {
+  formatDurationMs,
+  formatDurationSeconds,
+} from "@/lib/formatDuration";
 import type { AssetId } from "@/lib/tradeAssets";
 import { ASSET_IDS } from "@/lib/tradeAssets";
 
@@ -22,7 +26,12 @@ export type LifeSnapshot = {
 };
 
 export function defaultHoldings(): PersistedHoldings {
-  return { STOCKS: 10, CRYPTO: 2, REAL_ESTATE: 0 };
+  const out = Object.fromEntries(ASSET_IDS.map((id) => [id, 0])) as PersistedHoldings;
+  out.STOCKS = 10;
+  out.CRYPTO = 2;
+  out.AAPL = 3;
+  out.BTC = 1;
+  return out;
 }
 
 export function remainingFromDeadline(
@@ -127,20 +136,13 @@ export function clearHoldings(): void {
   }
 }
 
+/**
+ * Locale-agnostic fallback (EN). Prefer formatDuration* with locale in UI.
+ */
 export function formatLifeMs(ms: number, withMillis = true): string {
-  const clamped = Math.max(0, Math.floor(ms));
-  const hours = Math.floor(clamped / 3_600_000);
-  const minutes = Math.floor((clamped % 3_600_000) / 60_000);
-  const seconds = Math.floor((clamped % 60_000) / 1_000);
-  const millis = clamped % 1_000;
-  const hh = String(hours).padStart(2, "0");
-  const mm = String(minutes).padStart(2, "0");
-  const ss = String(seconds).padStart(2, "0");
-  if (!withMillis) return `${hh}:${mm}:${ss}`;
-  const mmm = String(millis).padStart(3, "0");
-  return `${hh}:${mm}:${ss}.${mmm}`;
+  return formatDurationMs(ms, "en", { withMillis });
 }
 
 export function formatLifeSeconds(seconds: number): string {
-  return formatLifeMs(Math.max(0, seconds) * 1_000, false);
+  return formatDurationSeconds(Math.max(0, seconds), "en");
 }

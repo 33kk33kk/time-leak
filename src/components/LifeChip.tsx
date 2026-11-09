@@ -2,10 +2,14 @@
 
 import { AnimatePresence, motion } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
-import { formatLifeMs, useLife } from "@/components/LifeProvider";
+import { useLife } from "@/components/LifeProvider";
+import {
+  formatDeltaSeconds,
+  formatDurationMs,
+} from "@/lib/formatDuration";
 
 export function LifeChip({ compact = false }: { compact?: boolean }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const life = useLife();
 
   if (!life.ready) {
@@ -26,10 +30,12 @@ export function LifeChip({ compact = false }: { compact?: boolean }) {
 
   const positive = (life.flash?.deltaT ?? 0) > 0;
   const negative = (life.flash?.deltaT ?? 0) < 0;
+  // Show millis only in the tense last minute.
+  const withMillis = life.displayMs > 0 && life.displayMs < 60_000;
 
   return (
     <div
-      className={`relative flex items-center gap-2 border border-[color:var(--line)] bg-[color:var(--chip-bg)] px-2.5 py-1 ${
+      className={`relative flex items-center gap-2 border border-[color:var(--line)] bg-[color:var(--chip-bg)] px-2.5 py-1.5 ${
         compact ? "" : "sm:px-3 sm:py-1.5"
       }`}
       aria-live="polite"
@@ -39,13 +45,15 @@ export function LifeChip({ compact = false }: { compact?: boolean }) {
         {t("lifeChipLabel")}
       </span>
       <span
-        className={`font-mono text-sm tabular-nums tracking-tight sm:text-[15px] ${
+        className={`font-mono text-sm tabular-nums tracking-tight ${
           life.isDead
             ? "text-[color:var(--danger)]"
             : "text-[color:var(--accent)]"
         }`}
       >
-        {life.isDead ? t("lifeTimeUp") : formatLifeMs(life.displayMs, true)}
+        {life.isDead
+          ? t("lifeTimeUp")
+          : formatDurationMs(life.displayMs, locale, { withMillis })}
       </span>
 
       <AnimatePresence>
@@ -64,8 +72,7 @@ export function LifeChip({ compact = false }: { compact?: boolean }) {
                   : "text-[color:var(--muted)]"
             }`}
           >
-            {life.flash.deltaT > 0 ? "+" : ""}
-            {Math.round(life.flash.deltaT)}T
+            {formatDeltaSeconds(life.flash.deltaT, locale)}
           </motion.span>
         ) : null}
       </AnimatePresence>

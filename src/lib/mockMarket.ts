@@ -26,14 +26,26 @@ export type RankingRow = {
 
 export const MOCK_DEMO_USER_ID = "00000000-0000-4000-8000-000000000001";
 
+/** Mock base prices in life-seconds per unit. */
 export const MOCK_BASE_PRICES: Record<AssetId, number> = {
   STOCKS: 12.5,
   CRYPTO: 48.2,
   REAL_ESTATE: 220,
+  AAPL: 18.4,
+  TSLA: 22.1,
+  NVDA: 31.7,
+  GOOGL: 16.8,
+  BTC: 96.5,
+  ETH: 54.2,
+  SOL: 28.9,
+  DOGE: 3.4,
 };
 
 export function emptyHoldings(): Record<AssetId, number> {
-  return { STOCKS: 0, CRYPTO: 0, REAL_ESTATE: 0 };
+  return Object.fromEntries(ASSET_IDS.map((id) => [id, 0])) as Record<
+    AssetId,
+    number
+  >;
 }
 
 export function mockSeedPrices(now: Date = new Date()): MarketPriceRow[] {
@@ -49,12 +61,23 @@ export function mockSeedTradeState(): TradeState {
   return {
     remainingTimeT: 86_400,
     isDead: false,
-    holdings: { STOCKS: 10, CRYPTO: 2, REAL_ESTATE: 0 },
+    holdings: {
+      ...emptyHoldings(),
+      STOCKS: 10,
+      CRYPTO: 2,
+      AAPL: 3,
+      BTC: 1,
+    },
   };
 }
 
 /** Static leaderboard for mock mode (you sit at rank 4 conceptually). */
 export function mockRankings(): RankingRow[] {
+  const seed = mockSeedTradeState();
+  let portfolio = seed.remainingTimeT;
+  for (const id of ASSET_IDS) {
+    portfolio += (seed.holdings[id] ?? 0) * MOCK_BASE_PRICES[id];
+  }
   return [
     {
       rank: 1,
@@ -81,7 +104,7 @@ export function mockRankings(): RankingRow[] {
       rank: 4,
       userId: MOCK_DEMO_USER_ID,
       displayName: "You (demo)",
-      totalAssetsT: 86_400 + 10 * 12.5 + 2 * 48.2,
+      totalAssetsT: Math.floor(portfolio),
       rankChange: 0,
     },
     {

@@ -6,7 +6,7 @@ export const LOCALE_STORAGE_KEY = "time-leak.locale";
 export type MessageKey = keyof typeof ja;
 
 const ja = {
-  brand: "TIME LEAK",
+  brand: "TIME",
   navLife: "ライフ",
   navInvest: "投資",
   navSnatch: "奪取",
@@ -15,7 +15,7 @@ const ja = {
 
   homeHeadline: "命が通貨だ。",
   homeLead:
-    "残りの秒が現実時間で減っていく。投資するか、決闘に賭けるか——ゼロになった瞬間、終わりだ。",
+    "残りの寿命が現実時間で減っていく。投資するか、決闘に賭けるか——ゼロになった瞬間、終わりだ。",
   homeCtaInvest: "投資する",
   homeCtaSnatch: "タイム・スナッチ",
   homeRemainingLabel: "残り寿命",
@@ -31,7 +31,8 @@ const ja = {
 
   investTitle: "投資",
   investHeadline: "寿命を市場に投じろ。",
-  investLead: "株・暗号・不動産。買えばTが減り、売れば戻る。迷うほど時間が溶ける。",
+  investLead:
+    "指数・個別株・暗号・不動産。買えば寿命が減り、売れば戻る。迷うほど時間が溶ける。",
   investLoading: "市場を読込中…",
   investError: "市場エラー",
   investMarket: "相場",
@@ -42,8 +43,8 @@ const ja = {
   investAmount: "数量",
   investCost: "想定コスト",
   investProceeds: "想定受取",
-  investBuy: "買う（Tを使う）",
-  investSell: "売る（Tを得る）",
+  investBuy: "買う（寿命を使う）",
+  investSell: "売る（寿命を得る）",
   investConfirmBuy: "購入を確定",
   investConfirmSell: "売却を確定",
   investCancel: "やめる",
@@ -54,9 +55,11 @@ const ja = {
   investAmountError: "0より大きい数量を入力してください。",
   investPriceError: "価格がありません。",
   investDeadBlocked: "死亡中は取引できない。",
+  investPriceUnit: "/単位",
+  investChartLabel: "直近価格",
 
   snatchTitle: "タイム・スナッチ",
-  snatchHeadline: "1800Tを賭けろ。45秒で奪い合え。",
+  snatchHeadline: "30分を賭けろ。45秒で奪い合え。",
   snatchLead:
     "SNATCH / GUARD / CHARGE。同時出しの生死ゲーム。勝者はポットを持ち帰る。",
   snatchStake: "賭け金",
@@ -68,7 +71,7 @@ const ja = {
   snatchAliveDead: "TIME UP — 参加不可",
   snatchTooLow: "不足",
   snatchAffordOk: "賭け金以上",
-  snatchBlocked: "参加には残り{stake}T以上と生存が必要だ。",
+  snatchBlocked: "参加には残り{stake}以上と生存が必要だ。",
   snatchQueue: "マッチング開始",
   snatchMatching: "マッチング中…",
   snatchCreate: "試合を作成",
@@ -79,14 +82,14 @@ const ja = {
   snatchChecking: "参加資格を確認中…",
   snatchWaiting: "待機室",
   snatchLockStakes: "ステークをロック",
-  snatchLock: "ステークをロック {stake}T",
+  snatchLock: "ステークをロック {stake}",
   snatchLocking: "ロック中…",
   snatchSimulate: "相手をシミュレートしてロック",
   snatchStillWaiting: "相手待ち…",
   snatchCancelLobby: "キャンセル → ロビー",
   snatchResult: "決着",
-  snatchWin: "勝利 +{stake}T（純増）",
-  snatchLose: "敗北 −{stake}T",
+  snatchWin: "勝利 +{stake}（純増）",
+  snatchLose: "敗北 −{stake}",
   snatchDraw: "引き分け — ステーク返却",
   snatchLifeNow: "現在の寿命",
   snatchReturnLobby: "ロビーへ戻る",
@@ -103,16 +106,24 @@ const ja = {
   snatchRound: "ラウンド",
   snatchLast: "直前",
   snatchCmdLocked: "コマンド確定 — 相手待ち…",
-  snatchWinPot: "勝利 +{pot}T",
+  snatchWinPot: "勝利 +{pot}",
   snatchLoseStake: "ステークを失った",
   snatchDrawRefund: "引き分け — 返却",
   snatchLegend: "SNATCH > CHARGE > GUARD > SNATCH · 同コマンドは引き分け",
   snatchDmgA: "与ダメ A",
   snatchDmgB: "与ダメ B",
 
-  assetSTOCKS: "株式",
-  assetCRYPTO: "暗号資産",
+  assetSTOCKS: "株式指数",
+  assetCRYPTO: "暗号指数",
   assetREAL_ESTATE: "不動産",
+  assetAAPL: "Apple",
+  assetTSLA: "Tesla",
+  assetNVDA: "NVIDIA",
+  assetGOOGL: "Alphabet",
+  assetBTC: "Bitcoin",
+  assetETH: "Ethereum",
+  assetSOL: "Solana",
+  assetDOGE: "Dogecoin",
   rankingsEmpty: "ランキングなし",
   rankingsYou: "あなた",
   backHome: "← ライフへ戻る",
@@ -122,7 +133,7 @@ const ja = {
 } as const;
 
 const en: Record<MessageKey, string> = {
-  brand: "TIME LEAK",
+  brand: "TIME",
   navLife: "Life",
   navInvest: "Invest",
   navSnatch: "Snatch",
@@ -131,14 +142,14 @@ const en: Record<MessageKey, string> = {
 
   homeHeadline: "Your life is the currency.",
   homeLead:
-    "Remaining seconds drain in real time. Invest them, or stake them in a duel — when the clock hits zero, you are gone.",
+    "Remaining life drains in real time. Invest it, or stake it in a duel — when the clock hits zero, you are gone.",
   homeCtaInvest: "Invest",
   homeCtaSnatch: "Time Snatch",
   homeRemainingLabel: "Remaining life",
   homeSyncHint:
     "First visit starts at 24h. After that the deadline stays on this device across tabs and remounts.",
 
-  lifeChipLabel: "T left",
+  lifeChipLabel: "Left",
   lifeSyncing: "Syncing…",
   lifeSyncError: "Life sync error",
   lifeTimeUp: "TIME UP",
@@ -149,7 +160,7 @@ const en: Record<MessageKey, string> = {
   investTitle: "Invest",
   investHeadline: "Spend life on the board.",
   investLead:
-    "Stocks, crypto, real estate. Buys burn T. Sells return it. Hesitation is decay.",
+    "Indexes, named stocks, crypto, real estate. Buys burn life. Sells return it. Hesitation is decay.",
   investLoading: "Loading market…",
   investError: "Market error",
   investMarket: "Market",
@@ -160,8 +171,8 @@ const en: Record<MessageKey, string> = {
   investAmount: "Amount",
   investCost: "Est. cost",
   investProceeds: "Est. proceeds",
-  investBuy: "Buy (spend T)",
-  investSell: "Sell (gain T)",
+  investBuy: "Buy (spend life)",
+  investSell: "Sell (gain life)",
   investConfirmBuy: "Confirm buy",
   investConfirmSell: "Confirm sell",
   investCancel: "Cancel",
@@ -172,9 +183,11 @@ const en: Record<MessageKey, string> = {
   investAmountError: "Enter an amount greater than 0.",
   investPriceError: "Missing price for asset.",
   investDeadBlocked: "Cannot trade while dead.",
+  investPriceUnit: "/unit",
+  investChartLabel: "Recent price",
 
   snatchTitle: "Time Snatch",
-  snatchHeadline: "Stake 1,800T. Forty-five seconds.",
+  snatchHeadline: "Stake 30 minutes. Forty-five seconds.",
   snatchLead:
     "SNATCH / GUARD / CHARGE — simultaneous RPS with match lives. Winner takes the pot.",
   snatchStake: "Stake",
@@ -187,7 +200,7 @@ const en: Record<MessageKey, string> = {
   snatchTooLow: "too low",
   snatchAffordOk: "≥ stake",
   snatchBlocked:
-    "You need at least {stake}T remaining and must not be dead to enter Time Snatch.",
+    "You need at least {stake} remaining and must not be dead to enter Time Snatch.",
   snatchQueue: "Open queue",
   snatchMatching: "Matching…",
   snatchCreate: "Create match",
@@ -198,14 +211,14 @@ const en: Record<MessageKey, string> = {
   snatchChecking: "Checking stake eligibility…",
   snatchWaiting: "Waiting room",
   snatchLockStakes: "Lock stakes",
-  snatchLock: "Lock stake {stake}T",
+  snatchLock: "Lock stake {stake}",
   snatchLocking: "Locking…",
   snatchSimulate: "Simulate opponent + lock",
   snatchStillWaiting: "Still waiting…",
   snatchCancelLobby: "Cancel → lobby",
   snatchResult: "Result",
-  snatchWin: "You won +{stake}T net",
-  snatchLose: "You lost {stake}T",
+  snatchWin: "You won +{stake} net",
+  snatchLose: "You lost {stake}",
   snatchDraw: "Draw — stake refunded",
   snatchLifeNow: "Life now",
   snatchReturnLobby: "Return to lobby",
@@ -222,16 +235,24 @@ const en: Record<MessageKey, string> = {
   snatchRound: "Round",
   snatchLast: "Last",
   snatchCmdLocked: "Command locked — waiting for opponent…",
-  snatchWinPot: "You win +{pot}T",
+  snatchWinPot: "You win +{pot}",
   snatchLoseStake: "You lose the stake",
   snatchDrawRefund: "Draw — stakes refunded",
   snatchLegend: "SNATCH > CHARGE > GUARD > SNATCH · same command = tie",
   snatchDmgA: "Dmg A",
   snatchDmgB: "Dmg B",
 
-  assetSTOCKS: "Stocks",
-  assetCRYPTO: "Crypto",
+  assetSTOCKS: "Stock index",
+  assetCRYPTO: "Crypto index",
   assetREAL_ESTATE: "Real estate",
+  assetAAPL: "Apple",
+  assetTSLA: "Tesla",
+  assetNVDA: "NVIDIA",
+  assetGOOGL: "Alphabet",
+  assetBTC: "Bitcoin",
+  assetETH: "Ethereum",
+  assetSOL: "Solana",
+  assetDOGE: "Dogecoin",
   rankingsEmpty: "No rankings yet.",
   rankingsYou: "you",
   backHome: "← Back to life",
@@ -261,4 +282,10 @@ export function translate(
 
 export function isLocale(value: unknown): value is Locale {
   return value === "ja" || value === "en";
+}
+
+/** Message key for a known asset id. */
+export function assetMessageKey(assetId: string): MessageKey {
+  const key = `asset${assetId}` as MessageKey;
+  return key in ja ? key : "assetSTOCKS";
 }

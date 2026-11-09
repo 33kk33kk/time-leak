@@ -23,7 +23,7 @@ function LangSwitch() {
             key={opt}
             type="button"
             onClick={() => setLocale(opt)}
-            className={`px-2 py-1 transition ${
+            className={`min-h-10 min-w-10 px-2.5 py-2 transition ${
               active
                 ? "bg-[color:var(--ink)] text-[color:var(--bg-0)]"
                 : "bg-transparent text-[color:var(--muted)] hover:text-[color:var(--ink)]"
@@ -49,44 +49,37 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-[color:var(--line)] bg-[color:var(--header-bg)] backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 sm:gap-5 sm:px-6">
+      <header
+        className="sticky top-0 z-40 border-b border-[color:var(--line)] bg-[color:var(--header-bg)] backdrop-blur-md"
+        style={{ paddingTop: "env(safe-area-inset-top)" }}
+      >
+        <div className="mx-auto flex max-w-md items-center gap-2 px-3 py-2.5">
           <Link
             href="/"
-            className="shrink-0 font-display text-xl tracking-[0.06em] text-[color:var(--ink)] sm:text-2xl"
+            className="shrink-0 font-display text-2xl tracking-[0.08em] text-[color:var(--ink)]"
           >
             {t("brand")}
           </Link>
 
-          <nav className="hidden items-center gap-4 text-sm sm:flex">
-            {links.map((link) => {
-              const active =
-                link.href === "/"
-                  ? pathname === "/"
-                  : pathname.startsWith(link.href);
-              return (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  className={`tracking-wide transition ${
-                    active
-                      ? "text-[color:var(--accent)]"
-                      : "text-[color:var(--muted)] hover:text-[color:var(--ink)]"
-                  }`}
-                >
-                  {link.label}
-                </Link>
-              );
-            })}
-          </nav>
-
-          <div className="ml-auto flex items-center gap-2 sm:gap-3">
-            <LifeChip />
+          <div className="ml-auto flex items-center gap-2">
+            <LifeChip compact />
             <LangSwitch />
           </div>
         </div>
+      </header>
 
-        <nav className="flex gap-1 border-t border-[color:var(--line)] px-4 py-2 sm:hidden">
+      <main
+        className="relative mx-auto w-full max-w-md pb-[calc(4.75rem+env(safe-area-inset-bottom))]"
+      >
+        {children}
+      </main>
+
+      <nav
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-[color:var(--line)] bg-[color:var(--header-bg)] backdrop-blur-md"
+        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+        aria-label="Primary"
+      >
+        <div className="mx-auto flex max-w-md">
           {links.map((link) => {
             const active =
               link.href === "/"
@@ -96,7 +89,7 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
               <Link
                 key={link.href}
                 href={link.href}
-                className={`flex-1 py-1.5 text-center text-xs tracking-wide ${
+                className={`flex min-h-14 flex-1 items-center justify-center text-sm font-medium tracking-wide transition ${
                   active
                     ? "text-[color:var(--accent)]"
                     : "text-[color:var(--muted)]"
@@ -106,9 +99,9 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
               </Link>
             );
           })}
-        </nav>
-      </header>
-      <main className="relative">{children}</main>
+        </div>
+      </nav>
+
       <DeathOverlay />
     </>
   );

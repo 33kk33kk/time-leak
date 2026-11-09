@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { motion } from "framer-motion";
 import { SnatchLobby } from "@/components/SnatchLobby";
 import { useI18n } from "@/components/I18nProvider";
@@ -9,34 +8,26 @@ export default function SnatchPage() {
   const { t } = useI18n();
 
   return (
-    <div className="mx-auto max-w-6xl px-6 py-12">
+    <div className="px-4 py-8">
       <motion.div
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.45 }}
-        className="max-w-2xl"
       >
-        <p className="font-display text-5xl tracking-[0.04em] text-[color:var(--ink)] sm:text-6xl">
+        <p className="font-display text-5xl tracking-[0.04em] text-[color:var(--ink)]">
           {t("snatchTitle")}
         </p>
-        <h1 className="mt-4 text-lg font-medium text-[color:var(--ink)] sm:text-xl">
+        <h1 className="mt-3 text-lg font-medium text-[color:var(--ink)]">
           {t("snatchHeadline")}
         </h1>
-        <p className="mt-3 max-w-lg text-sm leading-relaxed text-[color:var(--muted)]">
+        <p className="mt-2 text-sm leading-relaxed text-[color:var(--muted)]">
           {t("snatchLead")}
         </p>
       </motion.div>
 
-      <div className="mt-10">
+      <div className="mt-8">
         <SnatchLobby />
       </div>
-
-      <Link
-        href="/"
-        className="mt-14 inline-block text-sm text-[color:var(--accent)] underline-offset-4 hover:underline"
-      >
-        {t("backHome")}
-      </Link>
     </div>
   );
 }

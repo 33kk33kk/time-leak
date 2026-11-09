@@ -1,16 +1,13 @@
 "use client";
 
 import { useI18n } from "@/components/I18nProvider";
+import { formatDurationSeconds } from "@/lib/formatDuration";
 import type { RankingRow } from "@/lib/mockMarket";
 
 export type RankingsListProps = {
   rankings: RankingRow[];
   highlightUserId?: string;
 };
-
-function formatT(n: number): string {
-  return Math.floor(n).toLocaleString("en-US");
-}
 
 function changeLabel(change: number): string {
   if (change > 0) return `↑${change}`;
@@ -19,7 +16,7 @@ function changeLabel(change: number): string {
 }
 
 export function RankingsList({ rankings, highlightUserId }: RankingsListProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
 
   if (rankings.length === 0) {
     return (
@@ -35,13 +32,13 @@ export function RankingsList({ rankings, highlightUserId }: RankingsListProps) {
         return (
           <li
             key={`${row.rank}-${row.userId}`}
-            className={`flex items-baseline justify-between gap-4 px-4 py-3 ${
+            className={`flex items-baseline justify-between gap-3 px-3 py-3 ${
               isYou
                 ? "bg-[color:var(--accent)]/8 text-[color:var(--accent)]"
                 : "text-[color:var(--ink)]"
             }`}
           >
-            <div className="flex min-w-0 items-baseline gap-3">
+            <div className="flex min-w-0 items-baseline gap-2">
               <span className="font-mono text-xs tabular-nums text-[color:var(--muted)]">
                 #{row.rank}
               </span>
@@ -50,7 +47,7 @@ export function RankingsList({ rankings, highlightUserId }: RankingsListProps) {
                 {isYou ? ` · ${t("rankingsYou")}` : ""}
               </span>
             </div>
-            <div className="flex shrink-0 items-baseline gap-4 font-mono text-xs tabular-nums">
+            <div className="flex shrink-0 flex-col items-end gap-0.5 font-mono text-xs tabular-nums">
               <span
                 className={
                   row.rankChange > 0
@@ -62,7 +59,9 @@ export function RankingsList({ rankings, highlightUserId }: RankingsListProps) {
               >
                 {changeLabel(row.rankChange)}
               </span>
-              <span>{formatT(row.totalAssetsT)} T</span>
+              <span>
+                {formatDurationSeconds(row.totalAssetsT, locale)}
+              </span>
             </div>
           </li>
         );

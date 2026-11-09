@@ -47,7 +47,11 @@ begin
       using errcode = '22023';
   end if;
 
-  if p_asset_id not in ('STOCKS', 'CRYPTO', 'REAL_ESTATE') then
+  if p_asset_id not in (
+    'STOCKS', 'CRYPTO', 'REAL_ESTATE',
+    'AAPL', 'TSLA', 'NVDA', 'GOOGL',
+    'BTC', 'ETH', 'SOL', 'DOGE'
+  ) then
     raise exception 'invalid asset_id %', p_asset_id
       using errcode = '22023';
   end if;
@@ -156,7 +160,11 @@ begin
       using errcode = '22023';
   end if;
 
-  if p_asset_id not in ('STOCKS', 'CRYPTO', 'REAL_ESTATE') then
+  if p_asset_id not in (
+    'STOCKS', 'CRYPTO', 'REAL_ESTATE',
+    'AAPL', 'TSLA', 'NVDA', 'GOOGL',
+    'BTC', 'ETH', 'SOL', 'DOGE'
+  ) then
     raise exception 'invalid asset_id %', p_asset_id
       using errcode = '22023';
   end if;

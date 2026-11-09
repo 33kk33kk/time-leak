@@ -4,7 +4,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { TimeSnatchArena } from "@/components/TimeSnatchArena";
 import { useI18n } from "@/components/I18nProvider";
-import { formatLifeSeconds, useLife } from "@/components/LifeProvider";
+import { useLife } from "@/components/LifeProvider";
+import {
+  formatDeltaSeconds,
+  formatDurationSeconds,
+} from "@/lib/formatDuration";
 import { createMockSnatchClient } from "@/lib/mockSnatchClient";
 import { mockLifeHeaders } from "@/lib/mockLifeHeader";
 import type {
@@ -99,8 +103,10 @@ function matchToSeed(
 }
 
 export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const life = useLife();
+  const stakeLabel = formatDurationSeconds(SNATCH_STAKE_T, locale);
+  const potLabel = formatDurationSeconds(SNATCH_STAKE_T * 2, locale);
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [roomCode, setRoomCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -406,9 +412,9 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
   if (phase.kind === "result") {
     const label =
       phase.outcome === "win"
-        ? t("snatchWin", { stake: SNATCH_STAKE_T })
+        ? t("snatchWin", { stake: stakeLabel })
         : phase.outcome === "lose"
-          ? t("snatchLose", { stake: SNATCH_STAKE_T })
+          ? t("snatchLose", { stake: stakeLabel })
           : t("snatchDraw");
     return (
       <motion.div
@@ -435,11 +441,11 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
                 : "text-[color:var(--muted)]"
           }`}
         >
-          {phase.deltaT > 0 ? "+" : ""}
-          {phase.deltaT}T
+          {formatDeltaSeconds(phase.deltaT, locale)}
         </p>
         <p className="mt-4 text-sm text-[color:var(--muted)]">
-          {t("snatchLifeNow")} {formatLifeSeconds(phase.remainingTimeT)}
+          {t("snatchLifeNow")}{" "}
+          {formatDurationSeconds(phase.remainingTimeT, locale)}
         </p>
         <button
           type="button"
@@ -510,7 +516,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
           >
             {busy
               ? t("snatchLocking")
-              : t("snatchLock", { stake: SNATCH_STAKE_T })}
+              : t("snatchLock", { stake: stakeLabel })}
           </button>
         )}
 
@@ -544,11 +550,11 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
           {t("snatchStake")}
         </p>
-        <p className="mt-2 font-display text-6xl tracking-[0.03em] text-[color:var(--accent)]">
-          {session.stakeT.toLocaleString()}T
+        <p className="mt-2 font-display text-5xl tracking-[0.03em] text-[color:var(--accent)]">
+          {formatDurationSeconds(session.stakeT, locale)}
         </p>
         <p className="mt-3 text-sm text-[color:var(--muted)]">
-          {t("snatchPot")}: {(session.stakeT * 2).toLocaleString()}T
+          {t("snatchPot")}: {formatDurationSeconds(session.stakeT * 2, locale)}
         </p>
       </motion.section>
 
@@ -568,7 +574,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
                   : "text-[color:var(--danger)]"
               }`}
             >
-              {formatLifeSeconds(session.remainingTimeT)}
+              {formatDurationSeconds(session.remainingTimeT, locale)}
               {session.canAffordStake
                 ? ` ${t("snatchAffordOk")}`
                 : ` — ${t("snatchTooLow")}`}
@@ -591,7 +597,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
 
       {blocked ? (
         <p className="border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 px-4 py-3 text-sm text-[color:var(--danger)]">
-          {t("snatchBlocked", { stake: SNATCH_STAKE_T })}
+          {t("snatchBlocked", { stake: stakeLabel })}
         </p>
       ) : (
         <div className="space-y-3">

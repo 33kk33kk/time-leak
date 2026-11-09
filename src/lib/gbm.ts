@@ -1,23 +1,13 @@
 /**
- * Geometric Brownian Motion (GBM) price step helper for TIME LEAK.
+ * Geometric Brownian Motion (GBM) price step helper for TIME.
  * Pure / unit-testable: no I/O. Pass an optional RNG for deterministic tests.
  *
  * Discrete GBM step (Itô form):
  *   S_{t+dt} = S_t * exp( (μ − ½σ²) dt + σ √dt · Z )
  * where Z ~ N(0, 1).
- *
- * Params:
- * - mu    (μ): drift per unit time (expected return rate)
- * - sigma (σ): volatility (annualized if dt is in years; here dt is in
- *              "batch steps" — for a 30-minute cron, treat dt = 1 as one step)
- * - dt        : time step size in the same units as mu/sigma
- *
- * Default market presets (documented for the Edge Function):
- * - STOCKS:      mu = 0.0002, sigma = 0.02,  dt = 1  (moderate walk)
- * - CRYPTO:      mu = 0.0005, sigma = 0.05,  dt = 1  (higher vol)
- * - REAL_ESTATE: gentle mode — mu = 0.00005, sigma = 0.002, dt = 1
- *                (or pass sigma = 0 to keep price flat)
  */
+
+import type { AssetId } from "@/lib/tradeAssets";
 
 export type GbmParams = {
   /** Drift μ per unit time. */
@@ -40,23 +30,35 @@ export type GbmStepInput = GbmParams & {
   random?: () => number;
 };
 
+const STOCK_GBM = { mu: 0.00025, sigma: 0.025, dt: 1 } satisfies GbmParams;
+const CRYPTO_GBM = { mu: 0.0006, sigma: 0.055, dt: 1 } satisfies GbmParams;
+const INDEX_STOCK = { mu: 0.0002, sigma: 0.02, dt: 1 } satisfies GbmParams;
+const INDEX_CRYPTO = { mu: 0.0005, sigma: 0.05, dt: 1 } satisfies GbmParams;
+const REAL_ESTATE_GBM = {
+  mu: 0.00005,
+  sigma: 0.002,
+  dt: 1,
+} satisfies GbmParams;
+
 /** Default GBM params used by the ranking batch (dt = 1 cron step). */
-export const GBM_PRESETS = {
-  STOCKS: { mu: 0.0002, sigma: 0.02, dt: 1 } satisfies GbmParams,
-  CRYPTO: { mu: 0.0005, sigma: 0.05, dt: 1 } satisfies GbmParams,
-  /**
-   * REAL_ESTATE choice: gentle GBM (tiny drift + low vol), not frozen.
-   * Rationale: property still drifts slowly so rankings can shift without
-   * crypto-like spikes. Pass `{ mu: 0, sigma: 0, dt: 1 }` for a hard peg.
-   */
-  REAL_ESTATE: { mu: 0.00005, sigma: 0.002, dt: 1 } satisfies GbmParams,
-} as const;
+export const GBM_PRESETS: Record<AssetId, GbmParams> = {
+  STOCKS: INDEX_STOCK,
+  CRYPTO: INDEX_CRYPTO,
+  REAL_ESTATE: REAL_ESTATE_GBM,
+  AAPL: STOCK_GBM,
+  TSLA: { mu: 0.0003, sigma: 0.04, dt: 1 },
+  NVDA: { mu: 0.00035, sigma: 0.038, dt: 1 },
+  GOOGL: { mu: 0.00022, sigma: 0.022, dt: 1 },
+  BTC: CRYPTO_GBM,
+  ETH: { mu: 0.00055, sigma: 0.06, dt: 1 },
+  SOL: { mu: 0.0007, sigma: 0.08, dt: 1 },
+  DOGE: { mu: 0.0004, sigma: 0.09, dt: 1 },
+};
 
 /**
  * Box–Muller transform → one N(0,1) sample from two U(0,1) draws.
  */
 export function sampleStandardNormal(random: () => number = Math.random): number {
-  // Avoid log(0)
   let u1 = random();
   let u2 = random();
   while (u1 <= Number.EPSILON) u1 = random();
@@ -107,6 +109,32 @@ export function applyGbmToPrices(
     out[assetId] = gbmStep({ price: out[assetId], ...params, random });
   }
   return out;
+}
+
+/**
+ * Generate a short mock price history ending at `price` via reverse soft ticks.
+ * Useful for sparklines before live ticks accumulate.
+ */
+export function generateMockHistory(
+  assetId: AssetId,
+  price: number,
+  points = 24,
+  random: () => number = Math.random
+): number[] {
+  const preset = GBM_PRESETS[assetId];
+  const soft = { ...preset, sigma: preset.sigma * 0.2 };
+  const series: number[] = [price];
+  let cursor = price;
+  for (let i = 1; i < points; i++) {
+    // Walk backward with inverse-ish noise, then reverse.
+    const step = gbmStep({ price: cursor, ...soft, random });
+    // Pull toward prior so the series ends near `price`.
+    cursor = Math.max(0.0001, cursor + (cursor - step));
+    series.push(cursor);
+  }
+  series.reverse();
+  series[series.length - 1] = price;
+  return series;
 }
 
 export default gbmStep;

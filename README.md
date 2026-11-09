@@ -1,6 +1,6 @@
-# TIME LEAK — Next.js MVP app
+# TIME — Next.js MVP app
 
-Lifespan-as-currency survival / investment game. **LifeTimer**, **Invest market**, and **Time Snatch matchmaking + arena** are wired.
+Lifespan-as-currency survival / investment game (repo slug `time-leak`). Brand/product title: **TIME**. **LifeTimer**, **Invest market**, and **Time Snatch matchmaking + arena** are wired. Mobile-first.
 
 ## Install & run
 
@@ -105,7 +105,7 @@ Run against your Supabase/Postgres project in this order:
 ## Invest flow
 
 1. Open `/invest` → `InvestPanel` loads `GET /api/market`.
-2. Choose STOCKS / CRYPTO / REAL_ESTATE, enter amount, Buy (spend T) or Sell (gain T).
+2. Choose an index / named stock / crypto / real estate, enter amount, Buy (spend life) or Sell (gain life). Sparklines show recent mock price history.
 3. Cost = `ceil(amount × price_in_t)`; proceeds = `floor(amount × price_in_t)`.
 4. Live settlement locks the profile, drains life, checks balance/holdings, then updates `user_assets` + `remaining_time_t` in one RPC.
 
@@ -115,7 +115,7 @@ Run against your Supabase/Postgres project in this order:
 2. **Open queue**, **Create match**, or **Join** with a room code.
 3. Mock: queue/create seats a bot and locks both stakes → arena. Live: after both players join, each locks stake until status `active`.
 4. Arena uses `TimeSnatchArena` + channel helpers (`SNATCH` / `GUARD` / `CHARGE`, 45s, 3 match lives).
-5. On settle → result (won/lost T) + return-to-lobby CTA.
+5. On settle → result (won/lost life, shown as s/m/h/d) + return-to-lobby CTA.
 
 ## Sources
 
