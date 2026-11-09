@@ -7,8 +7,13 @@ import { useLife } from "@/components/LifeProvider";
 import { Sparkline } from "@/components/Sparkline";
 import { TradeConfirmModal } from "@/components/TradeConfirmModal";
 import type { MarketResponse, TradeResponse } from "@/lib/marketApi";
-import { tickMockPrices, type MarketPriceRow } from "@/lib/mockMarket";
+import {
+  mockSeedPrices,
+  tickMockPrices,
+  type MarketPriceRow,
+} from "@/lib/mockMarket";
 import { mockLifeHeaders } from "@/lib/mockLifeHeader";
+import { safeFetch } from "@/lib/safeFetch";
 import { generateMockHistory } from "@/lib/gbm";
 import {
   formatCountdownClock,
@@ -17,10 +22,14 @@ import {
   formatPnlRate,
 } from "@/lib/formatDuration";
 import {
+  ASSET_IDS,
   ASSET_META,
+  applyBuy,
+  applySell,
   buyCostT,
   sellProceedsT,
   type AssetId,
+  type TradeState,
 } from "@/lib/tradeAssets";
 import { assetMessageKey } from "@/lib/i18n/messages";
 import {
@@ -159,74 +168,76 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
     }
   }, [genre, genreAssets, expanded]);
 
+  const lifeTRef = useRef(life.remainingTimeT);
+  lifeTRef.current = life.remainingTimeT;
+
   const authHeaders = useCallback((): Record<string, string> => {
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
-      ...(mockLifeHeaders(life.remainingTimeT) as Record<string, string>),
+      ...(mockLifeHeaders(lifeTRef.current) as Record<string, string>),
     };
     if (accessToken) {
       headers.Authorization = `Bearer ${accessToken}`;
     }
     return headers;
-  }, [accessToken, life.remainingTimeT]);
+  }, [accessToken]);
+
+  const hydrateMockMarket = useCallback(() => {
+    const prices = mockSeedPrices();
+    const seeded = seedCostBasisFromPrices(life.holdings, priceMap(prices));
+    setCostBasis(seeded);
+    ensureLastDividendAt(Date.now());
+    setHistories(seedHistories(prices));
+    setState({
+      status: "ready",
+      mode: "mock",
+      prices,
+      tradeNote: "Offline mock — local prices; server unreachable.",
+    });
+  }, [life.holdings]);
 
   useEffect(() => {
     if (!life.ready) return;
     let cancelled = false;
 
     (async () => {
-      try {
-        const res = await fetch("/api/market", {
-          method: "GET",
-          headers: authHeaders(),
-        });
-        if (!res.ok) {
-          const body = (await res.json().catch(() => null)) as {
-            error?: string;
-          } | null;
-          if (!cancelled) {
-            setState({
-              status: "error",
-              message: body?.error ?? `market failed (${res.status})`,
-            });
-          }
-          return;
-        }
-        const data = (await res.json()) as MarketResponse;
-        if (cancelled) return;
+      const result = await safeFetch("/api/market", {
+        method: "GET",
+        headers: authHeaders(),
+      });
+      if (cancelled) return;
 
-        if (data.mode === "live") {
-          life.setHoldings(holdingsFromRows(data.holdings));
-          life.syncFromServer({
-            remainingTimeT: data.remainingTimeT,
-            lastCalculatedAt: data.lastCalculatedAt,
-            isDead: data.isDead,
-            mode: "live",
-          });
-        }
-
-        const prices = data.prices;
-        const seeded = seedCostBasisFromPrices(
-          life.holdings,
-          priceMap(prices)
-        );
-        setCostBasis(seeded);
-        ensureLastDividendAt(Date.now());
-        setHistories(seedHistories(prices));
-        setState({
-          status: "ready",
-          mode: data.mode,
-          prices,
-          tradeNote: data.tradeNote,
-        });
-      } catch (err) {
-        if (!cancelled) {
-          setState({
-            status: "error",
-            message: err instanceof Error ? err.message : "market failed",
-          });
-        }
+      if (!result.ok) {
+        hydrateMockMarket();
+        return;
       }
+
+      const data = result.json as MarketResponse;
+
+      if (data.mode === "live") {
+        life.setHoldings(holdingsFromRows(data.holdings));
+        life.syncFromServer({
+          remainingTimeT: data.remainingTimeT,
+          lastCalculatedAt: data.lastCalculatedAt,
+          isDead: data.isDead,
+          mode: "live",
+        });
+      }
+
+      const prices = data.prices;
+      const seeded = seedCostBasisFromPrices(
+        life.holdings,
+        priceMap(prices)
+      );
+      setCostBasis(seeded);
+      ensureLastDividendAt(Date.now());
+      setHistories(seedHistories(prices));
+      setState({
+        status: "ready",
+        mode: data.mode,
+        prices,
+        tradeNote: data.tradeNote,
+      });
     })();
 
     return () => {
@@ -322,68 +333,106 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
     setTradeError(null);
     setFlash(null);
 
-    try {
-      const payload: Record<string, unknown> = {
-        side,
+    const applyLocalTrade = (): TradeResponse | null => {
+      const tradeState: TradeState = {
+        remainingTimeT: Math.floor(life.remainingTimeT),
+        isDead: life.isDead,
+        holdings: Object.fromEntries(
+          ASSET_IDS.map((id) => [id, life.holdings[id] ?? 0])
+        ) as TradeState["holdings"],
+      };
+      try {
+        const result =
+          side === "buy"
+            ? applyBuy(tradeState, assetId, amount, priceRow.priceInT)
+            : applySell(tradeState, assetId, amount, priceRow.priceInT);
+        return {
+          mode: "mock",
+          remainingTimeT: result.remainingTimeT,
+          isDead: result.isDead,
+          assetId: result.assetId,
+          amount: result.amount,
+          priceInT: result.priceInT,
+          deltaT: result.deltaT,
+          holdings: ASSET_IDS.map((id) => ({
+            assetId: id,
+            amount: result.holdings[id] ?? 0,
+          })),
+          note: "Local mock trade (server unreachable).",
+        };
+      } catch (err) {
+        setTradeError(err instanceof Error ? err.message : "trade failed");
+        return null;
+      }
+    };
+
+    const payload: Record<string, unknown> = {
+      side,
+      assetId,
+      amount,
+    };
+    if (state.mode === "mock") {
+      payload.mockState = {
+        remainingTimeT: Math.floor(life.remainingTimeT),
+        isDead: life.isDead,
+        holdings: life.holdings,
+        priceInT: priceRow.priceInT,
+      };
+    }
+
+    const result = await safeFetch("/api/trade", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify(payload),
+    });
+
+    let body: TradeResponse | null = null;
+    if (result.ok) {
+      body = result.json as TradeResponse;
+    } else if (state.mode === "mock") {
+      body = applyLocalTrade();
+    } else {
+      setTradeError(result.error);
+      setBusy(false);
+      return;
+    }
+    if (!body) {
+      setBusy(false);
+      return;
+    }
+
+    const heldBefore = life.holdings[assetId] ?? 0;
+    if (side === "buy") {
+      const nextBasis = applyBuyCostBasis(
+        costBasis,
+        heldBefore,
         assetId,
         amount,
-      };
-      if (state.mode === "mock") {
-        payload.mockState = {
-          remainingTimeT: Math.floor(life.remainingTimeT),
-          isDead: life.isDead,
-          holdings: life.holdings,
-          priceInT: priceRow.priceInT,
-        };
-      }
-
-      const res = await fetch("/api/trade", {
-        method: "POST",
-        headers: authHeaders(),
-        body: JSON.stringify(payload),
-      });
-      const body = (await res.json()) as TradeResponse & { error?: string };
-      if (!res.ok) {
-        setTradeError(body.error ?? `trade failed (${res.status})`);
-        return;
-      }
-
-      const heldBefore = life.holdings[assetId] ?? 0;
-      if (side === "buy") {
-        const nextBasis = applyBuyCostBasis(
-          costBasis,
-          heldBefore,
-          assetId,
-          amount,
-          priceRow.priceInT
-        );
-        writeCostBasis(nextBasis);
-        setCostBasis(nextBasis);
-      } else {
-        const { basis, realizedT } = applySellCostBasis(
-          costBasis,
-          heldBefore,
-          assetId,
-          amount,
-          priceRow.priceInT
-        );
-        writeCostBasis(basis);
-        setCostBasis(basis);
-        const nextRealized = readRealizedPnlT() + realizedT;
-        writeRealizedPnlT(nextRealized);
-      }
-
-      life.adjustLifeSeconds(body.deltaT);
-      life.setHoldings(holdingsFromRows(body.holdings));
-      setFlash(
-        `${side === "buy" ? t("investFlashBuy") : t("investFlashSell")} ${amount} ${t(assetMessageKey(assetId))} · ${formatDeltaSeconds(body.deltaT, locale)}`
+        priceRow.priceInT
       );
-      setPending(null);
-    } catch (err) {
-      setTradeError(err instanceof Error ? err.message : "trade failed");
-    } finally {
-      setBusy(false);
+      writeCostBasis(nextBasis);
+      setCostBasis(nextBasis);
+    } else {
+      const { basis, realizedT } = applySellCostBasis(
+        costBasis,
+        heldBefore,
+        assetId,
+        amount,
+        priceRow.priceInT
+      );
+      writeCostBasis(basis);
+      setCostBasis(basis);
+      const nextRealized = readRealizedPnlT() + realizedT;
+      writeRealizedPnlT(nextRealized);
     }
+
+    life.adjustLifeSeconds(body.deltaT);
+    life.setHoldings(holdingsFromRows(body.holdings));
+    setFlash(
+      `${side === "buy" ? t("investFlashBuy") : t("investFlashSell")} ${amount} ${t(assetMessageKey(assetId))} · ${formatDeltaSeconds(body.deltaT, locale)}`
+    );
+    setPending(null);
+    setBusy(false);
   }
 
   function requestTrade(side: "buy" | "sell") {

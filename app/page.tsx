@@ -16,9 +16,12 @@ import type { Locale } from "@/lib/i18n/messages";
 import { mockLifeHeaders } from "@/lib/mockLifeHeader";
 import {
   MOCK_DEMO_USER_ID,
+  mockRankings,
+  mockSeedPrices,
   type MarketPriceRow,
   type RankingRow,
 } from "@/lib/mockMarket";
+import { safeFetch } from "@/lib/safeFetch";
 import { GENRE_ACCENT, estimateDividendT } from "@/lib/assetFlavor";
 import {
   assetsInGenre,
@@ -132,40 +135,41 @@ export default function HomePage() {
     if (!life.ready) return;
     setRankingsLoading(true);
     setRankingsError(null);
-    try {
-      const res = await fetch("/api/market", {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-          ...(mockLifeHeaders(life.remainingTimeT) as Record<string, string>),
-        },
-      });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as {
-          error?: string;
-        } | null;
-        setRankingsError(body?.error ?? `market failed (${res.status})`);
-        return;
-      }
-      const data = (await res.json()) as {
-        mode: "mock" | "live";
-        prices: MarketPriceRow[];
-        rankings: RankingRow[];
-      };
-      setPrices(data.prices);
-      setRankings(data.rankings);
-      setRankingsMode(data.mode);
-    } catch (err) {
-      setRankingsError(err instanceof Error ? err.message : "market failed");
-    } finally {
+    const result = await safeFetch("/api/market", {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        ...(mockLifeHeaders(Math.floor(life.remainingTimeT)) as Record<
+          string,
+          string
+        >),
+      },
+    });
+    if (!result.ok) {
+      // Keep Try Live usable when the server briefly restarts.
+      setPrices(mockSeedPrices());
+      setRankings(mockRankings());
+      setRankingsMode("mock");
+      setRankingsError(null);
       setRankingsLoading(false);
+      return;
     }
+    const data = result.json as {
+      mode: "mock" | "live";
+      prices: MarketPriceRow[];
+      rankings: RankingRow[];
+    };
+    setPrices(data.prices);
+    setRankings(data.rankings);
+    setRankingsMode(data.mode);
+    setRankingsLoading(false);
   }, [life.ready, life.remainingTimeT]);
 
   useEffect(() => {
     if (!life.ready) return;
     void loadMarket();
-  }, [life.ready, loadMarket]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once when life hydrates; not every tick
+  }, [life.ready]);
 
   const livedMs = useMemo(() => {
     if (startedAt == null) return 0;

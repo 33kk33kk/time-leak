@@ -135,33 +135,19 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
 
   const loadSession = useCallback(async () => {
     setPhase({ kind: "loading" });
-    try {
-      const snap = lifeRef.current;
-      const res = await fetch("/api/snatch/session", {
-        headers: authHeaders(snap.remainingTimeT, accessToken),
-      });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as {
-          error?: string;
-        } | null;
-        setPhase({
-          kind: "error",
-          message: body?.error ?? `session failed (${res.status})`,
-        });
-        return;
-      }
-      const session = (await res.json()) as SnatchSessionResponse;
-      // Prefer durable client life for mock eligibility.
+    const snap = lifeRef.current;
+    const prestige = readPrestigeSnapshot();
+    const entryNeed =
+      SNATCH_STAKE_T +
+      (prestige.hasVipPass && prestige.vipPref ? VIP_ENTRY_FEE_T : 0);
+
+    const enterLobby = (session: SnatchSessionResponse) => {
       const remainingTimeT =
         session.mode === "mock"
           ? Math.floor(lifeRef.current.remainingTimeT)
           : session.remainingTimeT;
       const isDead =
         session.mode === "mock" ? lifeRef.current.isDead : session.isDead;
-      const prestige = readPrestigeSnapshot();
-      const entryNeed =
-        SNATCH_STAKE_T +
-        (prestige.hasVipPass && prestige.vipPref ? VIP_ENTRY_FEE_T : 0);
       setPhase({
         kind: "lobby",
         session: {
@@ -171,10 +157,35 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
           canAffordStake: !isDead && remainingTimeT >= entryNeed,
         },
       });
-    } catch (err) {
-      setPhase({
-        kind: "error",
-        message: err instanceof Error ? err.message : "session failed",
+    };
+
+    try {
+      const res = await fetch("/api/snatch/session", {
+        headers: authHeaders(snap.remainingTimeT, accessToken),
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        // Soft-fallback to local mock lobby so Try Live survives restarts.
+        enterLobby({
+          mode: "mock",
+          remainingTimeT: Math.floor(snap.remainingTimeT),
+          isDead: snap.isDead,
+          canAffordStake: !snap.isDead && snap.remainingTimeT >= entryNeed,
+          stakeT: SNATCH_STAKE_T,
+          note: "Offline mock lobby — server unreachable.",
+        });
+        return;
+      }
+      const session = (await res.json()) as SnatchSessionResponse;
+      enterLobby(session);
+    } catch {
+      enterLobby({
+        mode: "mock",
+        remainingTimeT: Math.floor(snap.remainingTimeT),
+        isDead: snap.isDead,
+        canAffordStake: !snap.isDead && snap.remainingTimeT >= entryNeed,
+        stakeT: SNATCH_STAKE_T,
+        note: "Offline mock lobby — server unreachable.",
       });
     }
   }, [accessToken]);
@@ -321,14 +332,15 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
       try {
         const res = await fetch(path, {
           method: "POST",
-          headers: authHeaders(life.remainingTimeT, accessToken),
+          headers: authHeaders(lifeRef.current.remainingTimeT, accessToken),
           body: JSON.stringify(body),
+          cache: "no-store",
         });
-        const json = (await res.json()) as SnatchMatchResponse & {
-          error?: string;
-        };
+        const json = (await res.json().catch(() => null)) as
+          | (SnatchMatchResponse & { error?: string })
+          | null;
         if (!res.ok) {
-          setFlash(json.error ?? `request failed (${res.status})`);
+          setFlash(json?.error ?? `request failed (${res.status})`);
           return null;
         }
         return json;
@@ -339,7 +351,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         setBusy(false);
       }
     },
-    [accessToken, life.remainingTimeT]
+    [accessToken]
   );
 
   const onCreate = async (simulateOpponent: boolean) => {

@@ -31,6 +31,7 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
         <div className="mx-auto flex max-w-md items-center gap-2 px-3 py-2">
           <Link
             href="/"
+            prefetch={false}
             className="shrink-0 font-display text-2xl tracking-[0.08em] text-[color:var(--ink)]"
           >
             {t("brand")}
@@ -53,6 +54,7 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
               <Link
                 key={link.href}
                 href={link.href}
+                prefetch={false}
                 className={`flex min-h-11 items-center justify-center rounded-sm px-1 text-center text-[13px] font-semibold tracking-wide transition ${
                   active
                     ? "bg-[color:var(--accent)] text-[color:var(--death-ink)]"

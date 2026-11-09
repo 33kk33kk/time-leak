@@ -147,22 +147,40 @@ export function createMockSnatchClient(
       return;
     },
     async rpc<T = unknown>(fn: string, args?: Record<string, unknown>) {
-      if (fn === "lock_time_snatch_stake") {
-        const res = await fetch("/api/snatch/lock", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            matchId: args?.p_match_id ?? opts.matchId,
-          }),
-        });
-        const json = (await res.json()) as {
-          match?: Record<string, unknown>;
-          error?: string;
-        };
-        if (!res.ok) {
-          return { data: null as T, error: { message: json.error ?? "lock failed" } };
+      const postJson = async (path: string, body: Record<string, unknown>) => {
+        try {
+          const res = await fetch(path, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+            cache: "no-store",
+          });
+          const json = (await res.json().catch(() => null)) as {
+            match?: Record<string, unknown>;
+            error?: string;
+          } | null;
+          return { res, json };
+        } catch (err) {
+          return {
+            res: null as Response | null,
+            json: {
+              error: err instanceof Error ? err.message : "network error",
+            } as { match?: Record<string, unknown>; error?: string },
+          };
         }
-        const m = json.match!;
+      };
+
+      if (fn === "lock_time_snatch_stake") {
+        const { res, json } = await postJson("/api/snatch/lock", {
+          matchId: args?.p_match_id ?? opts.matchId,
+        });
+        if (!res?.ok || !json?.match) {
+          return {
+            data: null as T,
+            error: { message: json?.error ?? "lock failed" },
+          };
+        }
+        const m = json.match;
         return {
           data: {
             status: m.status,
@@ -178,25 +196,17 @@ export function createMockSnatchClient(
       }
 
       if (fn === "submit_time_snatch_command") {
-        const res = await fetch("/api/snatch/command", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            matchId: args?.p_match_id ?? opts.matchId,
-            command: args?.p_command,
-          }),
+        const { res, json } = await postJson("/api/snatch/command", {
+          matchId: args?.p_match_id ?? opts.matchId,
+          command: args?.p_command,
         });
-        const json = (await res.json()) as {
-          match?: Record<string, unknown>;
-          error?: string;
-        };
-        if (!res.ok) {
+        if (!res?.ok || !json?.match) {
           return {
             data: null as T,
-            error: { message: json.error ?? "command failed" },
+            error: { message: json?.error ?? "command failed" },
           };
         }
-        const m = json.match!;
+        const m = json.match;
         return {
           data: {
             match_life_a: m.matchLifeA,
@@ -214,24 +224,16 @@ export function createMockSnatchClient(
       }
 
       if (fn === "settle_time_snatch_match") {
-        const res = await fetch("/api/snatch/settle", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            matchId: args?.p_match_id ?? opts.matchId,
-          }),
+        const { res, json } = await postJson("/api/snatch/settle", {
+          matchId: args?.p_match_id ?? opts.matchId,
         });
-        const json = (await res.json()) as {
-          match?: Record<string, unknown>;
-          error?: string;
-        };
-        if (!res.ok) {
+        if (!res?.ok || !json?.match) {
           return {
             data: null as T,
-            error: { message: json.error ?? "settle failed" },
+            error: { message: json?.error ?? "settle failed" },
           };
         }
-        const m = json.match!;
+        const m = json.match;
         return {
           data: {
             winner_id: m.winnerId,

@@ -170,6 +170,7 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
           const res = await fetch("/api/life/sync", {
             method: "POST",
             headers,
+            cache: "no-store",
           });
           if (!res.ok || cancelled) return;
           const data = (await res.json()) as {
@@ -203,6 +204,7 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
         const res = await fetch("/api/life/sync", {
           method: "POST",
           headers,
+          cache: "no-store",
         });
         if (!res.ok) {
           const body = (await res.json().catch(() => null)) as {
@@ -236,12 +238,13 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
         applyDeadline(next, true);
         setMode(accessToken ? "live" : "mock");
         setReady(true);
-      } catch (err) {
+      } catch {
         if (cancelled) return;
+        // Server down mid-bootstrap — still seed durable mock life.
         const fresh = Date.now() + INITIAL_LIFE_SECONDS * 1_000;
         applyDeadline(fresh, true);
         setMode("mock");
-        setError(err instanceof Error ? err.message : null);
+        setError(null);
         setReady(true);
       }
     })();
