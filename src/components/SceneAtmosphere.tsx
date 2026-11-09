@@ -28,7 +28,7 @@ export function SceneAtmosphere() {
       <div className="absolute inset-0 bg-atm-base" />
 
       {/* Shared grain + ledger grid */}
-      <div className="absolute inset-0 bg-atm-texture opacity-[0.55] mix-blend-multiply" />
+      <div className="absolute inset-0 bg-atm-texture opacity-[0.72] mix-blend-multiply" />
 
       {/* Soft vignette — always on for depth */}
       <div className="absolute inset-0 bg-atm-vignette" />
@@ -39,8 +39,9 @@ export function SceneAtmosphere() {
           <div className="absolute inset-0 bg-atm-home-wash" />
           <div className="atm-drift absolute -left-1/4 top-[-10%] h-[55%] w-[80%] bg-atm-home-flare" />
           <div className="atm-drift absolute bottom-[-8%] right-[-15%] h-[45%] w-[70%] bg-atm-home-ember [animation-delay:-6s]" />
-          <div className="absolute inset-x-0 top-[18%] h-px bg-[color:var(--accent)]/20" />
-          <div className="absolute inset-x-[12%] top-[18.4%] h-px bg-white/25" />
+          <div className="absolute inset-x-0 top-[16%] h-px bg-[color:var(--accent)]/35" />
+          <div className="absolute inset-x-[10%] top-[16.45%] h-px bg-white/35" />
+          <div className="absolute inset-x-[18%] bottom-[22%] h-px bg-[color:var(--steel)]/20" />
         </>
       ) : null}
 

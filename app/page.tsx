@@ -228,14 +228,6 @@ export default function HomePage() {
 
   return (
     <div className="relative overflow-hidden px-4 py-6">
-      <motion.div
-        aria-hidden
-        className="pointer-events-none absolute -right-6 top-14 h-32 w-32 border border-[color:var(--accent)]/30"
-        initial={{ opacity: 0, scale: 0.7, rotate: -8 }}
-        animate={{ opacity: 1, scale: 1, rotate: 0 }}
-        transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
-      />
-
       <motion.section
         initial={{ opacity: 0, y: 18 }}
         animate={{ opacity: 1, y: 0 }}
