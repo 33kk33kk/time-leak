@@ -117,6 +117,8 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
   const stakeLabel = formatDurationSeconds(SNATCH_STAKE_T, locale);
   const potLabel = formatDurationSeconds(SNATCH_STAKE_T * 2, locale);
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
   const [roomCode, setRoomCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
@@ -355,21 +357,25 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
   );
 
   const onCreate = async (simulateOpponent: boolean) => {
-    if (phase.kind !== "lobby") return;
+    const current = phaseRef.current;
+    if (current.kind !== "lobby") return;
     if (!burnVipIfNeeded()) return;
     const data = await postMatch("/api/snatch/create", { simulateOpponent });
-    if (data) enterFromMatch(data, phase.session);
+    if (data) enterFromMatch(data, current.session);
   };
 
   const onQueue = async () => {
-    if (phase.kind !== "lobby") return;
+    const current = phaseRef.current;
+    if (current.kind !== "lobby") return;
     if (!burnVipIfNeeded()) return;
+    // Mock Try Live: queue always pairs a bot — same path as create(bot).
     const data = await postMatch("/api/snatch/queue");
-    if (data) enterFromMatch(data, phase.session);
+    if (data) enterFromMatch(data, current.session);
   };
 
   const onJoin = async () => {
-    if (phase.kind !== "lobby") return;
+    const current = phaseRef.current;
+    if (current.kind !== "lobby") return;
     if (!burnVipIfNeeded()) return;
     const code = roomCode.trim();
     if (!code) {
@@ -377,7 +383,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
       return;
     }
     const data = await postMatch("/api/snatch/join", { roomCode: code });
-    if (data) enterFromMatch(data, phase.session);
+    if (data) enterFromMatch(data, current.session);
   };
 
   const onLock = async () => {
@@ -772,23 +778,50 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
           ) : null}
         </div>
       ) : (
-        <div className="space-y-3">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void onQueue()}
-            className="btn-primary w-full min-h-14 text-base tracking-wide"
-          >
-            {busy ? t("snatchMatching") : t("snatchQueue")}
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void onCreate(session.mode === "mock")}
-            className="btn-steel w-full min-h-14"
-          >
-            {session.mode === "mock" ? t("snatchCreateBot") : t("snatchCreate")}
-          </button>
+        <div className="relative z-20 space-y-3 pb-14">
+          {session.mode === "mock" ? (
+            <>
+              <button
+                type="button"
+                data-testid="snatch-create-bot"
+                disabled={busy}
+                onClick={() => void onCreate(true)}
+                className="btn-primary w-full min-h-14 text-base tracking-wide"
+              >
+                {busy ? t("snatchMatching") : t("snatchCreateBot")}
+              </button>
+              <button
+                type="button"
+                data-testid="snatch-queue"
+                disabled={busy}
+                onClick={() => void onQueue()}
+                className="btn-steel w-full min-h-14"
+              >
+                {busy ? t("snatchMatching") : t("snatchQueue")}
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                data-testid="snatch-queue"
+                disabled={busy}
+                onClick={() => void onQueue()}
+                className="btn-primary w-full min-h-14 text-base tracking-wide"
+              >
+                {busy ? t("snatchMatching") : t("snatchQueue")}
+              </button>
+              <button
+                type="button"
+                data-testid="snatch-create"
+                disabled={busy}
+                onClick={() => void onCreate(false)}
+                className="btn-steel w-full min-h-14"
+              >
+                {t("snatchCreate")}
+              </button>
+            </>
+          )}
 
           <div className="flex gap-2 pt-2">
             <input

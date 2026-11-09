@@ -9,7 +9,7 @@ export default function InvestPage() {
   const { t } = useI18n();
 
   return (
-    <div className="relative overflow-hidden px-3 pb-4 pt-3 sm:px-4">
+    <div className="relative px-3 pb-4 pt-3 sm:px-4">
       <motion.div
         {...fadeUp}
         transition={easeOut}

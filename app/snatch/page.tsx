@@ -9,7 +9,7 @@ export default function SnatchPage() {
   const { t } = useI18n();
 
   return (
-    <div className="relative overflow-hidden px-3 pb-6 pt-5 sm:px-4">
+    <div className="relative px-3 pb-6 pt-5 sm:px-4">
       <motion.div {...stakeSlam} transition={easeOut} className="relative mb-5">
         <p className="eyebrow text-[color:var(--accent)]">ARENA</p>
         <p className="mt-1 font-display text-6xl tracking-[0.06em] text-[color:var(--ink)]">
