@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { TimeSnatchArena } from "@/components/TimeSnatchArena";
 import { useI18n } from "@/components/I18nProvider";
@@ -106,18 +106,23 @@ function matchToSeed(
 export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
   const { t, locale } = useI18n();
   const life = useLife();
+  const lifeRef = useRef(life);
+  lifeRef.current = life;
   const stakeLabel = formatDurationSeconds(SNATCH_STAKE_T, locale);
   const potLabel = formatDurationSeconds(SNATCH_STAKE_T * 2, locale);
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [roomCode, setRoomCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
+  /** Whole seconds — avoid reloading lobby on every rAF tick. */
+  const lifeSeconds = Math.floor(life.remainingTimeT);
 
   const loadSession = useCallback(async () => {
     setPhase({ kind: "loading" });
     try {
+      const snap = lifeRef.current;
       const res = await fetch("/api/snatch/session", {
-        headers: authHeaders(life.remainingTimeT, accessToken),
+        headers: authHeaders(snap.remainingTimeT, accessToken),
       });
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as {
@@ -133,9 +138,10 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
       // Prefer durable client life for mock eligibility.
       const remainingTimeT =
         session.mode === "mock"
-          ? Math.floor(life.remainingTimeT)
+          ? Math.floor(lifeRef.current.remainingTimeT)
           : session.remainingTimeT;
-      const isDead = session.mode === "mock" ? life.isDead : session.isDead;
+      const isDead =
+        session.mode === "mock" ? lifeRef.current.isDead : session.isDead;
       setPhase({
         kind: "lobby",
         session: {
@@ -151,12 +157,48 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         message: err instanceof Error ? err.message : "session failed",
       });
     }
-  }, [accessToken, life.remainingTimeT, life.isDead]);
+  }, [accessToken]);
 
   useEffect(() => {
     if (!life.ready) return;
     void loadSession();
   }, [life.ready, loadSession]);
+
+  // Soft-update mock eligibility from durable life without remounting lobby.
+  useEffect(() => {
+    if (!life.ready) return;
+    setPhase((prev) => {
+      if (prev.kind !== "lobby" || prev.session.mode !== "mock") return prev;
+      const remainingTimeT = lifeSeconds;
+      const isDead = life.isDead;
+      const canAffordStake = !isDead && remainingTimeT >= SNATCH_STAKE_T;
+      if (
+        prev.session.remainingTimeT === remainingTimeT &&
+        prev.session.isDead === isDead &&
+        prev.session.canAffordStake === canAffordStake
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        session: {
+          ...prev.session,
+          remainingTimeT,
+          isDead,
+          canAffordStake,
+        },
+      };
+    });
+  }, [life.ready, lifeSeconds, life.isDead]);
+
+  const mockTopUpForStake = useCallback(() => {
+    const need = Math.max(
+      0,
+      SNATCH_STAKE_T - Math.floor(lifeRef.current.remainingTimeT)
+    );
+    if (need > 0) life.adjustLifeSeconds(need);
+    setFlash(t("snatchMockTopUpHint"));
+  }, [life, t]);
 
   const enterFromMatch = useCallback(
     (data: SnatchMatchResponse, session: SnatchSessionResponse) => {
@@ -542,6 +584,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
 
   const { session } = phase;
   const blocked = session.isDead || !session.canAffordStake;
+  const shortfall = Math.max(0, SNATCH_STAKE_T - session.remainingTimeT);
 
   return (
     <div className="mx-auto max-w-lg space-y-8">
@@ -571,16 +614,18 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
               {t("snatchRemaining")}
             </span>
             <span
-              className={`font-mono ${
+              className={`font-mono text-right ${
                 session.canAffordStake
                   ? "text-[color:var(--accent)]"
                   : "text-[color:var(--danger)]"
               }`}
             >
               {formatDurationSeconds(session.remainingTimeT, locale)}
-              {session.canAffordStake
-                ? ` ${t("snatchAffordOk")}`
-                : ` — ${t("snatchTooLow")}`}
+              <span className="mt-0.5 block text-[11px] text-[color:var(--muted)]">
+                {session.canAffordStake
+                  ? t("snatchAffordOk")
+                  : t("snatchTooLow")}
+              </span>
             </span>
           </li>
           <li className="flex items-center justify-between py-3">
@@ -596,12 +641,38 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
             </span>
           </li>
         </ul>
+        {!blocked ? (
+          <p className="text-sm text-[color:var(--gain)]">{t("snatchReady")}</p>
+        ) : null}
       </section>
 
       {blocked ? (
-        <p className="border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 px-4 py-3 text-sm text-[color:var(--danger)]">
-          {t("snatchBlocked", { stake: stakeLabel })}
-        </p>
+        <div className="space-y-3 border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 px-4 py-4">
+          <p className="text-sm text-[color:var(--danger)]">
+            {t("snatchBlocked", { stake: stakeLabel })}
+          </p>
+          {!session.isDead && shortfall > 0 ? (
+            <p className="font-mono text-xs text-[color:var(--danger)]">
+              {t("snatchNeedMore", {
+                need: formatDurationSeconds(shortfall, locale),
+                have: formatDurationSeconds(session.remainingTimeT, locale),
+                stake: stakeLabel,
+              })}
+            </p>
+          ) : null}
+          {session.mode === "mock" && !session.isDead ? (
+            <button
+              type="button"
+              onClick={mockTopUpForStake}
+              className="w-full min-h-12 border border-[color:var(--accent)] bg-[color:var(--accent)] px-4 py-3 text-sm font-semibold text-[color:var(--death-ink)]"
+            >
+              {t("snatchMockTopUp")}
+            </button>
+          ) : null}
+          {flash ? (
+            <p className="text-xs text-[color:var(--muted)]">{flash}</p>
+          ) : null}
+        </div>
       ) : (
         <div className="space-y-3">
           <button

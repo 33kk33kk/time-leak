@@ -25,6 +25,8 @@ import {
   readRealizedPnlT,
   readSnatchStats,
   readStartedAt,
+  readTradeConfirmEnabled,
+  writeTradeConfirmEnabled,
   type InvestGenre,
   type SnatchStats,
 } from "@/lib/playerStats";
@@ -79,6 +81,11 @@ export default function HomePage() {
   );
   const [rankingsError, setRankingsError] = useState<string | null>(null);
   const [rankingsLoading, setRankingsLoading] = useState(false);
+  const [tradeConfirm, setTradeConfirm] = useState(true);
+
+  useEffect(() => {
+    setTradeConfirm(readTradeConfirmEnabled());
+  }, []);
 
   useEffect(() => {
     if (!life.ready) return;
@@ -474,6 +481,47 @@ export default function HomePage() {
             })}
           </div>
         </div>
+
+        <div className="mt-6">
+          <p className="text-[11px] uppercase tracking-[0.16em] text-[color:var(--muted)]">
+            {t("homeSettingsTradeConfirm")}
+          </p>
+          <p className="mt-1 text-xs text-[color:var(--muted)]">
+            {t("homeSettingsTradeConfirmHint")}
+          </p>
+          <div
+            className="mt-2 flex overflow-hidden border border-[color:var(--line)] text-sm font-semibold"
+            role="group"
+            aria-label={t("homeSettingsTradeConfirm")}
+          >
+            {(
+              [
+                [true, "homeSettingsTradeConfirmOn"],
+                [false, "homeSettingsTradeConfirmOff"],
+              ] as const
+            ).map(([on, key]) => {
+              const active = tradeConfirm === on;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => {
+                    setTradeConfirm(on);
+                    writeTradeConfirmEnabled(on);
+                  }}
+                  className={`min-h-11 flex-1 px-3 py-2 transition ${
+                    active
+                      ? "bg-[color:var(--ink)] text-[color:var(--bg-0)]"
+                      : "bg-transparent text-[color:var(--muted)]"
+                  }`}
+                >
+                  {t(key)}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         <p className="mt-4 text-xs leading-relaxed text-[color:var(--muted)]">
           {t("homeSyncHint")}
         </p>

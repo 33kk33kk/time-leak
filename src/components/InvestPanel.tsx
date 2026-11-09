@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 import { useLife } from "@/components/LifeProvider";
 import { Sparkline } from "@/components/Sparkline";
+import { TradeConfirmModal } from "@/components/TradeConfirmModal";
 import type { MarketResponse, TradeResponse } from "@/lib/marketApi";
 import { tickMockPrices, type MarketPriceRow } from "@/lib/mockMarket";
 import { mockLifeHeaders } from "@/lib/mockLifeHeader";
@@ -37,6 +38,7 @@ import {
   readCostBasis,
   readLastDividendAt,
   readRealizedPnlT,
+  readTradeConfirmEnabled,
   seedCostBasisFromPrices,
   unrealizedPnl,
   writeCostBasis,
@@ -121,28 +123,40 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
   const life = useLife();
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [genre, setGenre] = useState<InvestGenre>("stocks");
-  const [selected, setSelected] = useState<AssetId>("AAPL");
+  /** Only one expanded asset at a time; null = all collapsed. */
+  const [expanded, setExpanded] = useState<AssetId | null>(null);
   const [amountStr, setAmountStr] = useState("1");
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
   const [tradeError, setTradeError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingTrade | null>(null);
+  const [confirmEnabled, setConfirmEnabled] = useState(true);
   const [histories, setHistories] = useState<HistoryMap>({} as HistoryMap);
   const [costBasis, setCostBasis] = useState<CostBasisMap>(() =>
     typeof window === "undefined" ? ({} as CostBasisMap) : readCostBasis()
   );
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const dividendRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const tradeRef = useRef<HTMLElement | null>(null);
 
   const genreAssets = useMemo(() => assetsInGenre(genre), [genre]);
 
   useEffect(() => {
-    if (!genreAssets.includes(selected)) {
-      setSelected(genreAssets[0] ?? "AAPL");
+    setConfirmEnabled(readTradeConfirmEnabled());
+    const sync = () => setConfirmEnabled(readTradeConfirmEnabled());
+    window.addEventListener("focus", sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      window.removeEventListener("focus", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (expanded != null && !genreAssets.includes(expanded)) {
+      setExpanded(null);
       setPending(null);
     }
-  }, [genre, genreAssets, selected]);
+  }, [genre, genreAssets, expanded]);
 
   const authHeaders = useCallback((): Record<string, string> => {
     const headers: Record<string, string> = {
@@ -291,33 +305,13 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
     };
   }, [state.status, life, life.isDead, life.holdings, locale, t]);
 
-  function requestTrade(side: "buy" | "sell") {
+  async function executeTrade(
+    assetId: AssetId,
+    side: "buy" | "sell",
+    amount: number
+  ) {
     if (state.status !== "ready") return;
-    if (life.isDead) {
-      setTradeError(t("investDeadBlocked"));
-      return;
-    }
-    const amount = Number(amountStr);
-    if (!(amount > 0) || !Number.isFinite(amount)) {
-      setTradeError(t("investAmountError"));
-      return;
-    }
-    const priceRow = state.prices.find((p) => p.assetId === selected);
-    if (!priceRow) {
-      setTradeError(t("investPriceError"));
-      return;
-    }
-    const costOrProceeds =
-      side === "buy"
-        ? buyCostT(amount, priceRow.priceInT)
-        : sellProceedsT(amount, priceRow.priceInT);
-    setTradeError(null);
-    setPending({ side, amount, costOrProceeds });
-  }
-
-  async function confirmTrade() {
-    if (state.status !== "ready" || !pending) return;
-    const priceRow = state.prices.find((p) => p.assetId === selected);
+    const priceRow = state.prices.find((p) => p.assetId === assetId);
     if (!priceRow) {
       setTradeError(t("investPriceError"));
       return;
@@ -329,9 +323,9 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
 
     try {
       const payload: Record<string, unknown> = {
-        side: pending.side,
-        assetId: selected,
-        amount: pending.amount,
+        side,
+        assetId,
+        amount,
       };
       if (state.mode === "mock") {
         payload.mockState = {
@@ -353,13 +347,13 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
         return;
       }
 
-      const heldBefore = life.holdings[selected] ?? 0;
-      if (pending.side === "buy") {
+      const heldBefore = life.holdings[assetId] ?? 0;
+      if (side === "buy") {
         const nextBasis = applyBuyCostBasis(
           costBasis,
           heldBefore,
-          selected,
-          pending.amount,
+          assetId,
+          amount,
           priceRow.priceInT
         );
         writeCostBasis(nextBasis);
@@ -368,8 +362,8 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
         const { basis, realizedT } = applySellCostBasis(
           costBasis,
           heldBefore,
-          selected,
-          pending.amount,
+          assetId,
+          amount,
           priceRow.priceInT
         );
         writeCostBasis(basis);
@@ -381,7 +375,7 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
       life.adjustLifeSeconds(body.deltaT);
       life.setHoldings(holdingsFromRows(body.holdings));
       setFlash(
-        `${pending.side === "buy" ? t("investFlashBuy") : t("investFlashSell")} ${pending.amount} ${t(assetMessageKey(selected))} · ${formatDeltaSeconds(body.deltaT, locale)}`
+        `${side === "buy" ? t("investFlashBuy") : t("investFlashSell")} ${amount} ${t(assetMessageKey(assetId))} · ${formatDeltaSeconds(body.deltaT, locale)}`
       );
       setPending(null);
     } catch (err) {
@@ -389,6 +383,40 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
     } finally {
       setBusy(false);
     }
+  }
+
+  function requestTrade(side: "buy" | "sell") {
+    if (state.status !== "ready" || expanded == null) return;
+    if (life.isDead) {
+      setTradeError(t("investDeadBlocked"));
+      return;
+    }
+    const amount = Number(amountStr);
+    if (!(amount > 0) || !Number.isFinite(amount)) {
+      setTradeError(t("investAmountError"));
+      return;
+    }
+    const priceRow = state.prices.find((p) => p.assetId === expanded);
+    if (!priceRow) {
+      setTradeError(t("investPriceError"));
+      return;
+    }
+    const costOrProceeds =
+      side === "buy"
+        ? buyCostT(amount, priceRow.priceInT)
+        : sellProceedsT(amount, priceRow.priceInT);
+    setTradeError(null);
+
+    if (!confirmEnabled) {
+      void executeTrade(expanded, side, amount);
+      return;
+    }
+    setPending({ side, amount, costOrProceeds });
+  }
+
+  async function confirmTrade() {
+    if (!pending || expanded == null) return;
+    await executeTrade(expanded, pending.side, pending.amount);
   }
 
   if (!life.ready || state.status === "loading") {
@@ -410,21 +438,12 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
   const visiblePrices = state.prices.filter((p) =>
     genreAssets.includes(p.assetId)
   );
-  const price = state.prices.find((p) => p.assetId === selected)?.priceInT ?? 0;
-  const held = life.holdings[selected] ?? 0;
+  const activeId = expanded;
+  const price =
+    activeId != null
+      ? (state.prices.find((p) => p.assetId === activeId)?.priceInT ?? 0)
+      : 0;
   const amount = Number(amountStr);
-  const estCost =
-    amount > 0 && Number.isFinite(amount) ? buyCostT(amount, price) : 0;
-  const estProceeds =
-    amount > 0 && Number.isFinite(amount) ? sellProceedsT(amount, price) : 0;
-  const selectedHistory = histories[selected] ?? [];
-  const selectedUp =
-    selectedHistory.length >= 2
-      ? selectedHistory[selectedHistory.length - 1]! >= selectedHistory[0]!
-      : true;
-  const selectedPnl = unrealizedPnl(held, costBasis[selected] ?? 0, price);
-  const selectedDiv = estimateDividendT(selected, held, price);
-  const selectedFlavor = ASSET_FLAVOR[selected];
 
   let markValue = 0;
   let unrealizedTotal = 0;
@@ -450,11 +469,9 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
   ];
 
   function selectAsset(id: AssetId) {
-    setSelected(id);
+    setExpanded((prev) => (prev === id ? null : id));
     setPending(null);
-    queueMicrotask(() => {
-      tradeRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    });
+    setTradeError(null);
   }
 
   return (
@@ -550,10 +567,10 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
         {t("investDividendHint")}
       </p>
 
-      {/* Dense asset cards */}
+      {/* Dense asset cards — expand one for buy/sell */}
       <ul className="space-y-3">
         {visiblePrices.map((row) => {
-          const active = row.assetId === selected;
+          const active = row.assetId === expanded;
           const flavor = ASSET_FLAVOR[row.assetId];
           const series = histories[row.assetId] ?? [];
           const change = seriesChangeRate(series);
@@ -567,362 +584,305 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
           );
           const divT = estimateDividendT(row.assetId, amt, row.priceInT);
           const owns = amt > 0;
+          const rowEstCost =
+            active && amount > 0 && Number.isFinite(amount)
+              ? buyCostT(amount, row.priceInT)
+              : 0;
+          const rowEstProceeds =
+            active && amount > 0 && Number.isFinite(amount)
+              ? sellProceedsT(amount, row.priceInT)
+              : 0;
 
           return (
             <li key={row.assetId}>
-              <button
-                type="button"
-                onClick={() => selectAsset(row.assetId)}
-                className="w-full overflow-hidden border text-left transition"
+              <div
+                className="overflow-hidden border transition"
                 style={{
                   borderColor: active ? flavor.accent : "var(--line)",
-                  boxShadow: active
-                    ? `0 0 0 1px ${flavor.accent}`
-                    : "none",
+                  boxShadow: active ? `0 0 0 1px ${flavor.accent}` : "none",
                   background: "var(--market-panel)",
                 }}
               >
-                <div
-                  className="flex items-stretch gap-0"
-                  style={{ background: flavor.wash }}
+                <button
+                  type="button"
+                  onClick={() => selectAsset(row.assetId)}
+                  className="w-full text-left"
+                  aria-expanded={active}
                 >
                   <div
-                    className="flex w-12 shrink-0 items-center justify-center font-display text-xl text-[color:var(--death-ink)]"
-                    style={{ background: flavor.accent }}
-                    aria-hidden
+                    className="flex items-stretch gap-0"
+                    style={{ background: flavor.wash }}
                   >
-                    {flavor.glyph}
-                  </div>
-                  <div className="min-w-0 flex-1 px-3 py-2.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[color:var(--muted)]">
-                            {ASSET_META[row.assetId].symbol}
-                          </span>
-                          {owns ? (
-                            <span
-                              className="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[color:var(--death-ink)]"
-                              style={{ background: flavor.accent }}
-                            >
-                              {t("investOwned")}
+                    <div
+                      className="flex w-12 shrink-0 items-center justify-center font-display text-xl text-[color:var(--death-ink)]"
+                      style={{ background: flavor.accent }}
+                      aria-hidden
+                    >
+                      {flavor.glyph}
+                    </div>
+                    <div className="min-w-0 flex-1 px-3 py-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[color:var(--muted)]">
+                              {ASSET_META[row.assetId].symbol}
                             </span>
-                          ) : null}
+                            {owns ? (
+                              <span
+                                className="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[color:var(--death-ink)]"
+                                style={{ background: flavor.accent }}
+                              >
+                                {t("investOwned")}
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="mt-0.5 truncate text-sm font-semibold text-[color:var(--ink)]">
+                            {t(assetMessageKey(row.assetId))}
+                          </p>
+                          <p className="mt-0.5 truncate text-[11px] text-[color:var(--muted)]">
+                            {t(flavor.tagKey)}
+                          </p>
                         </div>
-                        <p className="mt-0.5 truncate text-sm font-semibold text-[color:var(--ink)]">
-                          {t(assetMessageKey(row.assetId))}
-                        </p>
-                        <p className="mt-0.5 truncate text-[11px] text-[color:var(--muted)]">
-                          {t(flavor.tagKey)}
-                        </p>
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <p className="font-mono text-xl font-semibold tabular-nums leading-none text-[color:var(--ink)]">
-                          {formatPrice(row.priceInT)}
-                        </p>
-                        <p
-                          className={`mt-1 font-mono text-[11px] tabular-nums ${
-                            up
-                              ? "text-[color:var(--gain)]"
-                              : "text-[color:var(--danger)]"
-                          }`}
-                        >
-                          {t("investChange")} {formatPnlRate(change)}
-                        </p>
+                        <div className="shrink-0 text-right">
+                          <p className="font-mono text-xl font-semibold tabular-nums leading-none text-[color:var(--ink)]">
+                            {formatPrice(row.priceInT)}
+                          </p>
+                          <p
+                            className={`mt-1 font-mono text-[11px] tabular-nums ${
+                              up
+                                ? "text-[color:var(--gain)]"
+                                : "text-[color:var(--danger)]"
+                            }`}
+                          >
+                            {t("investChange")} {formatPnlRate(change)}
+                          </p>
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
 
-                <div
-                  className={`px-3 pt-2 ${
-                    up
-                      ? "text-[color:var(--gain)]"
-                      : "text-[color:var(--danger)]"
-                  }`}
-                >
-                  <Sparkline values={series} height={36} />
-                </div>
+                  {!active ? (
+                    <>
+                      <div
+                        className={`px-3 pt-2 ${
+                          up
+                            ? "text-[color:var(--gain)]"
+                            : "text-[color:var(--danger)]"
+                        }`}
+                      >
+                        <Sparkline values={series} height={32} />
+                      </div>
+                      <div className="grid grid-cols-2 gap-x-3 gap-y-1 px-3 py-2 font-mono text-[11px] tabular-nums">
+                        <div className="flex justify-between gap-2">
+                          <span className="text-[color:var(--muted)]">
+                            {t("investHeld")}
+                          </span>
+                          <span className="text-[color:var(--ink)]">
+                            {formatPrice(amt)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between gap-2">
+                          <span className="text-[color:var(--muted)]">
+                            {t("investPnl")}
+                          </span>
+                          <span className={pnlTone(pnl.amountT)}>
+                            {owns ? formatPnlRate(pnl.rate) : "—"}
+                          </span>
+                        </div>
+                      </div>
+                      <p className="border-t border-[color:var(--line)] bg-[color:var(--market-inset)] px-3 py-1.5 text-center text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted)]">
+                        {t("investTapToExpand")}
+                      </p>
+                    </>
+                  ) : null}
+                </button>
 
-                <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 px-3 py-2.5 font-mono text-[11px] tabular-nums">
-                  <div className="flex justify-between gap-2">
-                    <span className="text-[color:var(--muted)]">
-                      {t("investHeld")}
-                    </span>
-                    <span className="text-[color:var(--ink)]">
-                      {formatPrice(amt)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <span className="text-[color:var(--muted)]">
-                      {t("investValue")}
-                    </span>
-                    <span className="text-[color:var(--ink)]">
-                      {formatDurationSeconds(value, locale)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <span className="text-[color:var(--muted)]">
-                      {t("investPnl")}
-                    </span>
-                    <span className={pnlTone(pnl.amountT)}>
-                      {owns
-                        ? `${formatDurationSeconds(pnl.amountT, locale, { signed: true })} (${formatPnlRate(pnl.rate)})`
-                        : "—"}
-                    </span>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <span className="text-[color:var(--muted)]">
-                      {t("investDivPerHour")}
-                    </span>
-                    <span
-                      className={
-                        divT > 0
-                          ? "text-[color:var(--gain)]"
-                          : "text-[color:var(--muted)]"
-                      }
+                <AnimatePresence initial={false}>
+                  {active ? (
+                    <motion.div
+                      key="expand"
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: "auto", opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.22 }}
+                      className="overflow-hidden border-t border-[color:var(--line)]"
                     >
-                      {divT > 0
-                        ? `+${formatDurationSeconds(divT, locale)}`
-                        : t("investNoDiv")}
-                    </span>
-                  </div>
-                </div>
+                      <div
+                        className={`px-3 pt-3 ${
+                          up
+                            ? "text-[color:var(--gain)]"
+                            : "text-[color:var(--danger)]"
+                        }`}
+                      >
+                        <p className="mb-1 text-[10px] uppercase tracking-[0.14em] text-[color:var(--muted)]">
+                          {t("investChartLabel")}
+                        </p>
+                        <Sparkline values={series} height={48} />
+                      </div>
 
-                {active ? (
-                  <p className="border-t border-[color:var(--line)] bg-[color:var(--market-inset)] px-3 py-1.5 text-center text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted)]">
-                    {t("investSelectTrade")} ↓
-                  </p>
-                ) : null}
-              </button>
+                      <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 px-3 py-2.5 font-mono text-[11px] tabular-nums">
+                        <div className="flex justify-between gap-2">
+                          <span className="text-[color:var(--muted)]">
+                            {t("investHeld")}
+                          </span>
+                          <span className="text-[color:var(--ink)]">
+                            {formatPrice(amt)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between gap-2">
+                          <span className="text-[color:var(--muted)]">
+                            {t("investValue")}
+                          </span>
+                          <span className="text-[color:var(--ink)]">
+                            {formatDurationSeconds(value, locale)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between gap-2">
+                          <span className="text-[color:var(--muted)]">
+                            {t("investAvgCost")}
+                          </span>
+                          <span className="text-[color:var(--ink)]">
+                            {owns
+                              ? formatPrice(costBasis[row.assetId] ?? 0)
+                              : "—"}
+                          </span>
+                        </div>
+                        <div className="flex justify-between gap-2">
+                          <span className="text-[color:var(--muted)]">
+                            {t("investPnl")}
+                          </span>
+                          <span className={pnlTone(pnl.amountT)}>
+                            {owns
+                              ? `${formatDurationSeconds(pnl.amountT, locale, { signed: true })} (${formatPnlRate(pnl.rate)})`
+                              : "—"}
+                          </span>
+                        </div>
+                        <div className="flex justify-between gap-2 col-span-2">
+                          <span className="text-[color:var(--muted)]">
+                            {t("investDivPerHour")}
+                          </span>
+                          <span
+                            className={
+                              divT > 0
+                                ? "text-[color:var(--gain)]"
+                                : "text-[color:var(--muted)]"
+                            }
+                          >
+                            {divT > 0
+                              ? `+${formatDurationSeconds(divT, locale)}`
+                              : t("investNoDiv")}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="space-y-3 border-t border-[color:var(--line)] px-3 py-3">
+                        <label className="block">
+                          <span className="text-[11px] uppercase tracking-[0.14em] text-[color:var(--muted)]">
+                            {t("investAmount")}
+                          </span>
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            min="0"
+                            step="any"
+                            value={amountStr}
+                            onChange={(e) => {
+                              setAmountStr(e.target.value);
+                              setPending(null);
+                            }}
+                            disabled={life.isDead || busy}
+                            className="mt-1.5 block w-full min-h-11 border border-[color:var(--line)] bg-[color:var(--surface-strong)] px-3 py-2.5 font-mono text-base text-[color:var(--ink)] outline-none focus:border-[color:var(--accent)]"
+                          />
+                        </label>
+                        <div className="grid grid-cols-2 gap-2 font-mono text-[11px] text-[color:var(--muted)]">
+                          <p>
+                            {t("investCost")}{" "}
+                            <span className="text-[color:var(--ink)]">
+                              {formatDurationSeconds(rowEstCost, locale)}
+                            </span>
+                          </p>
+                          <p className="text-right">
+                            {t("investProceeds")}{" "}
+                            <span className="text-[color:var(--ink)]">
+                              {formatDurationSeconds(rowEstProceeds, locale)}
+                            </span>
+                          </p>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            disabled={life.isDead || busy}
+                            onClick={() => requestTrade("buy")}
+                            className="min-h-12 border border-[color:var(--accent)] bg-[color:var(--accent)] px-3 py-3 text-sm font-semibold text-[color:var(--death-ink)] disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            {t("investQuickBuy")}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={life.isDead || busy || amt <= 0}
+                            onClick={() => requestTrade("sell")}
+                            className="min-h-12 border border-[color:var(--ink)]/30 bg-[color:var(--surface)] px-3 py-3 text-sm font-semibold text-[color:var(--ink)] disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            {t("investQuickSell")}
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => selectAsset(row.assetId)}
+                          className="w-full py-2 text-center text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted)]"
+                        >
+                          {t("investCollapse")}
+                        </button>
+                      </div>
+                    </motion.div>
+                  ) : null}
+                </AnimatePresence>
+              </div>
             </li>
           );
         })}
       </ul>
 
-      {/* Trade desk — denser, tied to selection */}
-      <section
-        ref={tradeRef}
-        className="overflow-hidden border border-[color:var(--line)] bg-[color:var(--market-panel)]"
-        style={{ borderTopColor: selectedFlavor.accent, borderTopWidth: 3 }}
-      >
-        <div
-          className="flex items-center gap-2 px-3 py-2.5"
-          style={{ background: selectedFlavor.wash }}
+      {flash ? (
+        <p
+          className="border border-[color:var(--line)] bg-[color:var(--market-panel)] px-3 py-2 font-mono text-sm text-[color:var(--gain)]"
+          role="status"
         >
-          <span
-            className="flex h-8 w-8 items-center justify-center font-display text-sm text-[color:var(--death-ink)]"
-            style={{ background: selectedFlavor.accent }}
-          >
-            {selectedFlavor.glyph}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-[10px] uppercase tracking-[0.16em] text-[color:var(--muted)]">
-              {t("investTradeDesk")}
-            </p>
-            <p className="truncate text-sm font-semibold text-[color:var(--ink)]">
-              {t(assetMessageKey(selected))} · {ASSET_META[selected].symbol}
-            </p>
-          </div>
-          <div className="text-right">
-            <p className="font-mono text-lg font-semibold tabular-nums text-[color:var(--ink)]">
-              {formatPrice(price)}
-            </p>
-            <p className="text-[10px] text-[color:var(--muted)]">
-              {t("investPriceUnit")}
-            </p>
-          </div>
-        </div>
-
-        <div
-          className={`px-3 pt-2 ${
-            selectedUp
-              ? "text-[color:var(--gain)]"
-              : "text-[color:var(--danger)]"
-          }`}
-        >
-          <p className="mb-1 text-[10px] uppercase tracking-[0.14em] text-[color:var(--muted)]">
-            {t("investChartLabel")}
-          </p>
-          <Sparkline values={selectedHistory} height={52} />
-        </div>
-
-        <div className="grid grid-cols-3 gap-px border-y border-[color:var(--line)] bg-[color:var(--line)]">
-          <div className="bg-[color:var(--market-panel)] px-2 py-2">
-            <p className="text-[9px] uppercase tracking-[0.12em] text-[color:var(--muted)]">
-              {t("investHeld")}
-            </p>
-            <p className="mt-0.5 font-mono text-sm tabular-nums text-[color:var(--ink)]">
-              {formatPrice(held)}
-            </p>
-          </div>
-          <div className="bg-[color:var(--market-panel)] px-2 py-2">
-            <p className="text-[9px] uppercase tracking-[0.12em] text-[color:var(--muted)]">
-              {t("investAvgCost")}
-            </p>
-            <p className="mt-0.5 font-mono text-sm tabular-nums text-[color:var(--ink)]">
-              {held > 0 ? formatPrice(costBasis[selected] ?? 0) : "—"}
-            </p>
-          </div>
-          <div className="bg-[color:var(--market-panel)] px-2 py-2">
-            <p className="text-[9px] uppercase tracking-[0.12em] text-[color:var(--muted)]">
-              {t("investPnl")}
-            </p>
-            <p
-              className={`mt-0.5 font-mono text-sm tabular-nums ${pnlTone(selectedPnl.amountT)}`}
-            >
-              {held > 0 ? formatPnlRate(selectedPnl.rate) : "—"}
-            </p>
-          </div>
-        </div>
-
-        {held > 0 ? (
-          <div className="flex flex-wrap items-baseline justify-between gap-2 px-3 py-2 text-xs">
-            <span className={pnlTone(selectedPnl.amountT)}>
-              {t("investUnrealized")}{" "}
-              {formatDurationSeconds(selectedPnl.amountT, locale, {
-                signed: true,
-              })}
-            </span>
-            <span
-              className={
-                selectedDiv > 0
-                  ? "text-[color:var(--gain)]"
-                  : "text-[color:var(--muted)]"
-              }
-            >
-              {t("investDivPerHour")}{" "}
-              {selectedDiv > 0
-                ? `+${formatDurationSeconds(selectedDiv, locale)}`
-                : t("investNoDiv")}
-            </span>
-          </div>
-        ) : null}
-
-        <div className="space-y-3 px-3 py-3">
-          <label className="block">
-            <span className="text-[11px] uppercase tracking-[0.14em] text-[color:var(--muted)]">
-              {t("investAmount")}
-            </span>
-            <input
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="any"
-              value={amountStr}
-              onChange={(e) => {
-                setAmountStr(e.target.value);
-                setPending(null);
-              }}
-              disabled={life.isDead || busy}
-              className="mt-1.5 block w-full min-h-11 border border-[color:var(--line)] bg-[color:var(--surface-strong)] px-3 py-2.5 font-mono text-base text-[color:var(--ink)] outline-none focus:border-[color:var(--accent)]"
-            />
-          </label>
-
-          <div className="grid grid-cols-2 gap-2 font-mono text-[11px] text-[color:var(--muted)]">
-            <p>
-              {t("investCost")}{" "}
-              <span className="text-[color:var(--ink)]">
-                {formatDurationSeconds(estCost, locale)}
-              </span>
-            </p>
-            <p className="text-right">
-              {t("investProceeds")}{" "}
-              <span className="text-[color:var(--ink)]">
-                {formatDurationSeconds(estProceeds, locale)}
-              </span>
-            </p>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              disabled={life.isDead || busy}
-              onClick={() => requestTrade("buy")}
-              className="min-h-12 border border-[color:var(--accent)] bg-[color:var(--accent)] px-3 py-3 text-sm font-semibold text-[color:var(--death-ink)] disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {t("investQuickBuy")}
-            </button>
-            <button
-              type="button"
-              disabled={life.isDead || busy || held <= 0}
-              onClick={() => requestTrade("sell")}
-              className="min-h-12 border border-[color:var(--ink)]/30 bg-[color:var(--surface)] px-3 py-3 text-sm font-semibold text-[color:var(--ink)] disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {t("investQuickSell")}
-            </button>
-          </div>
-        </div>
-
-        <AnimatePresence>
-          {pending ? (
-            <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              className="space-y-2 border-t border-[color:var(--accent)]/40 bg-[color:var(--accent)]/8 px-3 py-3"
-            >
-              <p className="text-sm text-[color:var(--ink)]">
-                {pending.side === "buy"
-                  ? t("investConfirmBuy")
-                  : t("investConfirmSell")}
-                <span className="mt-1 block font-mono text-[color:var(--accent)]">
-                  {pending.amount} × {formatPrice(price)} →{" "}
-                  {formatDeltaSeconds(
-                    pending.side === "buy"
-                      ? -pending.costOrProceeds
-                      : pending.costOrProceeds,
-                    locale
-                  )}
-                </span>
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void confirmTrade()}
-                  className="min-h-11 border border-[color:var(--accent)] bg-[color:var(--accent)] px-3 py-2 text-sm font-semibold text-[color:var(--death-ink)] disabled:opacity-50"
-                >
-                  {busy
-                    ? "…"
-                    : pending.side === "buy"
-                      ? t("investConfirmBuy")
-                      : t("investConfirmSell")}
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setPending(null)}
-                  className="min-h-11 px-3 py-2 text-sm text-[color:var(--muted)]"
-                >
-                  {t("investCancel")}
-                </button>
-              </div>
-            </motion.div>
-          ) : null}
-        </AnimatePresence>
-
-        {flash ? (
-          <p
-            className="border-t border-[color:var(--line)] px-3 py-2 font-mono text-sm text-[color:var(--gain)]"
-            role="status"
-          >
-            {flash}
-          </p>
-        ) : null}
-        {tradeError ? (
-          <p
-            className="border-t border-[color:var(--line)] px-3 py-2 text-sm text-[color:var(--danger)]"
-            role="alert"
-          >
-            {tradeError}
-          </p>
-        ) : null}
-
-        <p className="border-t border-[color:var(--line)] px-3 py-2 text-[10px] leading-relaxed text-[color:var(--muted)]">
-          {state.tradeNote} · {t("investRankingsViaHome")}
+          {flash}
         </p>
-      </section>
+      ) : null}
+      {tradeError ? (
+        <p
+          className="border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 px-3 py-2 text-sm text-[color:var(--danger)]"
+          role="alert"
+        >
+          {tradeError}
+        </p>
+      ) : null}
+
+      <p className="text-[10px] leading-relaxed text-[color:var(--muted)]">
+        {state.tradeNote} · {t("investRankingsViaHome")}
+      </p>
+
+      <AnimatePresence>
+        {pending && activeId != null ? (
+          <TradeConfirmModal
+            side={pending.side}
+            amount={pending.amount}
+            assetLabel={t(assetMessageKey(activeId))}
+            priceLabel={formatPrice(price)}
+            deltaLabel={formatDeltaSeconds(
+              pending.side === "buy"
+                ? -pending.costOrProceeds
+                : pending.costOrProceeds,
+              locale
+            )}
+            busy={busy}
+            onConfirm={() => void confirmTrade()}
+            onCancel={() => setPending(null)}
+          />
+        ) : null}
+      </AnimatePresence>
     </div>
   );
 }

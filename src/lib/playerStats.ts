@@ -15,6 +15,8 @@ export const PLAYER_COST_BASIS_KEY = "time-leak.costBasis";
 export const PLAYER_REALIZED_PNL_KEY = "time-leak.realizedPnlT";
 export const PLAYER_SNATCH_STATS_KEY = "time-leak.snatchStats";
 export const PLAYER_DIVIDEND_AT_KEY = "time-leak.lastDividendAtMs";
+/** Home setting: show full-screen buy/sell confirm. Default ON. */
+export const TRADE_CONFIRM_KEY = "time-leak.tradeConfirm";
 
 /** ~1 hour between dividend payouts (stocks + real estate). */
 export const DIVIDEND_INTERVAL_MS = 3_600_000;
@@ -334,6 +336,27 @@ export function clearAllPlayerStats(): void {
   clearRealizedPnlT();
   clearSnatchStats();
   clearLastDividendAt();
+}
+
+/** Default ON — full-screen confirm before buy/sell. */
+export function readTradeConfirmEnabled(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    const raw = window.localStorage.getItem(TRADE_CONFIRM_KEY);
+    if (raw == null) return true;
+    return raw !== "0" && raw !== "false";
+  } catch {
+    return true;
+  }
+}
+
+export function writeTradeConfirmEnabled(enabled: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(TRADE_CONFIRM_KEY, enabled ? "1" : "0");
+  } catch {
+    /* ignore */
+  }
 }
 
 /** Seed avg cost ≈ current price when migrating old holdings without basis. */
