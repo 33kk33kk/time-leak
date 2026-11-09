@@ -86,6 +86,9 @@ export type SnatchSettleResponse = {
   efficiency?: number;
   multiplier?: number;
   burned?: number;
+  baseVictory?: number;
+  bankBonus?: number;
+  bankKept?: number;
 };
 
 export type SnatchCreateBody = {

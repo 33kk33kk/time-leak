@@ -62,8 +62,17 @@ export async function POST(req: NextRequest) {
 
   if (!supabaseEnvPresent()) {
     try {
-      const { match, outcome, deltaTFor, efficiency, multiplier, burned } =
-        settleMockMatch(matchId);
+      const {
+        match,
+        outcome,
+        deltaTFor,
+        efficiency,
+        multiplier,
+        burned,
+        baseVictory,
+        bankBonus,
+        bankKept,
+      } = settleMockMatch(matchId);
       const bal = getMockBalance(SNATCH_DEMO_USER_ID);
       return NextResponse.json({
         mode: "mock",
@@ -74,6 +83,9 @@ export async function POST(req: NextRequest) {
         efficiency,
         multiplier,
         burned,
+        baseVictory,
+        bankBonus,
+        bankKept,
       } satisfies SnatchSettleResponse);
     } catch (err) {
       return NextResponse.json(

@@ -298,6 +298,9 @@ export function settleMockMatch(matchId: string): {
   efficiency: number;
   multiplier: number;
   burned: number;
+  baseVictory: number;
+  bankBonus: number;
+  bankKept: number;
 } {
   const match = getMockMatch(matchId);
   if (!match) throw new Error("match not found");
@@ -318,6 +321,9 @@ export function settleMockMatch(matchId: string): {
       efficiency: payout.efficiency,
       multiplier: payout.multiplier,
       burned: payout.burned,
+      baseVictory: payout.baseVictory,
+      bankBonus: payout.bankBonus,
+      bankKept: payout.bankKept,
       deltaTFor: (userId) => {
         if (userId === match.playerA) return payout.toA;
         if (userId === match.playerB) return payout.toB;
@@ -363,9 +369,10 @@ export function settleMockMatch(matchId: string): {
     efficiency: payout.efficiency,
     multiplier: payout.multiplier,
     burned: payout.burned,
+    baseVictory: payout.baseVictory,
+    bankBonus: payout.bankBonus,
+    bankKept: payout.bankKept,
     deltaTFor: (userId) => {
-      // Net vs post-lock balance: payout is absolute life returned from pot.
-      // Lobby also tracks chipDelta separately from locked stake.
       if (userId === match.playerA) return payout.toA;
       if (userId === match.playerB) return payout.toB;
       return 0;

@@ -505,6 +505,9 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
       efficiency: number;
       multiplier: number;
       lifeWon: number;
+      baseVictory?: number;
+      bankBonus?: number;
+      bankKept?: number;
     }) => {
       setPhase((prev) => {
         if (prev.kind !== "arena") return prev;

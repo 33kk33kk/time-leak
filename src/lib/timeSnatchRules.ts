@@ -12,12 +12,12 @@
  *    (redo for win credit). Documented in UI as 同点は消費のみ・ラウンド勝ちなし.
  * 5. First to **3 round wins** takes the match.
  *
- * Life payout (after stakes locked):
- *   efficiency = winnerRemainingBank / 100   ∈ [0, 1]
- *   winnerLife = floor(stakeT × (1 + efficiency))
- *   → 100 left: full pot (2× stake). 0 left: stake back only. Remainder burned.
- *   loserLife  = 0
- *   draw       = each recovers stakeT
+ * Life payout on duel win (stakes already locked):
+ *   勝利報酬 baseVictory = floor(stakeT × 1.5)
+ *   残せた持ち点ボーナス bankBonus = floor(stakeT × winnerBank/100)
+ *     → 100 left: +1× stake bonus; 0 left: +0
+ *   total = baseVictory + bankBonus  (shown as two lines in result UI)
+ *   Loser receives 0 (stake already spent). Draw → each recovers stakeT.
  */
 
 /** Default life stake (30 minutes) — lobby default when omitted. */
@@ -154,24 +154,31 @@ export function decideCommitMatchOutcome(
   return null;
 }
 
+/** Victory base multiplier — clearly labeled 勝利報酬 in UI. */
+export const VICTORY_BASE_MULT = 1.5 as const;
+
 export type LifePayout = {
   toA: number;
   toB: number;
-  /** Life seconds removed from the pot (not returned to either player). */
+  /** floor(stake × 1.5) — 勝利報酬. Draw → stake each. */
+  baseVictory: number;
+  /** floor(stake × winnerBank/100) — 残せた持ち点ボーナス. */
+  bankBonus: number;
+  /** Winner bank points kept (0..100). Draw → 0. */
+  bankKept: number;
+  /** bankKept / 100. */
+  bankRatio: number;
+  /** Life seconds not returned from the 2×stake pot (when total &lt; pot). */
   burned: number;
-  /** Winner efficiency used (0..1). Draw → 0. */
+  /** @deprecated alias of bankRatio for older callers */
   efficiency: number;
-  /** Multiplier applied to stake for the winner: (1 + efficiency). */
+  /** @deprecated total/stake for display; prefer baseVictory+bankBonus */
   multiplier: number;
 };
 
 /**
- * Life stake payout scaled by winner's leftover bank %.
- *
- * winnerLife = floor(stakeT × (1 + winnerBank/100))
- *   100 left → 2× stake (full pot)
- *     0 left → 1× stake (break-even; opponent stake burned)
- * Loser gets 0. Draw → each stakeT.
+ * Win payout = 勝利報酬 (stake×1.5) + 残せた持ち点ボーナス (stake×bankKept/100).
+ * Loser: 0. Draw: each stakeT back.
  */
 export function lifePayoutT(
   outcome: MatchOutcome,
@@ -186,6 +193,10 @@ export function lifePayoutT(
     return {
       toA: stake,
       toB: stake,
+      baseVictory: stake,
+      bankBonus: 0,
+      bankKept: 0,
+      bankRatio: 0,
       burned: 0,
       efficiency: 0,
       multiplier: 1,
@@ -193,18 +204,38 @@ export function lifePayoutT(
   }
 
   const winnerBank = outcome === "a" ? bankA : bankB;
-  const efficiency = Math.max(
-    0,
-    Math.min(1, winnerBank / BANK_START)
-  );
-  const multiplier = 1 + efficiency;
-  const winnerGets = Math.floor(stake * multiplier);
+  const bankKept = Math.max(0, Math.min(BANK_START, Math.floor(winnerBank)));
+  const bankRatio = bankKept / BANK_START;
+  const baseVictory = Math.floor(stake * VICTORY_BASE_MULT);
+  const bankBonus = Math.floor(stake * bankRatio);
+  const winnerGets = baseVictory + bankBonus;
   const burned = Math.max(0, pot - winnerGets);
+  const multiplier = stake > 0 ? winnerGets / stake : 0;
 
   if (outcome === "a") {
-    return { toA: winnerGets, toB: 0, burned, efficiency, multiplier };
+    return {
+      toA: winnerGets,
+      toB: 0,
+      baseVictory,
+      bankBonus,
+      bankKept,
+      bankRatio,
+      burned,
+      efficiency: bankRatio,
+      multiplier,
+    };
   }
-  return { toA: 0, toB: winnerGets, burned, efficiency, multiplier };
+  return {
+    toA: 0,
+    toB: winnerGets,
+    baseVictory,
+    bankBonus,
+    bankKept,
+    bankRatio,
+    burned,
+    efficiency: bankRatio,
+    multiplier,
+  };
 }
 
 /** @deprecated Prefer lifePayoutT — kept for call sites that only know outcome+stake. */

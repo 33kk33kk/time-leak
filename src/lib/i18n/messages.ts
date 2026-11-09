@@ -241,10 +241,10 @@ const ja = {
   snatchLoseStake: "ステークを失った",
   snatchDrawRefund: "引き分け — 返却",
   snatchLegend:
-    "同時コミット → 高い方が勝ち。同点は消費のみ（ラウンド勝ちなし）。先に3勝。報酬＝賭け金×(1+勝者残りバンク%)。",
+    "同時コミット → 高い方が勝ち。同点は消費のみ（ラウンド勝ちなし）。先に3勝。勝利報酬＝賭け金×1.5＋残せた持ち点ボーナス。",
   snatchBankYou: "あなたのバンク",
   snatchBankOpp: "相手のバンク",
-  snatchChooseCommit: "コミット量を選べ",
+  snatchChooseCommit: "コミット量を選べ — 心臓が鳴る",
   snatchCommitAmount: "コミット",
   snatchCommitLocked: "コミット確定 — 公開待ち…",
   snatchLockCommit: "コミット確定 {n}",
@@ -252,10 +252,15 @@ const ja = {
   snatchRoundWin: "ラウンド勝ち",
   snatchRoundLose: "ラウンド負け",
   snatchRoundTie: "同点 — 消費のみ",
+  snatchVictoryReward: "勝利報酬",
+  snatchBankKeepBonus: "残せた持ち点ボーナス",
+  snatchPayoutTotal: "合計",
+  snatchCinemaLock: "LOCK",
+  snatchCinemaSuspense: "…",
   snatchPayoutFormula:
-    "寿命報酬 = 賭け金 × (1 + 勝者残りバンク%)。100残しでポット全額、0残しでステーク回収のみ。例: いま勝つと約 {example}",
+    "勝利時: 勝利報酬 {base}（×1.5）＋持ち点ボーナス {bonus} ＝ {total}。残したバンクが多いほどボーナス増。",
   snatchPayoutResult:
-    "効率 ×{mult}（残り {pct}%）→ 寿命 +{life}",
+    "勝利報酬 +{base} ／ 持ち点ボーナス +{bonus} ＝ +{life}",
   snatchDmgA: "与ダメ A",
   snatchDmgB: "与ダメ B",
 
@@ -517,10 +522,10 @@ const en: Record<MessageKey, string> = {
   snatchLoseStake: "You lose the stake",
   snatchDrawRefund: "Draw — stakes refunded",
   snatchLegend:
-    "Simultaneous commits — higher wins. Ties spend with no round win. First to 3. Payout = stake × (1 + winner bank %).",
+    "Simultaneous commits — higher wins. Ties spend with no round win. First to 3. Win reward = stake×1.5 + leftover-bank bonus.",
   snatchBankYou: "Your bank",
   snatchBankOpp: "Foe bank",
-  snatchChooseCommit: "Choose your commit",
+  snatchChooseCommit: "Choose your commit — feel the pulse",
   snatchCommitAmount: "Commit",
   snatchCommitLocked: "Commit locked — awaiting reveal…",
   snatchLockCommit: "Lock commit {n}",
@@ -528,10 +533,15 @@ const en: Record<MessageKey, string> = {
   snatchRoundWin: "ROUND WIN",
   snatchRoundLose: "ROUND LOSS",
   snatchRoundTie: "TIE — spend only",
+  snatchVictoryReward: "Victory reward",
+  snatchBankKeepBonus: "Bank-kept bonus",
+  snatchPayoutTotal: "Total",
+  snatchCinemaLock: "LOCK",
+  snatchCinemaSuspense: "…",
   snatchPayoutFormula:
-    "Life payout = stake × (1 + winner bank %). Full pot at 100 left; stake-back only at 0. If you won now ≈ {example}",
+    "On win: victory {base} (×1.5) + bank bonus {bonus} = {total}. More leftover bank → bigger bonus.",
   snatchPayoutResult:
-    "Efficiency ×{mult} ({pct}% left) → life +{life}",
+    "Victory +{base} / bank bonus +{bonus} = +{life}",
   snatchDmgA: "Dmg A",
   snatchDmgB: "Dmg B",
 
