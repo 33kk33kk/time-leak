@@ -18,6 +18,7 @@ import {
   type MarketPriceRow,
   type RankingRow,
 } from "@/lib/mockMarket";
+import { GENRE_ACCENT, estimateDividendT } from "@/lib/assetFlavor";
 import {
   assetsInGenre,
   ensureStartedAt,
@@ -27,7 +28,7 @@ import {
   type InvestGenre,
   type SnatchStats,
 } from "@/lib/playerStats";
-import type { AssetId } from "@/lib/tradeAssets";
+import { ASSET_IDS, type AssetId } from "@/lib/tradeAssets";
 
 function genreValueT(
   genre: InvestGenre,
@@ -40,6 +41,20 @@ function genreValueT(
     if (!(amt > 0)) continue;
     const price = prices.find((p) => p.assetId === id)?.priceInT ?? 0;
     sum += amt * price;
+  }
+  return sum;
+}
+
+function hourlyIncomeT(
+  holdings: Record<AssetId, number>,
+  prices: MarketPriceRow[]
+): number {
+  let sum = 0;
+  for (const id of ASSET_IDS) {
+    const amt = holdings[id] ?? 0;
+    if (!(amt > 0)) continue;
+    const price = prices.find((p) => p.assetId === id)?.priceInT ?? 0;
+    sum += estimateDividendT(id, amt, price);
   }
   return sum;
 }
@@ -139,6 +154,38 @@ export default function HomePage() {
   const reT = genreValueT("real_estate", life.holdings, prices);
   const cashT = life.remainingTimeT;
   const totalT = cashT + stocksT + cryptoT + reT;
+  const incomeT = hourlyIncomeT(life.holdings, prices);
+  const assetRows: {
+    key: "homeAssetCash" | "homeAssetStocks" | "homeAssetCrypto" | "homeAssetRealEstate";
+    value: number;
+    accent: string;
+    wash: string;
+  }[] = [
+    {
+      key: "homeAssetCash",
+      value: cashT,
+      accent: "var(--accent)",
+      wash: "rgba(180, 20, 42, 0.08)",
+    },
+    {
+      key: "homeAssetStocks",
+      value: stocksT,
+      accent: GENRE_ACCENT.stocks.accent,
+      wash: GENRE_ACCENT.stocks.wash,
+    },
+    {
+      key: "homeAssetCrypto",
+      value: cryptoT,
+      accent: GENRE_ACCENT.crypto.accent,
+      wash: GENRE_ACCENT.crypto.wash,
+    },
+    {
+      key: "homeAssetRealEstate",
+      value: reT,
+      accent: GENRE_ACCENT.real_estate.accent,
+      wash: GENRE_ACCENT.real_estate.wash,
+    },
+  ];
 
   const decided = snatch.wins + snatch.losses;
   const winRate = decided > 0 ? snatch.wins / decided : 0;
@@ -211,39 +258,70 @@ export default function HomePage() {
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.14, duration: 0.4 }}
-        className="relative mt-8"
+        className="relative mt-8 overflow-hidden border border-[color:var(--line)] bg-[color:var(--market-panel)]"
       >
-        <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
-          {t("homeAssetsTitle")}
+        <div className="flex items-center justify-between gap-2 border-b border-[color:var(--line)] bg-[color:var(--market-inset)] px-3 py-2">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[color:var(--muted)]">
+            {t("homePortfolioBoard")}
+          </p>
+          <p className="font-mono text-[11px] tabular-nums text-[color:var(--gain)]">
+            {t("investHourlyIncome")} +
+            {formatDurationSeconds(incomeT, locale)}
+          </p>
+        </div>
+        <ul className="divide-y divide-[color:var(--line)]">
+          {assetRows.map((row) => {
+            const share = totalT > 0 ? row.value / totalT : 0;
+            return (
+              <li
+                key={row.key}
+                className="px-3 py-2.5"
+                style={{ background: row.wash }}
+              >
+                <div className="flex items-baseline justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="inline-block h-2.5 w-2.5 shrink-0"
+                      style={{ background: row.accent }}
+                      aria-hidden
+                    />
+                    <span className="text-sm font-medium text-[color:var(--ink)]">
+                      {t(row.key)}
+                    </span>
+                  </div>
+                  <span className="font-mono text-sm font-semibold tabular-nums text-[color:var(--ink)]">
+                    {formatDurationSeconds(row.value, locale)}
+                  </span>
+                </div>
+                <div className="mt-1.5 flex items-center gap-2">
+                  <div className="h-1.5 flex-1 overflow-hidden bg-[color:var(--line)]">
+                    <div
+                      className="h-full"
+                      style={{
+                        width: `${Math.min(100, share * 100)}%`,
+                        background: row.accent,
+                      }}
+                    />
+                  </div>
+                  <span className="w-12 shrink-0 text-right font-mono text-[10px] tabular-nums text-[color:var(--muted)]">
+                    {formatPnlRate(share).replace("+", "")}
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="flex items-baseline justify-between gap-2 border-t border-[color:var(--line)] px-3 py-2.5">
+          <span className="text-sm font-semibold text-[color:var(--ink)]">
+            {t("homeAssetTotal")}
+          </span>
+          <span className="font-mono text-base font-semibold tabular-nums text-[color:var(--accent)]">
+            {formatDurationSeconds(totalT, locale)}
+          </span>
+        </div>
+        <p className="border-t border-[color:var(--line)] px-3 py-1.5 text-[10px] text-[color:var(--muted)]">
+          {t("homeIncomeHint")} · {t("homeShareOfTotal")}
         </p>
-        <dl className="mt-3 space-y-2">
-          {(
-            [
-              ["homeAssetCash", cashT],
-              ["homeAssetStocks", stocksT],
-              ["homeAssetCrypto", cryptoT],
-              ["homeAssetRealEstate", reT],
-            ] as const
-          ).map(([key, value]) => (
-            <div
-              key={key}
-              className="flex items-baseline justify-between gap-3 border-b border-[color:var(--line)] py-2"
-            >
-              <dt className="text-sm text-[color:var(--muted)]">{t(key)}</dt>
-              <dd className="font-mono text-sm tabular-nums text-[color:var(--ink)]">
-                {formatDurationSeconds(value, locale)}
-              </dd>
-            </div>
-          ))}
-          <div className="flex items-baseline justify-between gap-3 pt-1">
-            <dt className="text-sm font-semibold text-[color:var(--ink)]">
-              {t("homeAssetTotal")}
-            </dt>
-            <dd className="font-mono text-base font-semibold tabular-nums text-[color:var(--accent)]">
-              {formatDurationSeconds(totalT, locale)}
-            </dd>
-          </div>
-        </dl>
       </motion.section>
 
       <motion.section

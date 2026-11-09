@@ -8,26 +8,24 @@ export default function InvestPage() {
   const { t } = useI18n();
 
   return (
-    <div className="px-4 py-8">
+    <div className="px-3 py-4 sm:px-4">
       <motion.div
-        initial={{ opacity: 0, y: 12 }}
+        initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45 }}
+        transition={{ duration: 0.35 }}
+        className="mb-4 flex items-end justify-between gap-3 border-b border-[color:var(--line)] pb-3"
       >
-        <p className="font-display text-5xl tracking-[0.04em] text-[color:var(--ink)]">
-          {t("investTitle")}
-        </p>
-        <h1 className="mt-3 text-lg font-medium text-[color:var(--ink)]">
-          {t("investHeadline")}
-        </h1>
-        <p className="mt-2 text-sm leading-relaxed text-[color:var(--muted)]">
-          {t("investLead")}
-        </p>
+        <div>
+          <p className="font-display text-4xl tracking-[0.04em] text-[color:var(--ink)]">
+            {t("investTitle")}
+          </p>
+          <p className="mt-1 text-sm text-[color:var(--muted)]">
+            {t("investHeadline")}
+          </p>
+        </div>
       </motion.div>
 
-      <div className="mt-8">
-        <InvestPanel />
-      </div>
+      <InvestPanel />
     </div>
   );
 }
