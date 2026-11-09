@@ -11,6 +11,7 @@ import { tickMockPrices, type MarketPriceRow } from "@/lib/mockMarket";
 import { mockLifeHeaders } from "@/lib/mockLifeHeader";
 import { generateMockHistory } from "@/lib/gbm";
 import {
+  formatCountdownClock,
   formatDeltaSeconds,
   formatDurationSeconds,
   formatPnlRate,
@@ -252,7 +253,7 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
         setHistories((h) => appendHistories(h, prices));
         return { ...prev, prices };
       });
-    }, 4_000);
+    }, 6_000);
 
     return () => {
       if (tickRef.current) {
@@ -476,22 +477,59 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
 
   return (
     <div className="space-y-4">
-      {/* Portfolio strip — game market summary */}
+      {/* Genre tabs — sticky under app chrome while on Invest */}
+      <div
+        className="sticky z-30 -mx-3 mb-3 border-b border-[color:var(--line)] bg-[color:var(--header-bg)]/95 px-3 py-2 backdrop-blur-md sm:-mx-4 sm:px-4"
+        style={{ top: "var(--app-chrome-h, calc(env(safe-area-inset-top) + 6.25rem))" }}
+        role="tablist"
+        aria-label={t("investMarket")}
+      >
+        <div className="grid grid-cols-3 gap-1">
+          {tabs.map((tab) => {
+            const active = genre === tab.id;
+            const accent = GENRE_ACCENT[tab.id];
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setGenre(tab.id)}
+                className="min-h-10 px-1 text-center text-[13px] font-semibold tracking-wide transition"
+                style={
+                  active
+                    ? {
+                        background: accent.accent,
+                        color: "var(--death-ink)",
+                      }
+                    : {
+                        background: accent.wash,
+                        color: accent.accent,
+                        border: `1px solid ${accent.accent}33`,
+                      }
+                }
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Compact portfolio strip */}
       <section
-        className="overflow-hidden border border-[color:var(--line)] bg-[color:var(--market-panel)] shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]"
+        className="overflow-hidden border border-[color:var(--line)] bg-[color:var(--market-panel)]"
         aria-label={t("investPortfolio")}
       >
-        <div className="flex items-center justify-between gap-2 border-b border-[color:var(--line)] bg-[color:var(--market-inset)] px-3 py-2">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[color:var(--muted)]">
+        <div className="flex items-baseline justify-between gap-2 border-b border-[color:var(--line)] bg-[color:var(--market-inset)] px-2.5 py-1.5">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted)]">
             {t("investPortfolio")}
           </p>
-          <p className="font-mono text-[10px] text-[color:var(--muted)]">
-            {t("investMode")}{" "}
-            {state.mode === "mock" ? t("modeMock") : t("modeLive")}
-            {state.mode === "mock" ? t("investMockTick") : ""}
+          <p className="font-mono text-[11px] font-semibold tabular-nums text-[color:var(--accent)]">
+            {t("homeAssetTotal")} {formatDurationSeconds(totalWealth, locale)}
           </p>
         </div>
-        <div className="grid grid-cols-2 gap-px bg-[color:var(--line)]">
+        <div className="grid grid-cols-4 gap-px bg-[color:var(--line)]">
           {(
             [
               ["investCashLife", cashT, false],
@@ -502,13 +540,13 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
           ).map(([key, value, signed]) => (
             <div
               key={key}
-              className="bg-[color:var(--market-panel)] px-3 py-2.5"
+              className="bg-[color:var(--market-panel)] px-1.5 py-1.5"
             >
-              <p className="text-[10px] uppercase tracking-[0.14em] text-[color:var(--muted)]">
+              <p className="truncate text-[9px] uppercase tracking-[0.1em] text-[color:var(--muted)]">
                 {t(key)}
               </p>
               <p
-                className={`mt-1 font-mono text-sm font-semibold tabular-nums ${
+                className={`mt-0.5 truncate font-mono text-[11px] font-semibold tabular-nums ${
                   signed ? pnlTone(value) : "text-[color:var(--ink)]"
                 }`}
               >
@@ -517,53 +555,9 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
             </div>
           ))}
         </div>
-        <div className="flex items-baseline justify-between gap-2 px-3 py-2.5">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted)]">
-            {t("homeAssetTotal")}
-          </span>
-          <span className="font-mono text-base font-semibold tabular-nums text-[color:var(--accent)]">
-            {formatDurationSeconds(totalWealth, locale)}
-          </span>
-        </div>
       </section>
 
-      {/* Genre tabs */}
-      <div
-        className="grid grid-cols-3 gap-1"
-        role="tablist"
-        aria-label={t("investMarket")}
-      >
-        {tabs.map((tab) => {
-          const active = genre === tab.id;
-          const accent = GENRE_ACCENT[tab.id];
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setGenre(tab.id)}
-              className="min-h-11 px-1 text-center text-[13px] font-semibold tracking-wide transition"
-              style={
-                active
-                  ? {
-                      background: accent.accent,
-                      color: "var(--death-ink)",
-                    }
-                  : {
-                      background: accent.wash,
-                      color: accent.accent,
-                      border: `1px solid ${accent.accent}33`,
-                    }
-              }
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
-
-      <p className="text-[11px] leading-relaxed text-[color:var(--muted)]">
+      <p className="mt-2 text-[11px] leading-relaxed text-[color:var(--muted)]">
         {t("investDividendHint")}
       </p>
 
@@ -876,6 +870,16 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
                 ? -pending.costOrProceeds
                 : pending.costOrProceeds,
               locale
+            )}
+            remainingAfterLabel={formatCountdownClock(
+              Math.max(
+                0,
+                (life.remainingTimeT +
+                  (pending.side === "buy"
+                    ? -pending.costOrProceeds
+                    : pending.costOrProceeds)) *
+                  1_000
+              )
             )}
             busy={busy}
             onConfirm={() => void confirmTrade()}

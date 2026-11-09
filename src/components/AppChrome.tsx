@@ -17,7 +17,13 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
   ] as const;
 
   return (
-    <>
+    <div
+      style={{
+        // Invest genre tabs stick just under sticky chrome.
+        ["--app-chrome-h" as string]:
+          "calc(env(safe-area-inset-top) + 6.25rem)",
+      }}
+    >
       <header
         className="sticky top-0 z-40 border-b border-[color:var(--line)] bg-[color:var(--header-bg)] backdrop-blur-md"
         style={{ paddingTop: "env(safe-area-inset-top)" }}
@@ -65,6 +71,6 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
       </main>
 
       <DeathOverlay />
-    </>
+    </div>
   );
 }
