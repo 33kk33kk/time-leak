@@ -1,86 +1,405 @@
 "use client";
 
-import Link from "next/link";
-import { motion } from "framer-motion";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 import { useLife } from "@/components/LifeProvider";
-import { formatDurationMs } from "@/lib/formatDuration";
+import { RankingsList } from "@/components/RankingsList";
+import {
+  formatCountdownClock,
+  formatDurationMs,
+  formatDurationSeconds,
+  formatPnlRate,
+} from "@/lib/formatDuration";
+import type { Locale } from "@/lib/i18n/messages";
+import { mockLifeHeaders } from "@/lib/mockLifeHeader";
+import {
+  MOCK_DEMO_USER_ID,
+  type MarketPriceRow,
+  type RankingRow,
+} from "@/lib/mockMarket";
+import {
+  assetsInGenre,
+  ensureStartedAt,
+  readRealizedPnlT,
+  readSnatchStats,
+  readStartedAt,
+  type InvestGenre,
+  type SnatchStats,
+} from "@/lib/playerStats";
+import type { AssetId } from "@/lib/tradeAssets";
+
+function genreValueT(
+  genre: InvestGenre,
+  holdings: Record<AssetId, number>,
+  prices: MarketPriceRow[]
+): number {
+  let sum = 0;
+  for (const id of assetsInGenre(genre)) {
+    const amt = holdings[id] ?? 0;
+    if (!(amt > 0)) continue;
+    const price = prices.find((p) => p.assetId === id)?.priceInT ?? 0;
+    sum += amt * price;
+  }
+  return sum;
+}
 
 export default function HomePage() {
-  const { t, locale } = useI18n();
+  const { t, locale, setLocale } = useI18n();
   const life = useLife();
-  const withMillis = life.displayMs > 0 && life.displayMs < 60_000;
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [snatch, setSnatch] = useState<SnatchStats>({
+    wins: 0,
+    losses: 0,
+    draws: 0,
+    winningsT: 0,
+  });
+  const [realizedPnl, setRealizedPnl] = useState(0);
+  const [showRankings, setShowRankings] = useState(false);
+  const [rankings, setRankings] = useState<RankingRow[]>([]);
+  const [prices, setPrices] = useState<MarketPriceRow[]>([]);
+  const [rankingsMode, setRankingsMode] = useState<"mock" | "live" | null>(
+    null
+  );
+  const [rankingsError, setRankingsError] = useState<string | null>(null);
+  const [rankingsLoading, setRankingsLoading] = useState(false);
+
+  useEffect(() => {
+    if (!life.ready) return;
+    setStartedAt(ensureStartedAt(Date.now()));
+    setSnatch(readSnatchStats());
+    setRealizedPnl(readRealizedPnlT());
+  }, [life.ready, life.flash, life.holdings]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 250);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Soft refresh achievements when returning to Home.
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState === "visible") {
+        setSnatch(readSnatchStats());
+        setRealizedPnl(readRealizedPnlT());
+        setStartedAt(readStartedAt() ?? ensureStartedAt());
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
+
+  const loadMarket = useCallback(async () => {
+    if (!life.ready) return;
+    setRankingsLoading(true);
+    setRankingsError(null);
+    try {
+      const res = await fetch("/api/market", {
+        method: "GET",
+        headers: {
+          "Content-Type": "application/json",
+          ...(mockLifeHeaders(life.remainingTimeT) as Record<string, string>),
+        },
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        setRankingsError(body?.error ?? `market failed (${res.status})`);
+        return;
+      }
+      const data = (await res.json()) as {
+        mode: "mock" | "live";
+        prices: MarketPriceRow[];
+        rankings: RankingRow[];
+      };
+      setPrices(data.prices);
+      setRankings(data.rankings);
+      setRankingsMode(data.mode);
+    } catch (err) {
+      setRankingsError(err instanceof Error ? err.message : "market failed");
+    } finally {
+      setRankingsLoading(false);
+    }
+  }, [life.ready, life.remainingTimeT]);
+
+  useEffect(() => {
+    if (!life.ready) return;
+    void loadMarket();
+  }, [life.ready, loadMarket]);
+
+  const livedMs = useMemo(() => {
+    if (startedAt == null) return 0;
+    return Math.max(0, nowMs - startedAt);
+  }, [startedAt, nowMs]);
+
+  const stocksT = genreValueT("stocks", life.holdings, prices);
+  const cryptoT = genreValueT("crypto", life.holdings, prices);
+  const reT = genreValueT("real_estate", life.holdings, prices);
+  const cashT = life.remainingTimeT;
+  const totalT = cashT + stocksT + cryptoT + reT;
+
+  const decided = snatch.wins + snatch.losses;
+  const winRate = decided > 0 ? snatch.wins / decided : 0;
+
+  const highlightId =
+    rankingsMode === "mock"
+      ? MOCK_DEMO_USER_ID
+      : rankings.find((r) => r.displayName === "You")?.userId;
+
+  const langOptions: Locale[] = ["ja", "en"];
 
   return (
-    <div className="relative flex min-h-[calc(100dvh-8.5rem)] flex-col justify-center overflow-hidden px-4 py-8">
+    <div className="relative overflow-hidden px-4 py-6">
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-[radial-gradient(circle_at_70%_0%,rgba(180,20,42,0.2),transparent_65%)]"
+        className="pointer-events-none absolute inset-x-0 top-0 h-36 bg-[radial-gradient(circle_at_70%_0%,rgba(180,20,42,0.18),transparent_65%)]"
       />
-
-      <motion.section
-        initial={{ opacity: 0, y: 18 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-        className="relative"
-      >
-        <p className="font-display text-7xl leading-[0.85] tracking-[0.06em] text-[color:var(--ink)]">
-          {t("brand")}
-        </p>
-        <h1 className="mt-6 text-xl font-medium tracking-tight text-[color:var(--ink)]">
-          {t("homeHeadline")}
-        </h1>
-        <p className="mt-3 text-base leading-relaxed text-[color:var(--muted)]">
-          {t("homeLead")}
-        </p>
-      </motion.section>
 
       <motion.section
         initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.12, duration: 0.5 }}
-        className="relative mt-10 border-t border-[color:var(--line)] pt-6"
+        transition={{ duration: 0.45 }}
+        className="relative"
       >
-        <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
-          {t("homeRemainingLabel")}
+        <p className="font-display text-6xl leading-[0.85] tracking-[0.06em] text-[color:var(--ink)]">
+          {t("brand")}
         </p>
-        <p
-          className={`mt-3 font-mono text-3xl tabular-nums tracking-tight ${
-            life.isDead
-              ? "text-[color:var(--danger)]"
-              : "text-[color:var(--accent)]"
-          }`}
-        >
-          {!life.ready
-            ? t("lifeSyncing")
-            : life.isDead
-              ? t("lifeTimeUp")
-              : formatDurationMs(life.displayMs, locale, { withMillis })}
-        </p>
-        <p className="mt-3 text-sm text-[color:var(--muted)]">
-          {t("homeSyncHint")}
+        <p className="mt-4 text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
+          {t("homeStatusTitle")}
         </p>
       </motion.section>
 
-      <motion.nav
+      <motion.section
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.08, duration: 0.4 }}
+        className="relative mt-5 grid grid-cols-2 gap-3"
+      >
+        <div className="border border-[color:var(--line)] bg-[color:var(--surface)] px-3 py-3">
+          <p className="text-[10px] uppercase tracking-[0.16em] text-[color:var(--muted)]">
+            {t("homeLivedLabel")}
+          </p>
+          <p className="mt-2 font-mono text-lg tabular-nums text-[color:var(--ink)]">
+            {life.ready
+              ? formatDurationMs(livedMs, locale)
+              : t("lifeSyncing")}
+          </p>
+        </div>
+        <div className="border border-[color:var(--line)] bg-[color:var(--surface)] px-3 py-3">
+          <p className="text-[10px] uppercase tracking-[0.16em] text-[color:var(--muted)]">
+            {t("homeRemainingLabel")}
+          </p>
+          <p
+            className={`mt-2 font-mono text-lg tabular-nums ${
+              life.isDead
+                ? "text-[color:var(--danger)]"
+                : "text-[color:var(--accent)]"
+            }`}
+          >
+            {!life.ready
+              ? t("lifeSyncing")
+              : life.isDead
+                ? t("lifeTimeUp")
+                : formatCountdownClock(life.displayMs)}
+          </p>
+        </div>
+      </motion.section>
+
+      <motion.section
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.14, duration: 0.4 }}
+        className="relative mt-8"
+      >
+        <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
+          {t("homeAssetsTitle")}
+        </p>
+        <dl className="mt-3 space-y-2">
+          {(
+            [
+              ["homeAssetCash", cashT],
+              ["homeAssetStocks", stocksT],
+              ["homeAssetCrypto", cryptoT],
+              ["homeAssetRealEstate", reT],
+            ] as const
+          ).map(([key, value]) => (
+            <div
+              key={key}
+              className="flex items-baseline justify-between gap-3 border-b border-[color:var(--line)] py-2"
+            >
+              <dt className="text-sm text-[color:var(--muted)]">{t(key)}</dt>
+              <dd className="font-mono text-sm tabular-nums text-[color:var(--ink)]">
+                {formatDurationSeconds(value, locale)}
+              </dd>
+            </div>
+          ))}
+          <div className="flex items-baseline justify-between gap-3 pt-1">
+            <dt className="text-sm font-semibold text-[color:var(--ink)]">
+              {t("homeAssetTotal")}
+            </dt>
+            <dd className="font-mono text-base font-semibold tabular-nums text-[color:var(--accent)]">
+              {formatDurationSeconds(totalT, locale)}
+            </dd>
+          </div>
+        </dl>
+      </motion.section>
+
+      <motion.section
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.2, duration: 0.4 }}
+        className="relative mt-8"
+      >
+        <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
+          {t("homeAchievementsTitle")}
+        </p>
+        <div className="mt-3 space-y-3">
+          <div className="border border-[color:var(--line)] bg-[color:var(--surface)] px-3 py-3">
+            <p className="text-xs font-semibold tracking-wide text-[color:var(--ink)]">
+              {t("navSnatch")}
+            </p>
+            <dl className="mt-2 grid grid-cols-3 gap-2 text-center">
+              <div>
+                <dt className="text-[10px] text-[color:var(--muted)]">
+                  {t("homeSnatchWinnings")}
+                </dt>
+                <dd className="mt-1 font-mono text-sm tabular-nums text-[color:var(--ink)]">
+                  {formatDurationSeconds(snatch.winningsT, locale, {
+                    signed: true,
+                  })}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[10px] text-[color:var(--muted)]">
+                  {t("homeSnatchWins")}
+                </dt>
+                <dd className="mt-1 font-mono text-sm tabular-nums text-[color:var(--ink)]">
+                  {snatch.wins}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[10px] text-[color:var(--muted)]">
+                  {t("homeSnatchWinRate")}
+                </dt>
+                <dd className="mt-1 font-mono text-sm tabular-nums text-[color:var(--ink)]">
+                  {formatPnlRate(winRate)}
+                </dd>
+              </div>
+            </dl>
+          </div>
+          <div className="flex items-baseline justify-between gap-3 border border-[color:var(--line)] bg-[color:var(--surface)] px-3 py-3">
+            <p className="text-xs font-semibold tracking-wide text-[color:var(--ink)]">
+              {t("homeInvestRealized")}
+            </p>
+            <p
+              className={`font-mono text-sm tabular-nums ${
+                realizedPnl > 0
+                  ? "text-[color:var(--gain)]"
+                  : realizedPnl < 0
+                    ? "text-[color:var(--danger)]"
+                    : "text-[color:var(--ink)]"
+              }`}
+            >
+              {formatDurationSeconds(realizedPnl, locale, { signed: true })}
+            </p>
+          </div>
+        </div>
+      </motion.section>
+
+      <motion.section
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.22, duration: 0.45 }}
-        className="relative mt-10 flex flex-col gap-3"
+        transition={{ delay: 0.26, duration: 0.4 }}
+        className="relative mt-8"
       >
-        <Link
-          href="/invest"
-          className="flex min-h-12 items-center justify-center border border-[color:var(--accent)] bg-[color:var(--accent)] px-6 py-3 text-sm font-semibold tracking-wide text-[color:var(--death-ink)] transition hover:bg-[color:var(--accent-deep)]"
+        <button
+          type="button"
+          onClick={() => {
+            const next = !showRankings;
+            setShowRankings(next);
+            if (next) void loadMarket();
+          }}
+          className="flex min-h-12 w-full items-center justify-center border border-[color:var(--ink)]/30 bg-[color:var(--surface)] px-4 py-3 text-sm font-semibold tracking-wide text-[color:var(--ink)] transition hover:border-[color:var(--accent)] hover:text-[color:var(--accent)]"
         >
-          {t("homeCtaInvest")}
-        </Link>
-        <Link
-          href="/snatch"
-          className="flex min-h-12 items-center justify-center border border-[color:var(--ink)]/30 bg-[color:var(--surface)] px-6 py-3 text-sm font-semibold tracking-wide text-[color:var(--ink)] transition hover:border-[color:var(--accent)] hover:text-[color:var(--accent)]"
-        >
-          {t("homeCtaSnatch")}
-        </Link>
-      </motion.nav>
+          {showRankings ? t("homeHideRankings") : t("homeViewRankings")}
+        </button>
+
+        <AnimatePresence>
+          {showRankings ? (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              className="overflow-hidden"
+            >
+              <div className="mt-4">
+                {rankingsLoading ? (
+                  <p className="font-mono text-sm text-[color:var(--muted)]">
+                    {t("investLoading")}
+                  </p>
+                ) : rankingsError ? (
+                  <p className="text-sm text-[color:var(--danger)]" role="alert">
+                    {rankingsError}
+                  </p>
+                ) : (
+                  <RankingsList
+                    rankings={rankings}
+                    highlightUserId={highlightId}
+                  />
+                )}
+              </div>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      </motion.section>
+
+      <motion.section
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.32, duration: 0.4 }}
+        className="relative mt-10 border-t border-[color:var(--line)] pt-6"
+        id="settings"
+      >
+        <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
+          {t("homeSettingsTitle")}
+        </p>
+        <p className="mt-2 text-xs text-[color:var(--muted)]">
+          {t("homeSettingsHint")}
+        </p>
+        <div className="mt-4">
+          <p className="text-[11px] uppercase tracking-[0.16em] text-[color:var(--muted)]">
+            {t("homeSettingsLang")}
+          </p>
+          <div
+            className="mt-2 flex overflow-hidden border border-[color:var(--line)] text-sm font-semibold"
+            role="group"
+            aria-label={t("homeSettingsLang")}
+          >
+            {langOptions.map((opt) => {
+              const active = locale === opt;
+              return (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => setLocale(opt)}
+                  className={`min-h-11 flex-1 px-3 py-2 transition ${
+                    active
+                      ? "bg-[color:var(--ink)] text-[color:var(--bg-0)]"
+                      : "bg-transparent text-[color:var(--muted)]"
+                  }`}
+                >
+                  {opt === "ja" ? t("langJa") : t("langEn")}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <p className="mt-4 text-xs leading-relaxed text-[color:var(--muted)]">
+          {t("homeSyncHint")}
+        </p>
+      </motion.section>
     </div>
   );
 }

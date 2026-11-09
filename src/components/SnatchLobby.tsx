@@ -27,6 +27,7 @@ import type {
   SupabaseClientLike,
 } from "@/lib/timeSnatchChannel";
 import { SNATCH_STAKE_T } from "@/lib/timeSnatchRules";
+import { recordSnatchOutcome } from "@/lib/playerStats";
 
 export type SnatchLobbyProps = {
   accessToken?: string;
@@ -357,6 +358,8 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         if (chipDelta !== 0) {
           queueMicrotask(() => life.adjustLifeSeconds(chipDelta));
         }
+        // Durable Home achievements (winnings / wins / win rate).
+        recordSnatchOutcome(outcome, deltaT);
         return {
           kind: "result",
           session: prev.session,

@@ -1,32 +1,47 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 import { useLife } from "@/components/LifeProvider";
 import { Sparkline } from "@/components/Sparkline";
 import type { MarketResponse, TradeResponse } from "@/lib/marketApi";
 import {
-  MOCK_DEMO_USER_ID,
   tickMockPrices,
   type MarketPriceRow,
-  type RankingRow,
 } from "@/lib/mockMarket";
 import { mockLifeHeaders } from "@/lib/mockLifeHeader";
 import { generateMockHistory } from "@/lib/gbm";
 import {
   formatDeltaSeconds,
   formatDurationSeconds,
+  formatPnlRate,
 } from "@/lib/formatDuration";
 import {
-  ASSET_IDS,
   ASSET_META,
   buyCostT,
   sellProceedsT,
   type AssetId,
 } from "@/lib/tradeAssets";
-import { RankingsList } from "@/components/RankingsList";
 import { assetMessageKey } from "@/lib/i18n/messages";
+import {
+  DIVIDEND_INTERVAL_MS,
+  applyBuyCostBasis,
+  applySellCostBasis,
+  assetsInGenre,
+  computeDividendPayoutT,
+  ensureLastDividendAt,
+  readCostBasis,
+  readLastDividendAt,
+  readRealizedPnlT,
+  seedCostBasisFromPrices,
+  unrealizedPnl,
+  writeCostBasis,
+  writeLastDividendAt,
+  writeRealizedPnlT,
+  type CostBasisMap,
+  type InvestGenre,
+} from "@/lib/playerStats";
 
 export type InvestPanelProps = {
   accessToken?: string;
@@ -39,7 +54,6 @@ type LoadState =
       status: "ready";
       mode: "mock" | "live";
       prices: MarketPriceRow[];
-      rankings: RankingRow[];
       tradeNote: string;
     };
 
@@ -59,9 +73,7 @@ function formatPrice(n: number): string {
 function holdingsFromRows(
   rows: { assetId: AssetId; amount: number }[]
 ): Record<AssetId, number> {
-  const out = Object.fromEntries(
-    ASSET_IDS.map((id) => [id, 0])
-  ) as Record<AssetId, number>;
+  const out = {} as Record<AssetId, number>;
   for (const row of rows) {
     out[row.assetId] = Number(row.amount) || 0;
   }
@@ -89,10 +101,17 @@ function appendHistories(
   return next;
 }
 
+function priceMap(prices: MarketPriceRow[]): Partial<Record<AssetId, number>> {
+  const out: Partial<Record<AssetId, number>> = {};
+  for (const row of prices) out[row.assetId] = row.priceInT;
+  return out;
+}
+
 export function InvestPanel({ accessToken }: InvestPanelProps) {
   const { t, locale } = useI18n();
   const life = useLife();
   const [state, setState] = useState<LoadState>({ status: "loading" });
+  const [genre, setGenre] = useState<InvestGenre>("stocks");
   const [selected, setSelected] = useState<AssetId>("AAPL");
   const [amountStr, setAmountStr] = useState("1");
   const [busy, setBusy] = useState(false);
@@ -100,7 +119,20 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
   const [tradeError, setTradeError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingTrade | null>(null);
   const [histories, setHistories] = useState<HistoryMap>({} as HistoryMap);
+  const [costBasis, setCostBasis] = useState<CostBasisMap>(() =>
+    typeof window === "undefined" ? ({} as CostBasisMap) : readCostBasis()
+  );
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const dividendRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const genreAssets = useMemo(() => assetsInGenre(genre), [genre]);
+
+  useEffect(() => {
+    if (!genreAssets.includes(selected)) {
+      setSelected(genreAssets[0] ?? "AAPL");
+      setPending(null);
+    }
+  }, [genre, genreAssets, selected]);
 
   const authHeaders = useCallback((): Record<string, string> => {
     const headers: Record<string, string> = {
@@ -148,12 +180,18 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
           });
         }
 
-        setHistories(seedHistories(data.prices));
+        const prices = data.prices;
+        const seeded = seedCostBasisFromPrices(
+          life.holdings,
+          priceMap(prices)
+        );
+        setCostBasis(seeded);
+        ensureLastDividendAt(Date.now());
+        setHistories(seedHistories(prices));
         setState({
           status: "ready",
           mode: data.mode,
-          prices: data.prices,
-          rankings: data.rankings,
+          prices,
           tradeNote: data.tradeNote,
         });
       } catch (err) {
@@ -199,6 +237,51 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
       }
     };
   }, [mode]);
+
+  // Hourly dividends for stocks + real estate (not crypto).
+  useEffect(() => {
+    if (state.status !== "ready" || life.isDead) return;
+
+    const tryPay = () => {
+      if (life.isDead) return;
+      const last = readLastDividendAt() ?? ensureLastDividendAt();
+      const now = Date.now();
+      if (now - last < DIVIDEND_INTERVAL_MS) return;
+
+      const intervals = Math.floor((now - last) / DIVIDEND_INTERVAL_MS);
+      if (intervals <= 0) return;
+
+      setState((prev) => {
+        if (prev.status !== "ready") return prev;
+        const perInterval = computeDividendPayoutT(
+          life.holdings,
+          priceMap(prev.prices)
+        );
+        const payout = perInterval * intervals;
+        if (payout > 0) {
+          queueMicrotask(() => {
+            life.adjustLifeSeconds(payout);
+            setFlash(
+              t("investDividendFlash", {
+                amount: formatDurationSeconds(payout, locale),
+              })
+            );
+          });
+        }
+        writeLastDividendAt(last + intervals * DIVIDEND_INTERVAL_MS);
+        return prev;
+      });
+    };
+
+    tryPay();
+    dividendRef.current = setInterval(tryPay, 15_000);
+    return () => {
+      if (dividendRef.current) {
+        clearInterval(dividendRef.current);
+        dividendRef.current = null;
+      }
+    };
+  }, [state.status, life, life.isDead, life.holdings, locale, t]);
 
   function requestTrade(side: "buy" | "sell") {
     if (state.status !== "ready") return;
@@ -262,6 +345,31 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
         return;
       }
 
+      const heldBefore = life.holdings[selected] ?? 0;
+      if (pending.side === "buy") {
+        const nextBasis = applyBuyCostBasis(
+          costBasis,
+          heldBefore,
+          selected,
+          pending.amount,
+          priceRow.priceInT
+        );
+        writeCostBasis(nextBasis);
+        setCostBasis(nextBasis);
+      } else {
+        const { basis, realizedT } = applySellCostBasis(
+          costBasis,
+          heldBefore,
+          selected,
+          pending.amount,
+          priceRow.priceInT
+        );
+        writeCostBasis(basis);
+        setCostBasis(basis);
+        const nextRealized = readRealizedPnlT() + realizedT;
+        writeRealizedPnlT(nextRealized);
+      }
+
       life.adjustLifeSeconds(body.deltaT);
       life.setHoldings(holdingsFromRows(body.holdings));
       setFlash(
@@ -291,6 +399,9 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
     );
   }
 
+  const visiblePrices = state.prices.filter((p) =>
+    genreAssets.includes(p.assetId)
+  );
   const price = state.prices.find((p) => p.assetId === selected)?.priceInT ?? 0;
   const held = life.holdings[selected] ?? 0;
   const amount = Number(amountStr);
@@ -298,18 +409,55 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
     amount > 0 && Number.isFinite(amount) ? buyCostT(amount, price) : 0;
   const estProceeds =
     amount > 0 && Number.isFinite(amount) ? sellProceedsT(amount, price) : 0;
-  const highlightId =
-    state.mode === "mock"
-      ? MOCK_DEMO_USER_ID
-      : state.rankings.find((r) => r.displayName === "You")?.userId;
   const selectedHistory = histories[selected] ?? [];
   const selectedUp =
     selectedHistory.length >= 2
       ? selectedHistory[selectedHistory.length - 1]! >= selectedHistory[0]!
       : true;
+  const selectedPnl = unrealizedPnl(
+    held,
+    costBasis[selected] ?? 0,
+    price
+  );
+
+  const tabs: { id: InvestGenre; label: string }[] = [
+    { id: "stocks", label: t("investTabStocks") },
+    { id: "crypto", label: t("investTabCrypto") },
+    { id: "real_estate", label: t("investTabRealEstate") },
+  ];
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-8">
+      <div
+        className="grid grid-cols-3 gap-1"
+        role="tablist"
+        aria-label={t("investMarket")}
+      >
+        {tabs.map((tab) => {
+          const active = genre === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setGenre(tab.id)}
+              className={`min-h-11 px-1 text-center text-[13px] font-semibold tracking-wide transition ${
+                active
+                  ? "bg-[color:var(--ink)] text-[color:var(--bg-0)]"
+                  : "border border-[color:var(--line)] bg-[color:var(--surface)] text-[color:var(--muted)]"
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <p className="text-xs leading-relaxed text-[color:var(--muted)]">
+        {t("investDividendHint")}
+      </p>
+
       <section>
         <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
           {t("investMarket")}
@@ -320,13 +468,19 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
           </span>
         </p>
         <ul className="mt-4 grid grid-cols-1 gap-3">
-          {state.prices.map((row) => {
+          {visiblePrices.map((row) => {
             const active = row.assetId === selected;
             const series = histories[row.assetId] ?? [];
             const up =
               series.length >= 2
                 ? series[series.length - 1]! >= series[0]!
                 : true;
+            const amt = life.holdings[row.assetId] ?? 0;
+            const pnl = unrealizedPnl(
+              amt,
+              costBasis[row.assetId] ?? 0,
+              row.priceInT
+            );
             return (
               <li key={row.assetId}>
                 <button
@@ -360,18 +514,36 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
                     </div>
                   </div>
                   <div
-                    className={`mt-3 h-10 ${
+                    className={`mt-3 h-11 ${
                       up
                         ? "text-[color:var(--gain)]"
                         : "text-[color:var(--danger)]"
                     }`}
                   >
-                    <Sparkline values={series} height={40} />
+                    <Sparkline values={series} height={44} />
                   </div>
-                  <span className="mt-2 block font-mono text-xs text-[color:var(--muted)]">
-                    {t("investHeld")}{" "}
-                    {formatPrice(life.holdings[row.assetId] ?? 0)}
-                  </span>
+                  <div className="mt-2 flex flex-wrap items-baseline justify-between gap-2 font-mono text-xs">
+                    <span className="text-[color:var(--muted)]">
+                      {t("investHeld")} {formatPrice(amt)}
+                    </span>
+                    {amt > 0 ? (
+                      <span
+                        className={
+                          pnl.amountT > 0
+                            ? "text-[color:var(--gain)]"
+                            : pnl.amountT < 0
+                              ? "text-[color:var(--danger)]"
+                              : "text-[color:var(--muted)]"
+                        }
+                      >
+                        {t("investPnl")}{" "}
+                        {formatDurationSeconds(pnl.amountT, locale, {
+                          signed: true,
+                        })}{" "}
+                        ({formatPnlRate(pnl.rate)})
+                      </span>
+                    ) : null}
+                  </div>
                 </button>
               </li>
             );
@@ -396,6 +568,24 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
           </p>
           <Sparkline values={selectedHistory} height={48} />
         </div>
+
+        {held > 0 ? (
+          <p
+            className={`mt-3 font-mono text-sm tabular-nums ${
+              selectedPnl.amountT > 0
+                ? "text-[color:var(--gain)]"
+                : selectedPnl.amountT < 0
+                  ? "text-[color:var(--danger)]"
+                  : "text-[color:var(--muted)]"
+            }`}
+          >
+            {t("investPnl")}{" "}
+            {formatDurationSeconds(selectedPnl.amountT, locale, {
+              signed: true,
+            })}{" "}
+            · {t("investPnlRate")} {formatPnlRate(selectedPnl.rate)}
+          </p>
+        ) : null}
 
         <div className="mt-6 space-y-5">
           <label className="block">
@@ -522,40 +712,60 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
         <p className="mt-4 text-xs leading-relaxed text-[color:var(--muted)]">
           {state.tradeNote}
         </p>
+        <p className="mt-2 text-xs text-[color:var(--muted)]">
+          {t("investRankingsViaHome")}
+        </p>
       </section>
 
       <section className="border-t border-[color:var(--line)] pt-8">
         <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
-          {t("investHoldings")}
+          {t("investHoldings")} · {tabs.find((x) => x.id === genre)?.label}
         </p>
-        <dl className="mt-4 grid grid-cols-2 gap-2">
-          {ASSET_IDS.map((id) => (
-            <div
-              key={id}
-              className="border border-[color:var(--line)] bg-[color:var(--surface)] px-3 py-3"
-            >
-              <dt className="truncate text-[10px] uppercase tracking-[0.14em] text-[color:var(--muted)]">
-                {ASSET_META[id].symbol}
-              </dt>
-              <dd className="mt-1 font-mono text-lg tabular-nums text-[color:var(--ink)]">
-                {formatPrice(life.holdings[id] ?? 0)}
-              </dd>
-            </div>
-          ))}
+        <dl className="mt-4 grid grid-cols-1 gap-2">
+          {genreAssets.map((id) => {
+            const amt = life.holdings[id] ?? 0;
+            const rowPrice =
+              state.prices.find((p) => p.assetId === id)?.priceInT ?? 0;
+            const pnl = unrealizedPnl(amt, costBasis[id] ?? 0, rowPrice);
+            return (
+              <div
+                key={id}
+                className="flex items-center justify-between gap-3 border border-[color:var(--line)] bg-[color:var(--surface)] px-3 py-3"
+              >
+                <div className="min-w-0">
+                  <dt className="truncate font-mono text-[10px] uppercase tracking-[0.14em] text-[color:var(--muted)]">
+                    {ASSET_META[id].symbol}
+                  </dt>
+                  <dd className="mt-1 font-mono text-lg tabular-nums text-[color:var(--ink)]">
+                    {formatPrice(amt)}
+                  </dd>
+                </div>
+                {amt > 0 ? (
+                  <p
+                    className={`shrink-0 text-right font-mono text-xs tabular-nums ${
+                      pnl.amountT > 0
+                        ? "text-[color:var(--gain)]"
+                        : pnl.amountT < 0
+                          ? "text-[color:var(--danger)]"
+                          : "text-[color:var(--muted)]"
+                    }`}
+                  >
+                    {formatDurationSeconds(pnl.amountT, locale, {
+                      signed: true,
+                    })}
+                    <span className="mt-0.5 block opacity-80">
+                      {formatPnlRate(pnl.rate)}
+                    </span>
+                  </p>
+                ) : (
+                  <p className="font-mono text-xs text-[color:var(--muted)]">
+                    —
+                  </p>
+                )}
+              </div>
+            );
+          })}
         </dl>
-      </section>
-
-      <section className="border-t border-[color:var(--line)] pt-8">
-        <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
-          {t("investRankings")}
-          {state.mode === "mock" ? ` · ${t("modeMock")}` : ""}
-        </p>
-        <div className="mt-4">
-          <RankingsList
-            rankings={state.rankings}
-            highlightUserId={highlightId}
-          />
-        </div>
       </section>
     </div>
   );

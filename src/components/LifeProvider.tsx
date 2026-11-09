@@ -25,6 +25,10 @@ import {
   writeHoldings,
   type PersistedHoldings,
 } from "@/lib/lifePersistence";
+import {
+  clearAllPlayerStats,
+  ensureStartedAt,
+} from "@/lib/playerStats";
 
 export type LifeFlash = {
   id: number;
@@ -128,7 +132,10 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
   const resetAfterDeath = useCallback(() => {
     clearDeadline();
     clearHoldings();
-    const fresh = Date.now() + INITIAL_LIFE_SECONDS * 1_000;
+    clearAllPlayerStats();
+    const now = Date.now();
+    ensureStartedAt(now);
+    const fresh = now + INITIAL_LIFE_SECONDS * 1_000;
     const holdingsFresh = defaultHoldings();
     applyDeadline(fresh, true);
     setHoldings(holdingsFresh);
@@ -141,6 +148,7 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
     let cancelled = false;
 
     (async () => {
+      ensureStartedAt(Date.now());
       const storedDeadline = readDeadline();
       const storedHoldings = readHoldings();
       setHoldingsState(storedHoldings);

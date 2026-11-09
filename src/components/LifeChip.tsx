@@ -4,8 +4,8 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 import { useLife } from "@/components/LifeProvider";
 import {
+  formatCountdownClock,
   formatDeltaSeconds,
-  formatDurationMs,
 } from "@/lib/formatDuration";
 
 export function LifeChip({ compact = false }: { compact?: boolean }) {
@@ -30,8 +30,6 @@ export function LifeChip({ compact = false }: { compact?: boolean }) {
 
   const positive = (life.flash?.deltaT ?? 0) > 0;
   const negative = (life.flash?.deltaT ?? 0) < 0;
-  // Show millis only in the tense last minute.
-  const withMillis = life.displayMs > 0 && life.displayMs < 60_000;
 
   return (
     <div
@@ -51,9 +49,7 @@ export function LifeChip({ compact = false }: { compact?: boolean }) {
             : "text-[color:var(--accent)]"
         }`}
       >
-        {life.isDead
-          ? t("lifeTimeUp")
-          : formatDurationMs(life.displayMs, locale, { withMillis })}
+        {life.isDead ? t("lifeTimeUp") : formatCountdownClock(life.displayMs)}
       </span>
 
       <AnimatePresence>

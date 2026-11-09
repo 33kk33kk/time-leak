@@ -10,7 +10,7 @@ npm install
 npm run dev
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Invest: `/invest`. Time Snatch: `/snatch`.
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Top tabs: **ホーム** `/` · **Time Snatch** `/snatch` · **投資** `/invest`. Language lives under Home → 設定 (JA default).
 
 Repo: [https://github.com/33kk33kk/time-leak](https://github.com/33kk33kk/time-leak)
 
@@ -73,8 +73,8 @@ Run against your Supabase/Postgres project in this order:
 
 | Path | Role |
 |------|------|
-| `app/page.tsx` | Home — LifeTimer + nav |
-| `app/invest/page.tsx` | Investment market screen |
+| `app/page.tsx` | Home — status hub, rankings entry, settings |
+| `app/invest/page.tsx` | Invest — genre subtabs, PnL, dividends, charts |
 | `app/snatch/page.tsx` | Time Snatch lobby → arena |
 | `app/api/life/sync/route.ts` | Auth → drain → JSON for LifeTimer |
 | `app/api/market/route.ts` | Prices, holdings, life T, rankings |

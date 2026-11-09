@@ -125,3 +125,32 @@ export function formatDurationSeconds(
 export function formatDeltaSeconds(deltaT: number, locale: Locale): string {
   return formatDurationSeconds(deltaT, locale, { signed: true });
 }
+
+/**
+ * Global life chip countdown — always shows tenths so it visibly ticks.
+ * ≥1h → HH:MM:SS.d · else → MM:SS.d
+ */
+export function formatCountdownClock(ms: number): string {
+  const clamped = Math.max(0, ms);
+  const totalTenths = Math.floor(clamped / 100);
+  const tenths = totalTenths % 10;
+  const totalSeconds = Math.floor(totalTenths / 10);
+  const hours = Math.floor(totalSeconds / 3_600);
+  const minutes = Math.floor((totalSeconds % 3_600) / 60);
+  const seconds = totalSeconds % 60;
+  const mm = String(minutes).padStart(2, "0");
+  const ss = String(seconds).padStart(2, "0");
+  if (hours > 0) {
+    const hh = String(hours).padStart(2, "0");
+    return `${hh}:${mm}:${ss}.${tenths}`;
+  }
+  return `${mm}:${ss}.${tenths}`;
+}
+
+/** Signed PnL rate as percent string, e.g. +12.4% / −3.1%. */
+export function formatPnlRate(rate: number): string {
+  if (!Number.isFinite(rate)) return "—";
+  const pct = rate * 100;
+  const sign = pct > 0 ? "+" : pct < 0 ? "−" : "";
+  return `${sign}${Math.abs(pct).toFixed(1)}%`;
+}
