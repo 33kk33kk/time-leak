@@ -5,7 +5,6 @@ import { useI18n } from "@/components/I18nProvider";
 import { useLife } from "@/components/LifeProvider";
 import { useBgm } from "@/components/BgmProvider";
 import { RankingsList } from "@/components/RankingsList";
-import { PrestigeShop } from "@/components/PrestigeShop";
 import {
   formatCountdownClock,
   formatDurationMs,
@@ -227,7 +226,7 @@ export default function HomePage() {
   const langOptions: Locale[] = ["ja", "en"];
 
   return (
-    <div className="relative overflow-hidden px-4 py-6">
+    <div className="relative overflow-x-hidden px-4 py-6">
       <button
         type="button"
         aria-label={t("homeSettingsOpen")}
@@ -270,10 +269,6 @@ export default function HomePage() {
               {t("prestigeNoTitle")}
             </span>
           )}
-          <span className="font-mono text-[11px] font-medium tabular-nums text-[color:var(--accent)]">
-            {t("prestigeWastedLabel")}{" "}
-            {formatDurationSeconds(prestige.wastedT, locale)}
-          </span>
         </div>
         <p className="eyebrow mt-5">{t("homeStatusTitle")}</p>
       </section>
@@ -428,8 +423,6 @@ export default function HomePage() {
           </div>
         </div>
       </section>
-
-      <PrestigeShop onChange={setPrestige} />
 
       <section className="relative mt-8">
         <button

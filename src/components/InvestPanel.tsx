@@ -566,53 +566,48 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
   }
 
   return (
-    <div className="space-y-3">
-      {/* Portfolio + genre tabs stick together under app chrome — no overlap. */}
-      <div
-        className="chrome-glass sticky z-30 -mx-3 space-y-2 border-b border-[color:var(--line)] px-3 pb-2 pt-1 sm:-mx-4 sm:px-4"
-        style={{
-          top: "var(--app-chrome-h, calc(env(safe-area-inset-top) + 6.5rem))",
-        }}
-      >
-        <section
-          className="panel"
-          aria-label={t("investPortfolio")}
-        >
-          <div className="panel-head flex items-baseline justify-between gap-2 !px-2.5 !py-1.5">
-            <p className="eyebrow">{t("investPortfolio")}</p>
-            <p className="font-mono text-[11px] font-semibold tabular-nums text-[color:var(--accent)]">
-              {t("homeAssetTotal")}{" "}
-              {formatDurationSeconds(totalWealth, locale)}
-            </p>
-          </div>
-          <div className="grid grid-cols-4 gap-px bg-[color:var(--line)]">
-            {(
-              [
-                ["investCashLife", cashT, false],
-                ["investMarkValue", markValue, false],
-                ["investHourlyIncome", hourlyIncome, true],
-                ["investUnrealized", unrealizedTotal, true],
-              ] as const
-            ).map(([key, value, signed]) => (
-              <div
-                key={key}
-                className="bg-[color:var(--market-panel)] px-1.5 py-1.5"
+    <div>
+      <section className="panel mb-3" aria-label={t("investPortfolio")}>
+        <div className="panel-head flex items-baseline justify-between gap-2 !px-2.5 !py-1.5">
+          <p className="eyebrow">{t("investPortfolio")}</p>
+          <p className="font-mono text-[11px] font-semibold tabular-nums text-[color:var(--accent)]">
+            {t("homeAssetTotal")}{" "}
+            {formatDurationSeconds(totalWealth, locale)}
+          </p>
+        </div>
+        <div className="grid grid-cols-4 gap-px bg-[color:var(--line)]">
+          {(
+            [
+              ["investCashLife", cashT, false],
+              ["investMarkValue", markValue, false],
+              ["investHourlyIncome", hourlyIncome, true],
+              ["investUnrealized", unrealizedTotal, true],
+            ] as const
+          ).map(([key, value, signed]) => (
+            <div
+              key={key}
+              className="bg-[color:var(--market-panel)] px-1.5 py-1.5"
+            >
+              <p className="truncate text-[9px] uppercase tracking-[0.1em] text-[color:var(--muted)]">
+                {t(key)}
+              </p>
+              <p
+                className={`mt-0.5 truncate font-mono text-[11px] font-semibold tabular-nums ${
+                  signed ? pnlTone(value) : "text-[color:var(--ink)]"
+                }`}
               >
-                <p className="truncate text-[9px] uppercase tracking-[0.1em] text-[color:var(--muted)]">
-                  {t(key)}
-                </p>
-                <p
-                  className={`mt-0.5 truncate font-mono text-[11px] font-semibold tabular-nums ${
-                    signed ? pnlTone(value) : "text-[color:var(--ink)]"
-                  }`}
-                >
-                  {formatDurationSeconds(value, locale, { signed })}
-                </p>
-              </div>
-            ))}
-          </div>
-        </section>
+                {formatDurationSeconds(value, locale, { signed })}
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
 
+      {/* Genre sticks flush under primary nav (no margin-top — avoids sticky gap). */}
+      <div
+        className="chrome-glass sticky z-30 -mx-3 border-b border-[color:var(--line)] px-3 py-1.5 sm:-mx-4 sm:px-4"
+        style={{ top: "var(--app-chrome-h)" }}
+      >
         <div
           role="tablist"
           aria-label={t("investMarket")}
@@ -649,12 +644,12 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
         </div>
       </div>
 
-      <p className="text-[11px] leading-relaxed text-[color:var(--muted)]">
+      <p className="mt-3 text-[11px] leading-relaxed text-[color:var(--muted)]">
         {t("investDividendHint")}
       </p>
 
       {/* Dense asset cards — expand one for buy/sell */}
-      <ul className="space-y-2.5">
+      <ul className="mt-3 space-y-2.5">
         {visiblePrices.map((row) => {
           const active = row.assetId === expanded;
           const flavor = ASSET_FLAVOR[row.assetId];

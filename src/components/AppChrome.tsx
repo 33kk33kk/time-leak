@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
 import { useI18n } from "@/components/I18nProvider";
 import { LifeChip } from "@/components/LifeChip";
 import { DeathOverlay } from "@/components/DeathOverlay";
@@ -11,6 +12,8 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
   const { t } = useI18n();
   const pathname = usePathname();
   const isSnatch = pathname.startsWith("/snatch");
+  const rootRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
 
   const links = [
     { href: "/", label: t("navHome") },
@@ -18,19 +21,34 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
     { href: "/invest", label: t("navInvest") },
   ] as const;
 
+  useEffect(() => {
+    const header = headerRef.current;
+    const root = rootRef.current;
+    if (!header || !root) return;
+    const apply = () => {
+      root.style.setProperty("--app-chrome-h", `${header.offsetHeight}px`);
+    };
+    apply();
+    const ro = new ResizeObserver(apply);
+    ro.observe(header);
+    return () => ro.disconnect();
+  }, []);
+
   return (
     <div
+      ref={rootRef}
       className={`relative flex flex-1 flex-col ${
         isSnatch ? "h-full min-h-0 overflow-hidden" : "min-h-full"
       }`}
       style={{
         ["--app-chrome-h" as string]:
-          "calc(env(safe-area-inset-top) + 6.5rem)",
+          "calc(env(safe-area-inset-top) + 6.25rem)",
       }}
     >
       <SceneAtmosphere />
 
       <header
+        ref={headerRef}
         className="chrome-glass sticky top-0 z-40 shrink-0 border-b border-[color:var(--line)]"
         style={{ paddingTop: "env(safe-area-inset-top)" }}
       >
