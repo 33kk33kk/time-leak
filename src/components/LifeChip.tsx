@@ -54,21 +54,26 @@ export function LifeChip({ compact = false }: { compact?: boolean }) {
   const accent = flair?.accent;
 
   return (
-    <div
-      className={`relative flex items-center gap-2 border bg-[color:var(--chip-bg)] px-2.5 py-1.5 ${
+    <motion.div
+      layout
+      className={`life-pulse relative flex items-center gap-2 border bg-[color:var(--chip-bg)] px-2.5 py-1.5 ${
         compact ? "" : "sm:px-3 sm:py-1.5"
       }`}
       style={{
-        borderColor: accent ?? "var(--line)",
-        boxShadow: accent ? `inset 0 0 0 1px ${accent}55` : undefined,
+        borderColor: accent ?? "rgba(196, 30, 58, 0.35)",
       }}
       aria-live="polite"
       aria-atomic="true"
     >
+      <span
+        aria-hidden
+        className="absolute inset-y-0 left-0 w-0.5 bg-[color:var(--accent)]"
+        style={accent ? { background: accent } : undefined}
+      />
       {flairId === "flair_crimson" ? (
         <span
           aria-hidden
-          className="absolute inset-0 bg-[color:var(--accent)]/12"
+          className="absolute inset-0 bg-[color:var(--accent)]/10"
         />
       ) : null}
       {flairId === "flair_gilt" ? (
@@ -81,23 +86,21 @@ export function LifeChip({ compact = false }: { compact?: boolean }) {
       {flairId === "flair_void" ? (
         <span
           aria-hidden
-          className="pointer-events-none absolute inset-0 rounded-[1px]"
+          className="pointer-events-none absolute inset-0"
           style={{ boxShadow: `inset 0 0 0 2px ${accent}` }}
         />
       ) : null}
 
-      <span className="relative text-[10px] uppercase tracking-[0.18em] text-[color:var(--muted)]">
+      <span className="relative text-[9px] font-semibold uppercase tracking-[0.2em] text-[color:var(--muted)]">
         {t("lifeChipLabel")}
       </span>
       <span
-        className={`relative font-mono text-sm tabular-nums tracking-tight ${
+        className={`relative font-mono text-sm font-medium tabular-nums tracking-tight ${
           life.isDead
             ? "text-[color:var(--danger)]"
             : "text-[color:var(--accent)]"
         }`}
-        style={
-          !life.isDead && accent ? { color: accent } : undefined
-        }
+        style={!life.isDead && accent ? { color: accent } : undefined}
       >
         {life.isDead ? t("lifeTimeUp") : formatCountdownClock(life.displayMs)}
       </span>
@@ -106,11 +109,11 @@ export function LifeChip({ compact = false }: { compact?: boolean }) {
         {life.flash ? (
           <motion.span
             key={life.flash.id}
-            initial={{ opacity: 0, y: 6, scale: 0.9 }}
+            initial={{ opacity: 0, y: 8, scale: 0.88 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.35 }}
-            className={`absolute -bottom-5 right-0 font-mono text-[11px] tabular-nums ${
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+            className={`absolute -bottom-5 right-0 font-mono text-[11px] font-semibold tabular-nums ${
               positive
                 ? "text-[color:var(--gain)]"
                 : negative
@@ -127,18 +130,18 @@ export function LifeChip({ compact = false }: { compact?: boolean }) {
         {life.flash ? (
           <motion.span
             key={`flash-ring-${life.flash.id}`}
-            initial={{ opacity: 0.7 }}
+            initial={{ opacity: 0.55 }}
             animate={{ opacity: 0 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.9 }}
+            transition={{ duration: 0.85 }}
             className={`pointer-events-none absolute inset-0 ${
               positive
-                ? "bg-[color:var(--gain)]/20"
-                : "bg-[color:var(--danger)]/25"
+                ? "bg-[color:var(--gain)]/18"
+                : "bg-[color:var(--danger)]/22"
             }`}
           />
         ) : null}
       </AnimatePresence>
-    </div>
+    </motion.div>
   );
 }

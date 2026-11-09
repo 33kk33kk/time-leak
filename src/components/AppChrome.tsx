@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { motion } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 import { LifeChip } from "@/components/LifeChip";
 import { DeathOverlay } from "@/components/DeathOverlay";
+import { springSnappy } from "@/lib/motion";
 
 export function AppChrome({ children }: { children: React.ReactNode }) {
   const { t } = useI18n();
@@ -19,22 +21,32 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
   return (
     <div
       style={{
-        // Invest genre tabs stick just under sticky chrome.
         ["--app-chrome-h" as string]:
-          "calc(env(safe-area-inset-top) + 6.25rem)",
+          "calc(env(safe-area-inset-top) + 6.35rem)",
       }}
     >
       <header
-        className="sticky top-0 z-40 border-b border-[color:var(--line)] bg-[color:var(--header-bg)] backdrop-blur-md"
+        className="chrome-glass sticky top-0 z-40 border-b border-[color:var(--line)]"
         style={{ paddingTop: "env(safe-area-inset-top)" }}
       >
         <div className="mx-auto flex max-w-md items-center gap-2 px-3 py-2">
           <Link
             href="/"
             prefetch={false}
-            className="shrink-0 font-display text-2xl tracking-[0.08em] text-[color:var(--ink)]"
+            className="group relative shrink-0"
           >
-            {t("brand")}
+            <motion.span
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={springSnappy}
+              className="font-display text-[1.85rem] leading-none tracking-[0.12em] text-[color:var(--ink)]"
+            >
+              {t("brand")}
+            </motion.span>
+            <span
+              aria-hidden
+              className="absolute -bottom-0.5 left-0 h-px w-full origin-left scale-x-100 bg-[color:var(--accent)] transition group-active:scale-x-75"
+            />
           </Link>
           <div className="ml-auto">
             <LifeChip compact />
@@ -55,13 +67,22 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
                 key={link.href}
                 href={link.href}
                 prefetch={false}
-                className={`flex min-h-11 items-center justify-center rounded-sm px-1 text-center text-[13px] font-semibold tracking-wide transition ${
+                className={`relative flex min-h-11 items-center justify-center px-1 text-center text-[13px] font-semibold tracking-wide transition ${
                   active
-                    ? "bg-[color:var(--accent)] text-[color:var(--death-ink)]"
-                    : "bg-[color:var(--surface)] text-[color:var(--muted)] active:bg-[color:var(--surface-strong)]"
+                    ? "text-[color:var(--death-ink)]"
+                    : "text-[color:var(--muted)] active:text-[color:var(--ink)]"
                 }`}
               >
-                {link.label}
+                {active ? (
+                  <motion.span
+                    layoutId="tab-pill"
+                    className="absolute inset-0 bg-[color:var(--accent)]"
+                    transition={springSnappy}
+                  />
+                ) : (
+                  <span className="absolute inset-0 bg-[color:var(--surface)]" />
+                )}
+                <span className="relative z-[1]">{link.label}</span>
               </Link>
             );
           })}

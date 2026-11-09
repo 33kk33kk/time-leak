@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { motion } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
+import { modalPanel, modalScrim, springSoft } from "@/lib/motion";
 
 export type SpendLifeConfirmModalProps = {
   title: string;
@@ -16,7 +17,7 @@ export type SpendLifeConfirmModalProps = {
   onCancel: () => void;
 };
 
-/** Phone-width foremost confirm for burning life (trade / prestige). */
+/** Phone-width foremost confirm for burning life (prestige). */
 export function SpendLifeConfirmModal({
   title,
   headline,
@@ -48,10 +49,8 @@ export function SpendLifeConfirmModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="spend-confirm-title"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[90] flex justify-center bg-[color:var(--ink)]/45"
+      {...modalScrim}
+      className="fixed inset-0 z-[90] flex justify-center bg-[color:var(--ink)]/55 backdrop-blur-[2px]"
       style={{
         paddingTop: "env(safe-area-inset-top)",
         paddingBottom: "env(safe-area-inset-bottom)",
@@ -60,39 +59,45 @@ export function SpendLifeConfirmModal({
         if (e.target === e.currentTarget && !busy) onCancel();
       }}
     >
-      <div className="relative flex h-full w-full max-w-[24rem] flex-col bg-[color:var(--bg-0)] shadow-[0_0_40px_rgba(26,21,17,0.35)] sm:max-w-sm">
+      <motion.div
+        {...modalPanel}
+        transition={springSoft}
+        className="relative flex h-full w-full max-w-[24rem] flex-col bg-[color:var(--bone)] sm:max-w-sm"
+      >
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(180,20,42,0.22),transparent_55%)]"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_-10%,rgba(196,30,58,0.26),transparent_55%)]"
         />
         <div className="relative flex flex-1 flex-col justify-center px-5 py-8">
-          <p
-            id="spend-confirm-title"
-            className="font-display text-3xl tracking-[0.04em] text-[color:var(--ink)]"
-          >
+          <p id="spend-confirm-title" className="eyebrow">
             {title}
           </p>
-          <p className="mt-5 text-base font-semibold text-[color:var(--ink)]">
+          <p className="mt-2 font-display text-4xl tracking-[0.04em] text-[color:var(--ink)]">
             {headline}
           </p>
-          <p className="mt-2 text-sm text-[color:var(--muted)]">{detail}</p>
+          <p className="mt-4 font-prestige text-sm leading-relaxed text-[color:var(--muted)]">
+            {detail}
+          </p>
           <p className="mt-4 font-mono text-sm tabular-nums text-[color:var(--danger)]">
             {costLabel}
           </p>
-          <div className="mt-6 border border-[color:var(--accent)]/35 bg-[color:var(--accent)]/8 px-4 py-4">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[color:var(--muted)]">
-              {t("investConfirmRemainingAfter")}
-            </p>
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ delay: 0.12 }}
+            className="mt-7 border border-[color:var(--accent)]/40 bg-[color:var(--accent)]/8 px-4 py-4"
+          >
+            <p className="eyebrow">{t("investConfirmRemainingAfter")}</p>
             <p className="mt-2 font-mono text-3xl font-semibold tabular-nums tracking-tight text-[color:var(--accent)]">
               {remainingAfterLabel}
             </p>
-          </div>
+          </motion.div>
           <div className="mt-8 grid grid-cols-1 gap-3">
             <button
               type="button"
               disabled={busy}
               onClick={onConfirm}
-              className="min-h-14 border border-[color:var(--accent)] bg-[color:var(--accent)] px-5 py-4 text-base font-semibold text-[color:var(--death-ink)] disabled:opacity-50"
+              className="btn-primary min-h-14 text-base"
             >
               {busy ? "…" : confirmLabel}
             </button>
@@ -100,13 +105,13 @@ export function SpendLifeConfirmModal({
               type="button"
               disabled={busy}
               onClick={onCancel}
-              className="min-h-12 px-5 py-3 text-sm font-semibold text-[color:var(--muted)]"
+              className="btn-ghost"
             >
               {t("investCancel")}
             </button>
           </div>
         </div>
-      </div>
+      </motion.div>
     </motion.div>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AnimatePresence } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 import { useLife } from "@/components/LifeProvider";
 import { SpendLifeConfirmModal } from "@/components/SpendLifeConfirmModal";
@@ -120,20 +120,27 @@ export function PrestigeShop({ onChange }: PrestigeShopProps) {
   }
 
   return (
-    <section className="mt-8 overflow-hidden border border-[color:var(--line)] bg-[color:var(--market-panel)]">
-      <div className="flex items-baseline justify-between gap-2 border-b border-[color:var(--line)] bg-[color:var(--market-inset)] px-3 py-2">
+    <motion.section
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: 0.22, duration: 0.5 }}
+      className="panel relative mt-8"
+    >
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-[radial-gradient(ellipse_at_20%_0%,rgba(196,30,58,0.18),transparent_70%)]"
+      />
+      <div className="panel-head relative flex items-baseline justify-between gap-2">
         <div>
-          <p className="font-display text-2xl tracking-[0.04em] text-[color:var(--ink)]">
+          <p className="font-display text-3xl tracking-[0.06em] text-[color:var(--ink)]">
             {t("prestigeShopTitle")}
           </p>
-          <p className="mt-0.5 text-[11px] text-[color:var(--muted)]">
+          <p className="mt-0.5 font-prestige text-[11px] text-[color:var(--muted)]">
             {t("prestigeShopLead")}
           </p>
         </div>
         <div className="text-right">
-          <p className="text-[9px] uppercase tracking-[0.14em] text-[color:var(--muted)]">
-            {t("prestigeWastedLabel")}
-          </p>
+          <p className="eyebrow">{t("prestigeWastedLabel")}</p>
           <p className="font-mono text-sm font-semibold tabular-nums text-[color:var(--accent)]">
             {formatDurationSeconds(snap.wastedT, locale)}
           </p>
@@ -141,11 +148,11 @@ export function PrestigeShop({ onChange }: PrestigeShopProps) {
       </div>
 
       {snap.titleId ? (
-        <div className="flex items-center gap-2 border-b border-[color:var(--line)] px-3 py-2">
+        <div className="relative flex items-center gap-2 border-b border-[color:var(--line)] px-3 py-2.5">
           <span
-            className="px-2 py-0.5 text-[11px] font-bold tracking-wide text-[color:var(--death-ink)]"
+            className="font-prestige px-2.5 py-1 text-[12px] font-semibold tracking-wide text-[color:var(--death-ink)]"
             style={{
-              background: getPrestigeItem(snap.titleId)?.accent ?? "#b4142a",
+              background: getPrestigeItem(snap.titleId)?.accent ?? "#c41e3a",
             }}
           >
             {t(getPrestigeItem(snap.titleId)!.nameKey)}
@@ -184,10 +191,10 @@ export function PrestigeShop({ onChange }: PrestigeShopProps) {
                       </span>
                     ) : null}
                   </div>
-                  <p className="mt-1 text-sm font-semibold text-[color:var(--ink)]">
+                  <p className="mt-1 font-prestige text-sm font-semibold text-[color:var(--ink)]">
                     {t(item.nameKey)}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-[color:var(--muted)]">
+                  <p className="mt-0.5 text-[11px] leading-snug text-[color:var(--muted)]">
                     {t(item.blurbKey)}
                   </p>
                   <p className="mt-1 font-mono text-[11px] tabular-nums text-[color:var(--danger)]">
@@ -199,7 +206,7 @@ export function PrestigeShop({ onChange }: PrestigeShopProps) {
                   type="button"
                   disabled={life.isDead || busy || (owned && equipped)}
                   onClick={() => requestBuy(item)}
-                  className="shrink-0 min-h-10 border border-[color:var(--accent)] bg-[color:var(--accent)] px-3 py-2 text-xs font-semibold text-[color:var(--death-ink)] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="btn-primary shrink-0 min-h-10 px-3 py-2 text-xs"
                 >
                   {owned ? t("prestigeEquip") : t("prestigeBuy")}
                 </button>
@@ -277,7 +284,7 @@ export function PrestigeShop({ onChange }: PrestigeShopProps) {
           />
         ) : null}
       </AnimatePresence>
-    </section>
+    </motion.section>
   );
 }
 

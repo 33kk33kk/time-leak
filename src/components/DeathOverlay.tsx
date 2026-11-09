@@ -3,6 +3,7 @@
 import { motion } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 import { useLife } from "@/components/LifeProvider";
+import { springSoft, stampIn } from "@/lib/motion";
 
 export function DeathOverlay() {
   const { t } = useI18n();
@@ -16,27 +17,46 @@ export function DeathOverlay() {
       aria-live="assertive"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-[color:var(--death-bg)] text-[color:var(--death-ink)]"
+      className="fixed inset-0 z-[80] flex items-center justify-center overflow-hidden bg-[color:var(--death-bg)] text-[color:var(--death-ink)]"
     >
-      <div className="px-6 text-center">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 opacity-40 scanline"
+      />
+      <motion.div
+        aria-hidden
+        className="pointer-events-none absolute -left-1/4 top-1/3 h-64 w-[150%] -rotate-6 bg-black/25"
+        initial={{ x: "-20%", opacity: 0 }}
+        animate={{ x: "0%", opacity: 1 }}
+        transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+      />
+
+      <div className="relative px-6 text-center">
         <motion.p
-          initial={{ scale: 0.92, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ type: "spring", stiffness: 220, damping: 18 }}
-          className="font-display text-6xl tracking-[0.04em] sm:text-8xl"
+          {...stampIn}
+          transition={springSoft}
+          className="font-display text-7xl tracking-[0.06em] sm:text-8xl"
         >
           {t("deathTitle")}
         </motion.p>
-        <p className="mt-5 text-base font-medium opacity-90 sm:text-xl">
+        <motion.p
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.18, duration: 0.45 }}
+          className="mt-5 font-prestige text-base font-medium opacity-90 sm:text-xl"
+        >
           {t("deathBody")}
-        </p>
-        <button
+        </motion.p>
+        <motion.button
           type="button"
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.32 }}
           onClick={() => life.resetAfterDeath()}
-          className="mt-10 border border-current/40 bg-black/20 px-6 py-3 text-sm font-semibold tracking-wide transition hover:bg-black/35"
+          className="mt-10 border border-current/45 bg-black/25 px-7 py-3.5 text-sm font-semibold tracking-[0.14em] transition hover:bg-black/40 active:scale-[0.98]"
         >
           {t("deathReset")}
-        </button>
+        </motion.button>
       </div>
     </motion.div>
   );

@@ -630,7 +630,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
             type="button"
             disabled={busy}
             onClick={() => void onLock()}
-            className="w-full border border-[color:var(--accent)] bg-[color:var(--accent)] px-4 py-4 text-sm font-semibold text-[color:var(--death-ink)] transition hover:bg-[color:var(--accent-deep)] disabled:opacity-50"
+            className="btn-primary w-full min-h-14"
           >
             {busy
               ? t("snatchLocking")
@@ -682,17 +682,20 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
       )}
 
       <motion.section
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="relative overflow-hidden border border-[color:var(--accent)]/35 bg-[linear-gradient(145deg,rgba(180,20,42,0.14),rgba(255,252,246,0.65))] px-6 py-8"
+        initial={{ opacity: 0, y: 24, scale: 0.96 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ type: "spring", stiffness: 280, damping: 22 }}
+        className="stake-mark relative overflow-hidden border border-[color:var(--accent)]/45 px-6 py-9"
       >
-        <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
-          {t("snatchStake")}
-        </p>
-        <p className="mt-2 font-display text-5xl tracking-[0.03em] text-[color:var(--accent)]">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -right-6 -top-6 h-28 w-28 border border-[color:var(--accent)]/20"
+        />
+        <p className="eyebrow">{t("snatchStake")}</p>
+        <p className="mt-2 font-display text-6xl tracking-[0.04em] text-[color:var(--accent)]">
           {formatDurationSeconds(session.stakeT, locale)}
         </p>
-        <p className="mt-3 text-sm text-[color:var(--muted)]">
+        <p className="mt-3 font-mono text-sm tabular-nums text-[color:var(--muted)]">
           {t("snatchPot")}: {formatDurationSeconds(session.stakeT * 2, locale)}
         </p>
       </motion.section>
@@ -757,7 +760,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
             <button
               type="button"
               onClick={mockTopUpForStake}
-              className="w-full min-h-12 border border-[color:var(--accent)] bg-[color:var(--accent)] px-4 py-3 text-sm font-semibold text-[color:var(--death-ink)]"
+              className="btn-primary w-full"
             >
               {t("snatchMockTopUp")}
             </button>
@@ -772,7 +775,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
             type="button"
             disabled={busy}
             onClick={() => void onQueue()}
-            className="w-full border border-[color:var(--accent)] bg-[color:var(--accent)] px-4 py-4 text-sm font-semibold tracking-wide text-[color:var(--death-ink)] transition hover:bg-[color:var(--accent-deep)] disabled:opacity-50"
+            className="btn-primary w-full min-h-14 text-base tracking-wide"
           >
             {busy ? t("snatchMatching") : t("snatchQueue")}
           </button>
@@ -780,7 +783,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
             type="button"
             disabled={busy}
             onClick={() => void onCreate(session.mode === "mock")}
-            className="w-full border border-[color:var(--ink)]/25 bg-[color:var(--surface-strong)] px-4 py-4 text-sm font-semibold text-[color:var(--ink)] transition hover:border-[color:var(--accent)] hover:text-[color:var(--accent)] disabled:opacity-50"
+            className="btn-steel w-full min-h-14"
           >
             {session.mode === "mock" ? t("snatchCreateBot") : t("snatchCreate")}
           </button>

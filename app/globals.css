@@ -3,29 +3,32 @@
 @tailwind utilities;
 
 :root {
-  /* Industrial daylight survival — scarce time as blood-cardinal currency */
-  --bg-0: #d7d1c6;
-  --bg-1: #b7c0c9;
-  --bg-2: #9aa6b2;
-  --ink: #1a1511;
-  --muted: #5a534c;
-  --accent: #b4142a;
-  --accent-deep: #7d0d1c;
-  --line: rgba(26, 21, 17, 0.14);
-  --chip-bg: rgba(255, 248, 238, 0.72);
-  --header-bg: rgba(215, 209, 198, 0.82);
-  --surface: rgba(255, 252, 246, 0.55);
-  --surface-strong: rgba(255, 250, 240, 0.78);
-  --danger: #b4142a;
-  --gain: #1f6b45;
-  --death-bg: #8e1022;
-  --death-ink: #fff4e8;
-  --genre-stocks: #1f4f7a;
-  --genre-crypto: #8a6a12;
-  --genre-re: #7a3a28;
-  --market-panel: rgba(255, 250, 240, 0.88);
-  --market-inset: rgba(26, 21, 17, 0.04);
-  --noise: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  /* Chronometer Steel — cool stone ledger + blood-cardinal life currency */
+  --bg-0: #c5ccd4;
+  --bg-1: #9eaab6;
+  --bg-2: #7d8a97;
+  --ink: #12151a;
+  --muted: #4a5560;
+  --accent: #c41e3a;
+  --accent-deep: #8a1428;
+  --line: rgba(18, 21, 26, 0.16);
+  --chip-bg: rgba(236, 240, 244, 0.88);
+  --header-bg: rgba(197, 204, 212, 0.88);
+  --surface: rgba(236, 240, 244, 0.62);
+  --surface-strong: rgba(248, 250, 252, 0.9);
+  --danger: #c41e3a;
+  --gain: #1a6b4a;
+  --death-bg: #6e0f22;
+  --death-ink: #f3f0ea;
+  --genre-stocks: #1a4a72;
+  --genre-crypto: #6e5a14;
+  --genre-re: #6a3224;
+  --market-panel: rgba(242, 245, 248, 0.92);
+  --market-inset: rgba(18, 21, 26, 0.045);
+  --steel: #2a323c;
+  --bone: #eceff2;
+  --noise: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+  --grid: url("data:image/svg+xml,%3Csvg width='40' height='40' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M40 0H0V40' fill='none' stroke='%2312151a' stroke-opacity='0.06'/%3E%3C/svg%3E");
 }
 
 html,
@@ -34,7 +37,6 @@ body {
   min-height: 100dvh;
 }
 
-/* Phone safe areas for notched devices */
 @supports (padding: env(safe-area-inset-bottom)) {
   body {
     padding-left: env(safe-area-inset-left);
@@ -45,10 +47,9 @@ body {
 body {
   color: var(--ink);
   background:
-    linear-gradient(120deg, rgba(180, 20, 42, 0.08), transparent 42%),
-    radial-gradient(900px 520px at 88% -8%, rgba(90, 120, 150, 0.28), transparent 55%),
-    radial-gradient(700px 480px at 8% 100%, rgba(180, 20, 42, 0.12), transparent 50%),
-    linear-gradient(165deg, var(--bg-0), var(--bg-1) 48%, var(--bg-2));
+    radial-gradient(1100px 640px at 92% -12%, rgba(196, 30, 58, 0.16), transparent 58%),
+    radial-gradient(900px 560px at -8% 108%, rgba(42, 50, 60, 0.22), transparent 52%),
+    linear-gradient(168deg, var(--bg-0) 0%, var(--bg-1) 46%, var(--bg-2) 100%);
   background-attachment: fixed;
 }
 
@@ -58,8 +59,9 @@ body::before {
   position: fixed;
   inset: 0;
   z-index: 0;
-  opacity: 0.07;
-  background-image: var(--noise);
+  opacity: 0.55;
+  background-image: var(--grid), var(--noise);
+  background-size: 40px 40px, 180px 180px;
   mix-blend-mode: multiply;
 }
 
@@ -69,11 +71,17 @@ body > * {
 }
 
 ::selection {
-  background: rgba(180, 20, 42, 0.28);
+  background: rgba(196, 30, 58, 0.3);
+  color: var(--ink);
 }
 
 .font-display {
   font-family: var(--font-display), "Arial Narrow", sans-serif;
+  letter-spacing: 0.02em;
+}
+
+.font-prestige {
+  font-family: var(--font-prestige), "Hiragino Mincho ProN", serif;
 }
 
 .font-body {
@@ -82,4 +90,116 @@ body > * {
 
 .font-mono {
   font-family: var(--font-mono), ui-monospace, monospace;
+}
+
+@layer components {
+  .btn-primary {
+    min-height: 3rem;
+    border: 1px solid var(--accent);
+    background: var(--accent);
+    padding: 0.75rem 1rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--death-ink);
+    transition: transform 0.12s ease, background 0.15s ease;
+  }
+  .btn-primary:active {
+    transform: scale(0.98);
+  }
+  .btn-primary:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
+  }
+
+  .btn-ghost {
+    min-height: 2.75rem;
+    padding: 0.625rem 1rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--muted);
+    transition: color 0.15s ease;
+  }
+  .btn-ghost:hover {
+    color: var(--ink);
+  }
+
+  .btn-steel {
+    min-height: 3rem;
+    border: 1px solid rgba(18, 21, 26, 0.25);
+    background: var(--surface);
+    padding: 0.75rem 1rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--ink);
+    transition: border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+  }
+  .btn-steel:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .btn-steel:active {
+    transform: scale(0.98);
+  }
+
+  .eyebrow {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .panel {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    background: var(--market-panel);
+  }
+
+  .panel-head {
+    border-bottom: 1px solid var(--line);
+    background: var(--market-inset);
+    padding: 0.5rem 0.75rem;
+  }
+
+  .stake-mark {
+    background:
+      linear-gradient(145deg, rgba(196, 30, 58, 0.2), rgba(236, 240, 244, 0.55) 48%, rgba(42, 50, 60, 0.08)),
+      linear-gradient(180deg, transparent, rgba(18, 21, 26, 0.04));
+  }
+
+  .chrome-glass {
+    background: linear-gradient(
+      180deg,
+      rgba(236, 240, 244, 0.94),
+      rgba(197, 204, 212, 0.86)
+    );
+    backdrop-filter: blur(14px) saturate(1.1);
+  }
+
+  .life-pulse {
+    animation: life-pulse 2.8s ease-in-out infinite;
+  }
+
+  .scanline {
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(18, 21, 26, 0.03) 2px,
+      rgba(18, 21, 26, 0.03) 4px
+    );
+  }
+}
+
+@keyframes life-pulse {
+  0%,
+  100% {
+    box-shadow: inset 0 0 0 1px rgba(196, 30, 58, 0.18);
+  }
+  50% {
+    box-shadow: inset 0 0 0 1px rgba(196, 30, 58, 0.42);
+  }
 }

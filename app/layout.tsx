@@ -1,12 +1,24 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Mono, Noto_Sans_JP, Oswald } from "next/font/google";
+import {
+  IBM_Plex_Mono,
+  Noto_Sans_JP,
+  Noto_Serif_JP,
+  Teko,
+} from "next/font/google";
 import { Providers } from "@/components/Providers";
 import "./globals.css";
 
-const display = Oswald({
+const display = Teko({
   subsets: ["latin"],
   weight: ["500", "600", "700"],
   variable: "--font-display",
+  display: "swap",
+});
+
+const prestige = Noto_Serif_JP({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  variable: "--font-prestige",
   display: "swap",
 });
 
@@ -34,7 +46,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#d7d1c6",
+  themeColor: "#c5ccd4",
 };
 
 export default function RootLayout({
@@ -45,7 +57,7 @@ export default function RootLayout({
   return (
     <html
       lang="ja"
-      className={`${display.variable} ${body.variable} ${mono.variable}`}
+      className={`${display.variable} ${prestige.variable} ${body.variable} ${mono.variable}`}
     >
       <body className="font-body min-h-dvh antialiased">
         <Providers>{children}</Providers>

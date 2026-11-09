@@ -33,7 +33,7 @@ export function RankingsList({
   }
 
   return (
-    <ol className="divide-y divide-[color:var(--line)] border border-[color:var(--line)] bg-[color:var(--surface)]">
+    <ol className="panel divide-y divide-[color:var(--line)]">
       {rankings.map((row) => {
         const isYou =
           highlightUserId !== undefined && row.userId === highlightUserId;
@@ -48,7 +48,7 @@ export function RankingsList({
             key={`${row.rank}-${row.userId}`}
             className={`flex items-start justify-between gap-3 px-3 py-3 ${
               isYou
-                ? "bg-[color:var(--accent)]/8 text-[color:var(--accent)]"
+                ? "bg-[color:var(--accent)]/10 text-[color:var(--accent)]"
                 : "text-[color:var(--ink)]"
             }`}
           >
@@ -62,7 +62,7 @@ export function RankingsList({
                   {isYou ? ` · ${t("rankingsYou")}` : ""}
                 </span>
               </div>
-              <p className="mt-0.5 truncate text-[11px] text-[color:var(--muted)]">
+              <p className="mt-0.5 truncate font-prestige text-[11px] text-[color:var(--muted)]">
                 {title ? title : t("prestigeNoTitle")}
                 {wasted > 0
                   ? ` · ${t("rankingsWasted")} ${formatDurationSeconds(wasted, locale)}`

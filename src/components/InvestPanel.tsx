@@ -528,8 +528,10 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
     <div className="space-y-4">
       {/* Genre tabs — sticky under app chrome while on Invest */}
       <div
-        className="sticky z-30 -mx-3 mb-3 border-b border-[color:var(--line)] bg-[color:var(--header-bg)]/95 px-3 py-2 backdrop-blur-md sm:-mx-4 sm:px-4"
-        style={{ top: "var(--app-chrome-h, calc(env(safe-area-inset-top) + 6.25rem))" }}
+        className="chrome-glass sticky z-30 -mx-3 mb-3 border-b border-[color:var(--line)] px-3 py-2 sm:-mx-4 sm:px-4"
+        style={{
+          top: "var(--app-chrome-h, calc(env(safe-area-inset-top) + 6.35rem))",
+        }}
         role="tablist"
         aria-label={t("investMarket")}
       >
@@ -544,7 +546,7 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setGenre(tab.id)}
-                className="min-h-10 px-1 text-center text-[13px] font-semibold tracking-wide transition"
+                className="relative min-h-10 overflow-hidden px-1 text-center text-[13px] font-semibold tracking-wide transition active:scale-[0.98]"
                 style={
                   active
                     ? {
@@ -566,14 +568,15 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
       </div>
 
       {/* Compact portfolio strip */}
-      <section
-        className="overflow-hidden border border-[color:var(--line)] bg-[color:var(--market-panel)]"
+      <motion.section
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4 }}
+        className="panel"
         aria-label={t("investPortfolio")}
       >
-        <div className="flex items-baseline justify-between gap-2 border-b border-[color:var(--line)] bg-[color:var(--market-inset)] px-2.5 py-1.5">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted)]">
-            {t("investPortfolio")}
-          </p>
+        <div className="panel-head flex items-baseline justify-between gap-2 !py-1.5 !px-2.5">
+          <p className="eyebrow">{t("investPortfolio")}</p>
           <p className="font-mono text-[11px] font-semibold tabular-nums text-[color:var(--accent)]">
             {t("homeAssetTotal")} {formatDurationSeconds(totalWealth, locale)}
           </p>
@@ -604,15 +607,15 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
             </div>
           ))}
         </div>
-      </section>
+      </motion.section>
 
       <p className="mt-2 text-[11px] leading-relaxed text-[color:var(--muted)]">
         {t("investDividendHint")}
       </p>
 
       {/* Dense asset cards — expand one for buy/sell */}
-      <ul className="space-y-3">
-        {visiblePrices.map((row) => {
+      <ul className="space-y-2.5">
+        {visiblePrices.map((row, i) => {
           const active = row.assetId === expanded;
           const flavor = ASSET_FLAVOR[row.assetId];
           const series = histories[row.assetId] ?? [];
@@ -637,12 +640,18 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
               : 0;
 
           return (
-            <li key={row.assetId}>
+            <motion.li
+              key={row.assetId}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: Math.min(0.04 * i, 0.28), duration: 0.35 }}
+            >
               <div
                 className="overflow-hidden border transition"
                 style={{
                   borderColor: active ? flavor.accent : "var(--line)",
-                  boxShadow: active ? `0 0 0 1px ${flavor.accent}` : "none",
+                  outline: active ? `1px solid ${flavor.accent}` : "none",
+                  outlineOffset: 0,
                   background: "var(--market-panel)",
                 }}
               >
@@ -881,7 +890,7 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
                   ) : null}
                 </AnimatePresence>
               </div>
-            </li>
+            </motion.li>
           );
         })}
       </ul>

@@ -228,66 +228,76 @@ export default function HomePage() {
     <div className="relative overflow-hidden px-4 py-6">
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-36 bg-[radial-gradient(circle_at_70%_0%,rgba(180,20,42,0.18),transparent_65%)]"
+        className="pointer-events-none absolute inset-x-0 top-0 h-48 bg-[radial-gradient(ellipse_at_70%_0%,rgba(196,30,58,0.22),transparent_62%)]"
+      />
+      <motion.div
+        aria-hidden
+        className="pointer-events-none absolute -right-8 top-16 h-28 w-28 rounded-full border border-[color:var(--accent)]/25"
+        initial={{ opacity: 0, scale: 0.6 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
       />
 
       <motion.section
-        initial={{ opacity: 0, y: 14 }}
+        initial={{ opacity: 0, y: 18 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45 }}
+        transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
         className="relative"
       >
-        <p className="font-display text-6xl leading-[0.85] tracking-[0.06em] text-[color:var(--ink)]">
+        <p className="font-display text-7xl leading-[0.8] tracking-[0.08em] text-[color:var(--ink)]">
           {t("brand")}
         </p>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+        <motion.div
+          initial={{ opacity: 0, x: -8 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ delay: 0.12, duration: 0.4 }}
+          className="mt-4 flex flex-wrap items-center gap-2"
+        >
           {prestige.titleId ? (
             <span
-              className="px-2 py-0.5 text-[11px] font-bold tracking-wide text-[color:var(--death-ink)]"
+              className="font-prestige px-2.5 py-1 text-[12px] font-semibold tracking-wide text-[color:var(--death-ink)]"
               style={{
                 background:
-                  getPrestigeItem(prestige.titleId)?.accent ?? "#b4142a",
+                  getPrestigeItem(prestige.titleId)?.accent ?? "#c41e3a",
               }}
             >
               {t(getPrestigeItem(prestige.titleId)!.nameKey)}
             </span>
           ) : (
-            <span className="text-[11px] text-[color:var(--muted)]">
+            <span className="font-prestige text-[12px] text-[color:var(--muted)]">
               {t("prestigeNoTitle")}
             </span>
           )}
-          <span className="font-mono text-[11px] tabular-nums text-[color:var(--accent)]">
+          <span className="font-mono text-[11px] font-medium tabular-nums text-[color:var(--accent)]">
             {t("prestigeWastedLabel")}{" "}
             {formatDurationSeconds(prestige.wastedT, locale)}
           </span>
-        </div>
-        <p className="mt-4 text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
-          {t("homeStatusTitle")}
-        </p>
+        </motion.div>
+        <p className="eyebrow mt-5">{t("homeStatusTitle")}</p>
       </motion.section>
 
       <motion.section
-        initial={{ opacity: 0, y: 12 }}
+        initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.08, duration: 0.4 }}
-        className="relative mt-5 grid grid-cols-2 gap-3"
+        transition={{ delay: 0.1, duration: 0.45 }}
+        className="relative mt-5 grid grid-cols-2 gap-2.5"
       >
-        <div className="border border-[color:var(--line)] bg-[color:var(--surface)] px-3 py-3">
-          <p className="text-[10px] uppercase tracking-[0.16em] text-[color:var(--muted)]">
-            {t("homeLivedLabel")}
-          </p>
+        <div className="panel px-3 py-3">
+          <p className="eyebrow">{t("homeLivedLabel")}</p>
           <p className="mt-2 font-mono text-lg tabular-nums text-[color:var(--ink)]">
             {life.ready
               ? formatDurationMs(livedMs, locale)
               : t("lifeSyncing")}
           </p>
         </div>
-        <div className="border border-[color:var(--line)] bg-[color:var(--surface)] px-3 py-3">
-          <p className="text-[10px] uppercase tracking-[0.16em] text-[color:var(--muted)]">
-            {t("homeRemainingLabel")}
-          </p>
+        <div className="panel relative overflow-hidden px-3 py-3">
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 bg-[linear-gradient(135deg,rgba(196,30,58,0.1),transparent_60%)]"
+          />
+          <p className="eyebrow relative">{t("homeRemainingLabel")}</p>
           <p
-            className={`mt-2 font-mono text-lg tabular-nums ${
+            className={`relative mt-2 font-mono text-lg tabular-nums ${
               life.isDead
                 ? "text-[color:var(--danger)]"
                 : "text-[color:var(--accent)]"
@@ -303,15 +313,13 @@ export default function HomePage() {
       </motion.section>
 
       <motion.section
-        initial={{ opacity: 0, y: 12 }}
+        initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.14, duration: 0.4 }}
-        className="relative mt-8 overflow-hidden border border-[color:var(--line)] bg-[color:var(--market-panel)]"
+        transition={{ delay: 0.16, duration: 0.45 }}
+        className="panel relative mt-8"
       >
-        <div className="flex items-center justify-between gap-2 border-b border-[color:var(--line)] bg-[color:var(--market-inset)] px-3 py-2">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[color:var(--muted)]">
-            {t("homePortfolioBoard")}
-          </p>
+        <div className="panel-head flex items-center justify-between gap-2">
+          <p className="eyebrow">{t("homePortfolioBoard")}</p>
           <p className="font-mono text-[11px] tabular-nums text-[color:var(--gain)]">
             {t("investHourlyIncome")} +
             {formatDurationSeconds(incomeT, locale)}
@@ -449,7 +457,7 @@ export default function HomePage() {
             setShowRankings(next);
             if (next) void loadMarket();
           }}
-          className="flex min-h-12 w-full items-center justify-center border border-[color:var(--ink)]/30 bg-[color:var(--surface)] px-4 py-3 text-sm font-semibold tracking-wide text-[color:var(--ink)] transition hover:border-[color:var(--accent)] hover:text-[color:var(--accent)]"
+          className="btn-steel w-full"
         >
           {showRankings ? t("homeHideRankings") : t("homeViewRankings")}
         </button>
