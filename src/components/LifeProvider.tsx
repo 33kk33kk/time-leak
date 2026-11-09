@@ -29,6 +29,7 @@ import {
   clearAllPlayerStats,
   ensureStartedAt,
 } from "@/lib/playerStats";
+import { clearPrestige } from "@/lib/prestige";
 
 export type LifeFlash = {
   id: number;
@@ -133,6 +134,7 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
     clearDeadline();
     clearHoldings();
     clearAllPlayerStats();
+    clearPrestige();
     const now = Date.now();
     ensureStartedAt(now);
     const fresh = now + INITIAL_LIFE_SECONDS * 1_000;

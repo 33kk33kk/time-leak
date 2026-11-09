@@ -28,6 +28,12 @@ import type {
 } from "@/lib/timeSnatchChannel";
 import { SNATCH_STAKE_T } from "@/lib/timeSnatchRules";
 import { recordSnatchOutcome } from "@/lib/playerStats";
+import {
+  VIP_ENTRY_FEE_T,
+  addWastedT,
+  getPrestigeItem,
+  readPrestigeSnapshot,
+} from "@/lib/prestige";
 
 export type SnatchLobbyProps = {
   accessToken?: string;
@@ -114,8 +120,18 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
   const [roomCode, setRoomCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
+  const [vipActive, setVipActive] = useState(false);
+  const [titleLabel, setTitleLabel] = useState<string | null>(null);
+  const [vipPrefOn, setVipPrefOn] = useState(false);
   /** Whole seconds — avoid reloading lobby on every rAF tick. */
   const lifeSeconds = Math.floor(life.remainingTimeT);
+
+  useEffect(() => {
+    const snap = readPrestigeSnapshot();
+    const item = snap.titleId ? getPrestigeItem(snap.titleId) : null;
+    setTitleLabel(item ? t(item.nameKey) : null);
+    setVipPrefOn(snap.hasVipPass && snap.vipPref);
+  }, [t, life.flash]);
 
   const loadSession = useCallback(async () => {
     setPhase({ kind: "loading" });
@@ -142,13 +158,17 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
           : session.remainingTimeT;
       const isDead =
         session.mode === "mock" ? lifeRef.current.isDead : session.isDead;
+      const prestige = readPrestigeSnapshot();
+      const entryNeed =
+        SNATCH_STAKE_T +
+        (prestige.hasVipPass && prestige.vipPref ? VIP_ENTRY_FEE_T : 0);
       setPhase({
         kind: "lobby",
         session: {
           ...session,
           remainingTimeT,
           isDead,
-          canAffordStake: !isDead && remainingTimeT >= SNATCH_STAKE_T,
+          canAffordStake: !isDead && remainingTimeT >= entryNeed,
         },
       });
     } catch (err) {
@@ -171,7 +191,11 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
       if (prev.kind !== "lobby" || prev.session.mode !== "mock") return prev;
       const remainingTimeT = lifeSeconds;
       const isDead = life.isDead;
-      const canAffordStake = !isDead && remainingTimeT >= SNATCH_STAKE_T;
+      const snap = readPrestigeSnapshot();
+      const need =
+        SNATCH_STAKE_T +
+        (snap.hasVipPass && snap.vipPref ? VIP_ENTRY_FEE_T : 0);
+      const canAffordStake = !isDead && remainingTimeT >= need;
       if (
         prev.session.remainingTimeT === remainingTimeT &&
         prev.session.isDead === isDead &&
@@ -191,10 +215,44 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
     });
   }, [life.ready, lifeSeconds, life.isDead]);
 
+  /** Burn VIP vanity fee when preferred; returns false if blocked. */
+  const burnVipIfNeeded = useCallback((): boolean => {
+    const snap = readPrestigeSnapshot();
+    if (!snap.hasVipPass || !snap.vipPref) {
+      setVipActive(false);
+      return true;
+    }
+    const need = SNATCH_STAKE_T + VIP_ENTRY_FEE_T;
+    if (lifeRef.current.isDead || lifeRef.current.remainingTimeT < need) {
+      setFlash(
+        t("snatchNeedMore", {
+          need: formatDurationSeconds(
+            Math.max(0, need - Math.floor(lifeRef.current.remainingTimeT)),
+            locale
+          ),
+          have: formatDurationSeconds(
+            Math.floor(lifeRef.current.remainingTimeT),
+            locale
+          ),
+          stake: formatDurationSeconds(need, locale),
+        })
+      );
+      return false;
+    }
+    life.adjustLifeSeconds(-VIP_ENTRY_FEE_T);
+    addWastedT(VIP_ENTRY_FEE_T);
+    setVipActive(true);
+    return true;
+  }, [life, locale, t]);
+
   const mockTopUpForStake = useCallback(() => {
+    const prestige = readPrestigeSnapshot();
+    const entryNeed =
+      SNATCH_STAKE_T +
+      (prestige.hasVipPass && prestige.vipPref ? VIP_ENTRY_FEE_T : 0);
     const need = Math.max(
       0,
-      SNATCH_STAKE_T - Math.floor(lifeRef.current.remainingTimeT)
+      entryNeed - Math.floor(lifeRef.current.remainingTimeT)
     );
     if (need > 0) life.adjustLifeSeconds(need);
     setFlash(t("snatchMockTopUpHint"));
@@ -286,18 +344,21 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
 
   const onCreate = async (simulateOpponent: boolean) => {
     if (phase.kind !== "lobby") return;
+    if (!burnVipIfNeeded()) return;
     const data = await postMatch("/api/snatch/create", { simulateOpponent });
     if (data) enterFromMatch(data, phase.session);
   };
 
   const onQueue = async () => {
     if (phase.kind !== "lobby") return;
+    if (!burnVipIfNeeded()) return;
     const data = await postMatch("/api/snatch/queue");
     if (data) enterFromMatch(data, phase.session);
   };
 
   const onJoin = async () => {
     if (phase.kind !== "lobby") return;
+    if (!burnVipIfNeeded()) return;
     const code = roomCode.trim();
     if (!code) {
       setFlash(t("snatchEnterCode"));
@@ -588,6 +649,24 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
 
   return (
     <div className="mx-auto max-w-lg space-y-8">
+      {(titleLabel || vipPrefOn || vipActive) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {titleLabel ? (
+            <span className="border border-[color:var(--accent)]/40 bg-[color:var(--accent)]/10 px-2 py-1 text-[11px] font-bold tracking-wide text-[color:var(--accent)]">
+              {titleLabel}
+            </span>
+          ) : null}
+          {vipPrefOn || vipActive ? (
+            <span className="bg-[color:var(--ink)] px-2 py-1 text-[11px] font-bold tracking-wide text-[color:var(--bg-0)]">
+              {t("prestigeVipBadge")}
+              {vipPrefOn
+                ? ` · +${formatDurationSeconds(VIP_ENTRY_FEE_T, locale)}`
+                : ""}
+            </span>
+          ) : null}
+        </div>
+      )}
+
       <motion.section
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}

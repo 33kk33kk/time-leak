@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 import { useLife } from "@/components/LifeProvider";
 import { RankingsList } from "@/components/RankingsList";
+import { PrestigeShop } from "@/components/PrestigeShop";
 import {
   formatCountdownClock,
   formatDurationMs,
@@ -30,6 +31,11 @@ import {
   type InvestGenre,
   type SnatchStats,
 } from "@/lib/playerStats";
+import {
+  getPrestigeItem,
+  readPrestigeSnapshot,
+  type PrestigeSnapshot,
+} from "@/lib/prestige";
 import { ASSET_IDS, type AssetId } from "@/lib/tradeAssets";
 
 function genreValueT(
@@ -82,9 +88,18 @@ export default function HomePage() {
   const [rankingsError, setRankingsError] = useState<string | null>(null);
   const [rankingsLoading, setRankingsLoading] = useState(false);
   const [tradeConfirm, setTradeConfirm] = useState(true);
+  const [prestige, setPrestige] = useState<PrestigeSnapshot>(() => ({
+    owned: [],
+    titleId: null,
+    flairId: null,
+    wastedT: 0,
+    vipPref: false,
+    hasVipPass: false,
+  }));
 
   useEffect(() => {
     setTradeConfirm(readTradeConfirmEnabled());
+    setPrestige(readPrestigeSnapshot());
   }, []);
 
   useEffect(() => {
@@ -92,6 +107,7 @@ export default function HomePage() {
     setStartedAt(ensureStartedAt(Date.now()));
     setSnatch(readSnatchStats());
     setRealizedPnl(readRealizedPnlT());
+    setPrestige(readPrestigeSnapshot());
   }, [life.ready, life.flash, life.holdings]);
 
   useEffect(() => {
@@ -220,6 +236,27 @@ export default function HomePage() {
         <p className="font-display text-6xl leading-[0.85] tracking-[0.06em] text-[color:var(--ink)]">
           {t("brand")}
         </p>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {prestige.titleId ? (
+            <span
+              className="px-2 py-0.5 text-[11px] font-bold tracking-wide text-[color:var(--death-ink)]"
+              style={{
+                background:
+                  getPrestigeItem(prestige.titleId)?.accent ?? "#b4142a",
+              }}
+            >
+              {t(getPrestigeItem(prestige.titleId)!.nameKey)}
+            </span>
+          ) : (
+            <span className="text-[11px] text-[color:var(--muted)]">
+              {t("prestigeNoTitle")}
+            </span>
+          )}
+          <span className="font-mono text-[11px] tabular-nums text-[color:var(--accent)]">
+            {t("prestigeWastedLabel")}{" "}
+            {formatDurationSeconds(prestige.wastedT, locale)}
+          </span>
+        </div>
         <p className="mt-4 text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
           {t("homeStatusTitle")}
         </p>
@@ -393,6 +430,8 @@ export default function HomePage() {
         </div>
       </motion.section>
 
+      <PrestigeShop onChange={setPrestige} />
+
       <motion.section
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
@@ -432,6 +471,12 @@ export default function HomePage() {
                   <RankingsList
                     rankings={rankings}
                     highlightUserId={highlightId}
+                    highlightTitle={
+                      prestige.titleId
+                        ? t(getPrestigeItem(prestige.titleId)!.nameKey)
+                        : null
+                    }
+                    highlightWastedT={prestige.wastedT}
                   />
                 )}
               </div>

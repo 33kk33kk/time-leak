@@ -22,6 +22,10 @@ export type RankingRow = {
   displayName: string;
   totalAssetsT: number;
   rankChange: number;
+  /** Prestige title label (already localized or proper name). */
+  title?: string | null;
+  /** Lifetime wasted life-seconds. */
+  wastedT?: number;
 };
 
 export const MOCK_DEMO_USER_ID = "00000000-0000-4000-8000-000000000001";
@@ -85,6 +89,8 @@ export function mockRankings(): RankingRow[] {
       displayName: "Hourglass Queen",
       totalAssetsT: 512_000,
       rankChange: 1,
+      title: "時間王",
+      wastedT: 86_400,
     },
     {
       rank: 2,
@@ -92,6 +98,8 @@ export function mockRankings(): RankingRow[] {
       displayName: "Bleed Rate",
       totalAssetsT: 401_200,
       rankChange: -1,
+      title: "浪費家",
+      wastedT: 14_400,
     },
     {
       rank: 3,
@@ -99,6 +107,8 @@ export function mockRankings(): RankingRow[] {
       displayName: "Second Thief",
       totalAssetsT: 288_640,
       rankChange: 2,
+      title: "時間泥棒",
+      wastedT: 7_200,
     },
     {
       rank: 4,
@@ -106,6 +116,9 @@ export function mockRankings(): RankingRow[] {
       displayName: "You (demo)",
       totalAssetsT: Math.floor(portfolio),
       rankChange: 0,
+      // Client overlays equipped title + wasted for "you".
+      title: null,
+      wastedT: 0,
     },
     {
       rank: 5,
@@ -113,6 +126,8 @@ export function mockRankings(): RankingRow[] {
       displayName: "Last Tick",
       totalAssetsT: 41_000,
       rankChange: -2,
+      title: null,
+      wastedT: 600,
     },
   ];
 }
