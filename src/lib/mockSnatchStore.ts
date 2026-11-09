@@ -46,6 +46,8 @@ export type MockSnatchMatch = {
   isBotB: boolean;
   pendingCommitA: number | null;
   pendingCommitB: number | null;
+  /** Bot's sealed commit for the open round — chosen before seeing the human hand. */
+  botQueuedCommit: number | null;
   lastCommitA: number | null;
   lastCommitB: number | null;
   lastResult: RoundResult | null;
@@ -163,10 +165,26 @@ function freshDuelFields() {
     roundNumber: 0,
     pendingCommitA: null as number | null,
     pendingCommitB: null as number | null,
+    botQueuedCommit: null as number | null,
     lastCommitA: null as number | null,
     lastCommitB: null as number | null,
     lastResult: null as RoundResult | null,
   };
+}
+
+/** Seal bot commit from public state only — never call with a live player commit. */
+function queueBotCommit(match: MockSnatchMatch): void {
+  if (!match.isBotB) return;
+  match.botQueuedCommit = botCommitAmount(
+    match.bankB,
+    match.winsB,
+    match.winsA,
+    match.stakeT,
+    {
+      lastOppCommit: match.lastCommitA,
+      lastOwnCommit: match.lastCommitB,
+    }
+  );
 }
 
 export function createMockMatch(
@@ -278,6 +296,8 @@ export function lockMockStake(
     match.endsAtMs = null;
     match.roundNumber = 1;
     Object.assign(match, freshDuelFields(), { roundNumber: 1 });
+    // Seal bot hand for round 1 before any human commit exists.
+    queueBotCommit(match);
   }
 
   return match;
@@ -423,20 +443,22 @@ export function submitMockCommit(
     match.pendingCommitB = commit;
   }
 
-  // Bot opponent fills after human.
+  // Reveal bot's pre-sealed commit (chosen without seeing the live human hand).
   if (
     match.isBotB &&
     match.pendingCommitA != null &&
     match.pendingCommitB == null &&
     isA
   ) {
-    match.pendingCommitB = botCommitAmount(
-      match.bankB,
-      match.winsB,
-      match.winsA,
-      match.stakeT,
-      { knownOppCommit: match.pendingCommitA ?? undefined }
-    );
+    const sealed = match.botQueuedCommit;
+    match.pendingCommitB =
+      sealed != null && sealed >= 1
+        ? clampCommit(sealed, match.bankB)
+        : botCommitAmount(match.bankB, match.winsB, match.winsA, match.stakeT, {
+            lastOppCommit: match.lastCommitA,
+            lastOwnCommit: match.lastCommitB,
+          });
+    match.botQueuedCommit = null;
   }
 
   if (match.pendingCommitA == null || match.pendingCommitB == null) {
@@ -461,6 +483,7 @@ export function submitMockCommit(
   match.lastResult = resolution.result;
   match.pendingCommitA = null;
   match.pendingCommitB = null;
+  match.botQueuedCommit = null;
 
   if (resolution.matchOver && resolution.outcome) {
     match.winnerId =
@@ -472,6 +495,8 @@ export function submitMockCommit(
     // Keep status active until settle pays life — arena triggers settle after FX.
   } else {
     match.roundNumber += 1;
+    // Next-round bot hand sealed from updated public banks/scores/history only.
+    queueBotCommit(match);
   }
 
   return {

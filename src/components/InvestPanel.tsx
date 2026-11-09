@@ -603,11 +603,8 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
         </div>
       </section>
 
-      {/* Genre sticks flush under primary nav (no margin-top — avoids sticky gap). */}
-      <div
-        className="chrome-glass sticky z-30 -mx-3 border-b border-[color:var(--line)] px-3 py-1.5 sm:-mx-4 sm:px-4"
-        style={{ top: "var(--app-chrome-h)" }}
-      >
+      {/* Sticks to top of main scrollport — flush under fixed primary chrome. */}
+      <div className="chrome-glass sticky top-0 z-30 -mx-3 border-b border-[color:var(--line)] px-3 py-1.5 sm:-mx-4 sm:px-4">
         <div
           role="tablist"
           aria-label={t("investMarket")}

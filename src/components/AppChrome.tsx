@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef } from "react";
 import { useI18n } from "@/components/I18nProvider";
 import { LifeChip } from "@/components/LifeChip";
 import { DeathOverlay } from "@/components/DeathOverlay";
@@ -12,8 +11,6 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
   const { t } = useI18n();
   const pathname = usePathname();
   const isSnatch = pathname.startsWith("/snatch");
-  const rootRef = useRef<HTMLDivElement>(null);
-  const headerRef = useRef<HTMLElement>(null);
 
   const links = [
     { href: "/", label: t("navHome") },
@@ -21,35 +18,19 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
     { href: "/invest", label: t("navInvest") },
   ] as const;
 
-  useEffect(() => {
-    const header = headerRef.current;
-    const root = rootRef.current;
-    if (!header || !root) return;
-    const apply = () => {
-      root.style.setProperty("--app-chrome-h", `${header.offsetHeight}px`);
-    };
-    apply();
-    const ro = new ResizeObserver(apply);
-    ro.observe(header);
-    return () => ro.disconnect();
-  }, []);
-
   return (
     <div
-      ref={rootRef}
-      className={`relative flex flex-1 flex-col ${
-        isSnatch ? "h-full min-h-0 overflow-hidden" : "min-h-full"
-      }`}
+      className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden"
       style={{
-        ["--app-chrome-h" as string]:
-          "calc(env(safe-area-inset-top) + 6.25rem)",
+        /* Genre stickies under this fixed chrome (main scrolls, header doesn't). */
+        ["--app-chrome-h" as string]: "0px",
       }}
     >
       <SceneAtmosphere />
 
+      {/* Outside the scrollport — brand + life + primary tabs never leave. */}
       <header
-        ref={headerRef}
-        className="chrome-glass sticky top-0 z-40 shrink-0 border-b border-[color:var(--line)]"
+        className="chrome-glass relative z-40 shrink-0 shadow-[0_1px_0_0_var(--line)]"
         style={{ paddingTop: "env(safe-area-inset-top)" }}
       >
         <div className="mx-auto flex w-full items-center gap-2 px-3 py-2">
@@ -106,10 +87,10 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
       </header>
 
       <main
-        className={`relative z-10 mx-auto flex w-full min-h-0 flex-col ${
+        className={`relative z-10 mx-auto flex w-full min-h-0 flex-1 flex-col ${
           isSnatch
-            ? "flex-1 overflow-hidden pb-[env(safe-area-inset-bottom)]"
-            : "pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
+            ? "overflow-hidden pb-[env(safe-area-inset-bottom)]"
+            : "overflow-y-auto overscroll-contain pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
         }`}
       >
         {children}

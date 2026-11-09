@@ -271,13 +271,19 @@ export function botSkillFromStake(stakeT: number): number {
 }
 
 export type BotCommitOpts = {
-  /** Human commit already locked — high-skill bots may react. */
-  knownOppCommit?: number;
+  /**
+   * Only **already revealed** past-round commits (public history).
+   * Never pass the opponent's live/pending commit for this round.
+   */
+  lastOppCommit?: number | null;
+  lastOwnCommit?: number | null;
 };
 
 /**
- * Stake-scaled bot: low stake = noisy/weak, high stake = adaptive pressure.
- * Still never labeled as a bot in the client.
+ * Stake-scaled bot under incomplete information.
+ * Chooses without knowing the opponent's current commit — strength is
+ * better heuristics from scoreboard / banks / revealed history / stake,
+ * never peeking at the live hand.
  */
 export function botCommitAmount(
   bank: number,
@@ -293,46 +299,79 @@ export function botCommitAmount(
   const behind = myWins < oppWins;
   const ahead = myWins > oppWins;
   const mustWin = behind && myWins === ROUNDS_TO_WIN - 1;
+  const matchPoint = myWins === ROUNDS_TO_WIN - 1;
   const roll = Math.random();
-  const known = opts?.knownOppCommit;
 
-  // Stronger tables: react to a known commit (overbid / conserve).
-  if (skill >= 0.45 && known != null && known > 0) {
-    const over = known + 1;
-    if (over <= bank && (behind || mustWin || roll < 0.4 + skill * 0.45)) {
-      return clampCommit(over, bank);
-    }
-    if (ahead && known > bank * (0.35 - skill * 0.1) && roll < 0.35 + skill * 0.4) {
+  // History-only psychology: if they opened large last reveal, expect
+  // another medium+ press — still a guess, not a peek.
+  const lastOpp =
+    opts?.lastOppCommit != null && opts.lastOppCommit > 0
+      ? opts.lastOppCommit
+      : null;
+  const lastOwn =
+    opts?.lastOwnCommit != null && opts.lastOwnCommit > 0
+      ? opts.lastOwnCommit
+      : null;
+
+  if (skill >= 0.35 && lastOpp != null) {
+    // Mix toward "mirror last public open ± noise" without exact overbid.
+    const guess =
+      lastOpp * (0.75 + Math.random() * 0.5) +
+      (lastOwn != null ? (lastOwn - lastOpp) * 0.15 * skill : 0);
+    const sized = clampCommit(Math.max(1, Math.round(guess)), bank);
+    if (behind || mustWin) {
+      if (roll < 0.35 + skill * 0.35) {
+        return clampCommit(
+          Math.min(bank, sized + Math.ceil(2 + skill * 4)),
+          bank
+        );
+      }
+    } else if (ahead && roll < 0.25 + skill * 0.25) {
+      // Conserve when leading — still independent of live opp amount.
       return clampCommit(
-        Math.max(1, Math.floor(known * (0.25 + Math.random() * 0.2))),
+        Math.max(1, Math.floor(sized * (0.35 + Math.random() * 0.25))),
         bank
       );
+    } else if (roll < 0.4 + skill * 0.25) {
+      return sized;
     }
   }
 
-  if (mustWin && roll < 0.35 + skill * 0.55) {
-    return clampCommit(bank, bank);
-  }
-
-  if (behind && roll < 0.22 + skill * 0.48) {
+  // Match-point pressure from scoreboard only.
+  if (mustWin && roll < 0.3 + skill * 0.4) {
     return clampCommit(
-      Math.ceil(bank * (0.45 + skill * 0.35 + Math.random() * 0.2)),
+      Math.ceil(bank * (0.55 + skill * 0.25 + Math.random() * 0.2)),
       bank
     );
   }
 
-  // All-in spice fades as skill rises (unless must-win handled above).
-  if (roll < 0.14 * (1 - skill * 0.75)) {
+  if (matchPoint && ahead && roll < 0.2 + skill * 0.25) {
+    // Close out carefully when one win away and leading.
+    return clampCommit(
+      Math.max(1, Math.floor(bank * (0.2 + skill * 0.15 + Math.random() * 0.2))),
+      bank
+    );
+  }
+
+  if (behind && roll < 0.18 + skill * 0.4) {
+    return clampCommit(
+      Math.ceil(bank * (0.4 + skill * 0.3 + Math.random() * 0.25)),
+      bank
+    );
+  }
+
+  // Random all-in fades as skill rises (noise, not omniscience).
+  if (roll < 0.12 * (1 - skill * 0.8)) {
     return clampCommit(bank, bank);
   }
 
   // Sandbag mostly on weak tables.
-  if (roll < 0.3 * (1 - skill * 0.9)) {
+  if (roll < 0.28 * (1 - skill * 0.85)) {
     return 1;
   }
 
-  const lo = 0.12 + skill * 0.18;
-  const span = 0.35 + skill * 0.28;
+  const lo = 0.12 + skill * 0.16;
+  const span = 0.32 + skill * 0.26;
   const mid = Math.max(1, Math.floor(bank * (lo + Math.random() * span)));
   return clampCommit(mid, bank);
 }
