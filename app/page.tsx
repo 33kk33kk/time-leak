@@ -228,16 +228,12 @@ export default function HomePage() {
 
   return (
     <div className="relative overflow-hidden px-4 py-6">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-48 bg-[radial-gradient(ellipse_at_70%_0%,rgba(196,30,58,0.22),transparent_62%)]"
-      />
       <motion.div
         aria-hidden
-        className="pointer-events-none absolute -right-8 top-16 h-28 w-28 rounded-full border border-[color:var(--accent)]/25"
-        initial={{ opacity: 0, scale: 0.6 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
+        className="pointer-events-none absolute -right-6 top-14 h-32 w-32 border border-[color:var(--accent)]/30"
+        initial={{ opacity: 0, scale: 0.7, rotate: -8 }}
+        animate={{ opacity: 1, scale: 1, rotate: 0 }}
+        transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
       />
 
       <motion.section

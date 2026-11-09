@@ -10,10 +10,6 @@ export default function InvestPage() {
 
   return (
     <div className="relative overflow-hidden px-3 pb-4 pt-3 sm:px-4">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-[radial-gradient(ellipse_at_80%_0%,rgba(26,74,114,0.16),transparent_65%)]"
-      />
       <motion.div
         {...fadeUp}
         transition={easeOut}

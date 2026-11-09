@@ -4,18 +4,18 @@
 
 :root {
   /* Chronometer Steel — cool stone ledger + blood-cardinal life currency */
-  --bg-0: #c5ccd4;
-  --bg-1: #9eaab6;
-  --bg-2: #7d8a97;
+  --bg-0: #b8c0ca;
+  --bg-1: #8f9aa7;
+  --bg-2: #6d7a88;
   --ink: #12151a;
   --muted: #4a5560;
   --accent: #c41e3a;
   --accent-deep: #8a1428;
   --line: rgba(18, 21, 26, 0.16);
-  --chip-bg: rgba(236, 240, 244, 0.88);
-  --header-bg: rgba(197, 204, 212, 0.88);
-  --surface: rgba(236, 240, 244, 0.62);
-  --surface-strong: rgba(248, 250, 252, 0.9);
+  --chip-bg: rgba(236, 240, 244, 0.9);
+  --header-bg: rgba(197, 204, 212, 0.9);
+  --surface: rgba(236, 240, 244, 0.68);
+  --surface-strong: rgba(248, 250, 252, 0.92);
   --danger: #c41e3a;
   --gain: #1a6b4a;
   --death-bg: #6e0f22;
@@ -23,12 +23,14 @@
   --genre-stocks: #1a4a72;
   --genre-crypto: #6e5a14;
   --genre-re: #6a3224;
-  --market-panel: rgba(242, 245, 248, 0.92);
-  --market-inset: rgba(18, 21, 26, 0.045);
+  --market-panel: rgba(242, 245, 248, 0.94);
+  --market-inset: rgba(18, 21, 26, 0.05);
   --steel: #2a323c;
   --bone: #eceff2;
   --noise: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
-  --grid: url("data:image/svg+xml,%3Csvg width='40' height='40' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M40 0H0V40' fill='none' stroke='%2312151a' stroke-opacity='0.06'/%3E%3C/svg%3E");
+  --grid: url("data:image/svg+xml,%3Csvg width='40' height='40' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M40 0H0V40' fill='none' stroke='%2312151a' stroke-opacity='0.07'/%3E%3C/svg%3E");
+  --ticks: url("data:image/svg+xml,%3Csvg width='8' height='24' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0V8M0 16V24' stroke='%2312151a' stroke-opacity='0.08'/%3E%3C/svg%3E");
+  --floor: url("data:image/svg+xml,%3Csvg width='80' height='80' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 80L40 0L80 80' fill='none' stroke='%2312151a' stroke-opacity='0.05'/%3E%3C/svg%3E");
 }
 
 html,
@@ -44,26 +46,10 @@ body {
   }
 }
 
+/* Body stays neutral — SceneAtmosphere paints the mood. */
 body {
   color: var(--ink);
-  background:
-    radial-gradient(1100px 640px at 92% -12%, rgba(196, 30, 58, 0.2), transparent 58%),
-    radial-gradient(820px 520px at 12% 8%, rgba(26, 74, 114, 0.12), transparent 50%),
-    radial-gradient(900px 560px at -8% 108%, rgba(42, 50, 60, 0.26), transparent 52%),
-    linear-gradient(168deg, var(--bg-0) 0%, var(--bg-1) 46%, var(--bg-2) 100%);
-  background-attachment: fixed;
-}
-
-body::before {
-  content: "";
-  pointer-events: none;
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  opacity: 0.55;
-  background-image: var(--grid), var(--noise);
-  background-size: 40px 40px, 180px 180px;
-  mix-blend-mode: multiply;
+  background: #8f9aa7;
 }
 
 body > * {
@@ -91,6 +77,118 @@ body > * {
 
 .font-mono {
   font-family: var(--font-mono), ui-monospace, monospace;
+}
+
+/* —— Atmospheric layers (used by SceneAtmosphere) —— */
+.bg-atm-base {
+  background:
+    linear-gradient(168deg, #c5ccd4 0%, #9eaab6 42%, #73818f 100%);
+}
+
+.bg-atm-texture {
+  background-image: var(--grid), var(--noise);
+  background-size: 40px 40px, 180px 180px;
+}
+
+.bg-atm-vignette {
+  background: radial-gradient(
+    ellipse at 50% 40%,
+    transparent 35%,
+    rgba(18, 21, 26, 0.22) 78%,
+    rgba(18, 21, 26, 0.42) 100%
+  );
+}
+
+/* Home — prestige hall: cool stone + blood-cardinal shafts */
+.bg-atm-home-wash {
+  background:
+    radial-gradient(900px 560px at 78% -5%, rgba(196, 30, 58, 0.28), transparent 58%),
+    radial-gradient(700px 480px at 8% 100%, rgba(42, 50, 60, 0.28), transparent 55%),
+    linear-gradient(195deg, rgba(236, 240, 244, 0.2), transparent 40%);
+}
+
+.bg-atm-home-flare {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(196, 30, 58, 0.22),
+    transparent 68%
+  );
+  filter: blur(2px);
+}
+
+.bg-atm-home-ember {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(26, 74, 114, 0.18),
+    transparent 70%
+  );
+}
+
+/* Invest — market floor: ticker board + perspective floor */
+.bg-atm-invest-wash {
+  background:
+    radial-gradient(1000px 520px at 90% 0%, rgba(26, 74, 114, 0.26), transparent 55%),
+    radial-gradient(800px 500px at 10% 90%, rgba(42, 50, 60, 0.24), transparent 55%),
+    linear-gradient(180deg, rgba(184, 192, 202, 0.35), transparent 50%);
+}
+
+.bg-atm-invest-board {
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent,
+      transparent 47px,
+      rgba(18, 21, 26, 0.045) 47px,
+      rgba(18, 21, 26, 0.045) 48px
+    ),
+    linear-gradient(180deg, rgba(236, 240, 244, 0.28), transparent);
+}
+
+.bg-atm-invest-floor {
+  background-image: var(--ticks);
+  background-size: 8px 24px;
+  opacity: 0.55;
+  mask-image: linear-gradient(180deg, transparent 20%, black 70%);
+}
+
+.bg-atm-invest-perspective {
+  background:
+    linear-gradient(180deg, transparent, rgba(18, 21, 26, 0.18)),
+    var(--floor);
+  background-size: auto, 80px 80px;
+  transform: perspective(420px) rotateX(58deg);
+  transform-origin: 50% 100%;
+  opacity: 0.55;
+}
+
+/* Snatch — arena tension: cooler slate stage, hot blood wash, edge vignette */
+.bg-atm-snatch-wash {
+  background:
+    linear-gradient(180deg, #8a93a0 0%, #6a7380 38%, #4e5864 100%);
+}
+
+.bg-atm-snatch-hot {
+  background:
+    radial-gradient(720px 480px at 50% 10%, rgba(196, 30, 58, 0.36), transparent 58%),
+    radial-gradient(900px 600px at 50% 105%, rgba(18, 21, 26, 0.4), transparent 52%);
+}
+
+.bg-atm-snatch-slash {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(196, 30, 58, 0.12),
+    transparent
+  );
+}
+
+.bg-atm-snatch-vignette {
+  background: radial-gradient(
+    ellipse at 50% 42%,
+    transparent 28%,
+    rgba(10, 12, 16, 0.28) 70%,
+    rgba(6, 8, 10, 0.55) 100%
+  );
 }
 
 @layer components {
@@ -157,6 +255,7 @@ body > * {
     overflow: hidden;
     border: 1px solid var(--line);
     background: var(--market-panel);
+    backdrop-filter: blur(6px);
   }
 
   .panel-head {
@@ -167,17 +266,17 @@ body > * {
 
   .stake-mark {
     background:
-      linear-gradient(145deg, rgba(196, 30, 58, 0.2), rgba(236, 240, 244, 0.55) 48%, rgba(42, 50, 60, 0.08)),
-      linear-gradient(180deg, transparent, rgba(18, 21, 26, 0.04));
+      linear-gradient(145deg, rgba(196, 30, 58, 0.22), rgba(236, 240, 244, 0.5) 48%, rgba(42, 50, 60, 0.1)),
+      linear-gradient(180deg, transparent, rgba(18, 21, 26, 0.05));
   }
 
   .chrome-glass {
     background: linear-gradient(
       180deg,
-      rgba(236, 240, 244, 0.94),
-      rgba(197, 204, 212, 0.86)
+      rgba(236, 240, 244, 0.92),
+      rgba(197, 204, 212, 0.84)
     );
-    backdrop-filter: blur(14px) saturate(1.1);
+    backdrop-filter: blur(16px) saturate(1.12);
   }
 
   .life-pulse {
@@ -189,8 +288,8 @@ body > * {
       0deg,
       transparent,
       transparent 2px,
-      rgba(18, 21, 26, 0.03) 2px,
-      rgba(18, 21, 26, 0.03) 4px
+      rgba(18, 21, 26, 0.035) 2px,
+      rgba(18, 21, 26, 0.035) 4px
     );
   }
 }
@@ -202,5 +301,51 @@ body > * {
   }
   50% {
     box-shadow: inset 0 0 0 1px rgba(196, 30, 58, 0.42);
+  }
+}
+
+/* Snatch tab: denser header glass against darker arena wash */
+body:has([data-mood="snatch"]) .chrome-glass,
+[data-mood="snatch"] ~ .chrome-glass {
+  background: linear-gradient(
+    180deg,
+    rgba(236, 240, 244, 0.94),
+    rgba(176, 184, 194, 0.88)
+  );
+}
+
+/* Soft ambient drift — depth without distracting from UI */
+@keyframes atm-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(1.5%, -1%, 0) scale(1.03);
+  }
+}
+
+@keyframes atm-pulse-hot {
+  0%,
+  100% {
+    opacity: 0.85;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.atm-drift {
+  animation: atm-drift 18s ease-in-out infinite;
+}
+
+.atm-pulse-hot {
+  animation: atm-pulse-hot 5.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .atm-drift,
+  .atm-pulse-hot {
+    animation: none;
   }
 }

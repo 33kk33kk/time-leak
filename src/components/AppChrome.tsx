@@ -6,6 +6,7 @@ import { motion } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 import { LifeChip } from "@/components/LifeChip";
 import { DeathOverlay } from "@/components/DeathOverlay";
+import { SceneAtmosphere } from "@/components/SceneAtmosphere";
 import { springSnappy } from "@/lib/motion";
 
 export function AppChrome({ children }: { children: React.ReactNode }) {
@@ -20,11 +21,14 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
 
   return (
     <div
+      className="relative min-h-dvh"
       style={{
         ["--app-chrome-h" as string]:
           "calc(env(safe-area-inset-top) + 6.5rem)",
       }}
     >
+      <SceneAtmosphere />
+
       <header
         className="chrome-glass sticky top-0 z-40 border-b border-[color:var(--line)]"
         style={{ paddingTop: "env(safe-area-inset-top)" }}
@@ -89,7 +93,7 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
         </nav>
       </header>
 
-      <main className="relative mx-auto w-full max-w-md pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+      <main className="relative z-10 mx-auto w-full max-w-md pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
         {children}
       </main>
 
