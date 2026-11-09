@@ -1,0 +1,132 @@
+/**
+ * POST /api/snatch/create — host opens a waiting room (mock or live RPC).
+ * Body: { simulateOpponent?: boolean }
+ */
+
+import { NextRequest, NextResponse } from "next/server";
+import type { SnatchMatchResponse } from "@/lib/snatchApi";
+import { SNATCH_DEMO_USER_ID } from "@/lib/snatchApi";
+import {
+  createMockMatch,
+  getMockBalance,
+  lockBothMockStakes,
+  simulateMockOpponent,
+  toSnatchMatchRow,
+} from "@/lib/mockSnatchStore";
+import {
+  createServiceClient,
+  createUserClient,
+  resolveAccessToken,
+  supabaseEnvPresent,
+} from "@/lib/supabaseServer";
+import { channelNameForMatch } from "@/lib/timeSnatchChannel";
+
+type Body = {
+  simulateOpponent?: boolean;
+};
+
+function rowFromDb(row: Record<string, unknown>, roomCode?: string) {
+  const id = String(row.id);
+  return {
+    id,
+    roomCode: roomCode ?? id.replace(/-/g, "").slice(0, 6).toUpperCase(),
+    channelName: String(row.channel_name ?? channelNameForMatch(id)),
+    status: row.status as SnatchMatchResponse["match"]["status"],
+    playerA: String(row.player_a),
+    playerB: (row.player_b as string | null) ?? null,
+    stakeT: Number(row.stake_t ?? 1800),
+    stakeLockedA: Boolean(row.stake_locked_a),
+    stakeLockedB: Boolean(row.stake_locked_b),
+    matchLifeA: Number(row.match_life_a ?? 3),
+    matchLifeB: Number(row.match_life_b ?? 3),
+    damageDealtA: Number(row.damage_dealt_a ?? 0),
+    damageDealtB: Number(row.damage_dealt_b ?? 0),
+    roundNumber: Number(row.round_number ?? 0),
+    startedAt: row.started_at ? String(row.started_at) : null,
+    endsAt: row.ends_at ? String(row.ends_at) : null,
+    winnerId: (row.winner_id as string | null) ?? null,
+  };
+}
+
+export async function POST(req: NextRequest) {
+  const body = (await req.json().catch(() => ({}))) as Body;
+  const simulateOpponent = body.simulateOpponent !== false;
+
+  if (!supabaseEnvPresent()) {
+    try {
+      let match = createMockMatch(SNATCH_DEMO_USER_ID);
+      if (simulateOpponent) {
+        simulateMockOpponent(match.id);
+        match = lockBothMockStakes(match.id);
+      }
+      const bal = getMockBalance(SNATCH_DEMO_USER_ID);
+      const readyForArena =
+        match.status === "active" &&
+        match.stakeLockedA &&
+        match.stakeLockedB;
+      return NextResponse.json({
+        mode: "mock",
+        match: toSnatchMatchRow(match),
+        seat: "a",
+        userId: SNATCH_DEMO_USER_ID,
+        remainingTimeT: bal.remainingTimeT,
+        readyForArena,
+        note: simulateOpponent
+          ? "Mock opponent seated + stakes locked."
+          : "Waiting room open — share room code or simulate later.",
+      } satisfies SnatchMatchResponse);
+    } catch (err) {
+      return NextResponse.json(
+        { error: err instanceof Error ? err.message : "create failed" },
+        { status: 400 }
+      );
+    }
+  }
+
+  const token = await resolveAccessToken(req);
+  if (!token) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
+
+  const userClient = createUserClient(token);
+  const {
+    data: { user },
+    error: authError,
+  } = await userClient.auth.getUser();
+  if (authError || !user) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
+
+  const service = createServiceClient();
+  const rpc = service ?? userClient;
+  const { data, error } = await rpc.rpc("create_time_snatch_match", {
+    p_player_id: user.id,
+    p_channel_name: null,
+  });
+
+  if (error || !data) {
+    return NextResponse.json(
+      { error: error?.message ?? "create_time_snatch_match failed" },
+      { status: 400 }
+    );
+  }
+
+  const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown>;
+  const match = rowFromDb(row);
+
+  const { data: profile } = await rpc
+    .from("profiles")
+    .select("remaining_time_t")
+    .eq("id", user.id)
+    .single();
+
+  return NextResponse.json({
+    mode: "live",
+    match,
+    seat: "a",
+    userId: user.id,
+    remainingTimeT: Number(profile?.remaining_time_t ?? 0),
+    readyForArena: false,
+    note: "Share the room code; opponent joins via /api/snatch/join.",
+  } satisfies SnatchMatchResponse);
+}

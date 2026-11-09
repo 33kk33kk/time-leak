@@ -1,0 +1,152 @@
+/**
+ * POST /api/snatch/queue — open queue: join a waiting room or create + match.
+ * Mock: always pairs with a bot and locks stakes.
+ * Live: join oldest waiting match, else create and return waiting.
+ */
+
+import { NextRequest, NextResponse } from "next/server";
+import type { SnatchMatchResponse } from "@/lib/snatchApi";
+import { SNATCH_DEMO_USER_ID } from "@/lib/snatchApi";
+import {
+  getMockBalance,
+  queueMockMatch,
+  toSnatchMatchRow,
+} from "@/lib/mockSnatchStore";
+import {
+  createServiceClient,
+  createUserClient,
+  resolveAccessToken,
+  supabaseEnvPresent,
+} from "@/lib/supabaseServer";
+import { channelNameForMatch } from "@/lib/timeSnatchChannel";
+
+function rowFromDb(row: Record<string, unknown>) {
+  const id = String(row.id);
+  return {
+    id,
+    roomCode: id.replace(/-/g, "").slice(0, 6).toUpperCase(),
+    channelName: String(row.channel_name ?? channelNameForMatch(id)),
+    status: row.status as SnatchMatchResponse["match"]["status"],
+    playerA: String(row.player_a),
+    playerB: (row.player_b as string | null) ?? null,
+    stakeT: Number(row.stake_t ?? 1800),
+    stakeLockedA: Boolean(row.stake_locked_a),
+    stakeLockedB: Boolean(row.stake_locked_b),
+    matchLifeA: Number(row.match_life_a ?? 3),
+    matchLifeB: Number(row.match_life_b ?? 3),
+    damageDealtA: Number(row.damage_dealt_a ?? 0),
+    damageDealtB: Number(row.damage_dealt_b ?? 0),
+    roundNumber: Number(row.round_number ?? 0),
+    startedAt: row.started_at ? String(row.started_at) : null,
+    endsAt: row.ends_at ? String(row.ends_at) : null,
+    winnerId: (row.winner_id as string | null) ?? null,
+  };
+}
+
+export async function POST(req: NextRequest) {
+  if (!supabaseEnvPresent()) {
+    try {
+      const { match, seat } = queueMockMatch(SNATCH_DEMO_USER_ID);
+      const bal = getMockBalance(SNATCH_DEMO_USER_ID);
+      return NextResponse.json({
+        mode: "mock",
+        match: toSnatchMatchRow(match),
+        seat,
+        userId: SNATCH_DEMO_USER_ID,
+        remainingTimeT: bal.remainingTimeT,
+        readyForArena: match.status === "active",
+        note: "Open queue matched you with a mock opponent; stakes locked.",
+      } satisfies SnatchMatchResponse);
+    } catch (err) {
+      return NextResponse.json(
+        { error: err instanceof Error ? err.message : "queue failed" },
+        { status: 400 }
+      );
+    }
+  }
+
+  const token = await resolveAccessToken(req);
+  if (!token) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
+
+  const userClient = createUserClient(token);
+  const {
+    data: { user },
+    error: authError,
+  } = await userClient.auth.getUser();
+  if (authError || !user) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
+
+  const service = createServiceClient();
+  const rpc = service ?? userClient;
+
+  const { data: waitingRows } = await rpc
+    .from("time_snatch_matches")
+    .select("*")
+    .eq("status", "waiting")
+    .is("player_b", null)
+    .neq("player_a", user.id)
+    .order("created_at", { ascending: true })
+    .limit(1);
+
+  const waiting = waitingRows?.[0] as Record<string, unknown> | undefined;
+
+  if (waiting) {
+    const { data, error } = await rpc.rpc("join_time_snatch_match", {
+      p_match_id: waiting.id,
+      p_player_id: user.id,
+    });
+    if (error || !data) {
+      return NextResponse.json(
+        { error: error?.message ?? "join failed" },
+        { status: 400 }
+      );
+    }
+    const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown>;
+    const match = rowFromDb(row);
+    const { data: profile } = await rpc
+      .from("profiles")
+      .select("remaining_time_t")
+      .eq("id", user.id)
+      .single();
+    return NextResponse.json({
+      mode: "live",
+      match,
+      seat: "b",
+      userId: user.id,
+      remainingTimeT: Number(profile?.remaining_time_t ?? 0),
+      readyForArena: false,
+      note: "Queued into an open room — lock stake to start.",
+    } satisfies SnatchMatchResponse);
+  }
+
+  const { data, error } = await rpc.rpc("create_time_snatch_match", {
+    p_player_id: user.id,
+    p_channel_name: null,
+  });
+  if (error || !data) {
+    return NextResponse.json(
+      { error: error?.message ?? "create failed" },
+      { status: 400 }
+    );
+  }
+  const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown>;
+  const match = rowFromDb(row);
+  const { data: profile } = await rpc
+    .from("profiles")
+    .select("remaining_time_t")
+    .eq("id", user.id)
+    .single();
+
+  return NextResponse.json({
+    mode: "live",
+    match,
+    seat: "a",
+    userId: user.id,
+    remainingTimeT: Number(profile?.remaining_time_t ?? 0),
+    readyForArena: false,
+    note: "No open rooms — you host. Share room code or wait for queue.",
+  } satisfies SnatchMatchResponse);
+}

@@ -1,0 +1,349 @@
+/**
+ * In-memory Time Snatch match store for mock / no-Supabase mode.
+ * Process-local only — not durable across serverless isolates.
+ */
+
+import {
+  MATCH_DURATION_MS,
+  MATCH_LIFE_START,
+  SNATCH_STAKE_T,
+  canAffordStake,
+  potPayoutT,
+  type MatchOutcome,
+} from "@/lib/timeSnatchRules";
+import { channelNameForMatch } from "@/lib/timeSnatchChannel";
+import {
+  SNATCH_BOT_USER_ID,
+  SNATCH_DEMO_USER_ID,
+  type SnatchMatchRow,
+} from "@/lib/snatchApi";
+
+export const MOCK_BOT_USER_ID = SNATCH_BOT_USER_ID;
+export const MOCK_DEMO_USER_ID = SNATCH_DEMO_USER_ID;
+
+export type MockSnatchMatch = {
+  id: string;
+  roomCode: string;
+  channelName: string;
+  status: SnatchMatchRow["status"];
+  playerA: string;
+  playerB: string | null;
+  stakeT: number;
+  stakeLockedA: boolean;
+  stakeLockedB: boolean;
+  matchLifeA: number;
+  matchLifeB: number;
+  damageDealtA: number;
+  damageDealtB: number;
+  roundNumber: number;
+  startedAtMs: number | null;
+  endsAtMs: number | null;
+  winnerId: string | null;
+  isBotB: boolean;
+};
+
+/** Demo life balances keyed by user id (mutated by lock/settle). */
+const balances = new Map<string, { remainingTimeT: number; isDead: boolean }>([
+  [MOCK_DEMO_USER_ID, { remainingTimeT: 86_400, isDead: false }],
+  [MOCK_BOT_USER_ID, { remainingTimeT: 86_400, isDead: false }],
+]);
+
+const matches = new Map<string, MockSnatchMatch>();
+const roomIndex = new Map<string, string>(); // roomCode → matchId
+
+function newId(): string {
+  return crypto.randomUUID();
+}
+
+function roomCodeFromId(id: string): string {
+  return id.replace(/-/g, "").slice(0, 6).toUpperCase();
+}
+
+export function getMockBalance(userId: string = MOCK_DEMO_USER_ID): {
+  remainingTimeT: number;
+  isDead: boolean;
+} {
+  const row = balances.get(userId);
+  if (row) return { ...row };
+  const fresh = { remainingTimeT: 86_400, isDead: false };
+  balances.set(userId, fresh);
+  return { ...fresh };
+}
+
+export function setMockBalance(
+  userId: string,
+  remainingTimeT: number,
+  isDead = remainingTimeT <= 0
+): void {
+  balances.set(userId, { remainingTimeT, isDead });
+}
+
+export function toSnatchMatchRow(m: MockSnatchMatch): SnatchMatchRow {
+  return {
+    id: m.id,
+    roomCode: m.roomCode,
+    channelName: m.channelName,
+    status: m.status,
+    playerA: m.playerA,
+    playerB: m.playerB,
+    stakeT: m.stakeT,
+    stakeLockedA: m.stakeLockedA,
+    stakeLockedB: m.stakeLockedB,
+    matchLifeA: m.matchLifeA,
+    matchLifeB: m.matchLifeB,
+    damageDealtA: m.damageDealtA,
+    damageDealtB: m.damageDealtB,
+    roundNumber: m.roundNumber,
+    startedAt: m.startedAtMs != null ? new Date(m.startedAtMs).toISOString() : null,
+    endsAt: m.endsAtMs != null ? new Date(m.endsAtMs).toISOString() : null,
+    winnerId: m.winnerId,
+  };
+}
+
+export function getMockMatch(matchId: string): MockSnatchMatch | null {
+  return matches.get(matchId) ?? null;
+}
+
+export function getMockMatchByRoom(roomCode: string): MockSnatchMatch | null {
+  const id = roomIndex.get(roomCode.trim().toUpperCase());
+  if (!id) return null;
+  return matches.get(id) ?? null;
+}
+
+export function listWaitingMockMatches(): MockSnatchMatch[] {
+  return [...matches.values()].filter(
+    (m) => m.status === "waiting" && m.playerB == null
+  );
+}
+
+export function createMockMatch(
+  playerId: string = MOCK_DEMO_USER_ID
+): MockSnatchMatch {
+  const bal = getMockBalance(playerId);
+  if (bal.isDead || !canAffordStake(bal.remainingTimeT)) {
+    throw new Error(
+      `insufficient remaining_time_t to stake ${SNATCH_STAKE_T} (have ${bal.remainingTimeT})`
+    );
+  }
+
+  const id = newId();
+  const roomCode = roomCodeFromId(id);
+  const match: MockSnatchMatch = {
+    id,
+    roomCode,
+    channelName: channelNameForMatch(id),
+    status: "waiting",
+    playerA: playerId,
+    playerB: null,
+    stakeT: SNATCH_STAKE_T,
+    stakeLockedA: false,
+    stakeLockedB: false,
+    matchLifeA: MATCH_LIFE_START,
+    matchLifeB: MATCH_LIFE_START,
+    damageDealtA: 0,
+    damageDealtB: 0,
+    roundNumber: 0,
+    startedAtMs: null,
+    endsAtMs: null,
+    winnerId: null,
+    isBotB: false,
+  };
+  matches.set(id, match);
+  roomIndex.set(roomCode, id);
+  return match;
+}
+
+export function joinMockMatch(
+  matchIdOrRoom: string,
+  playerId: string
+): MockSnatchMatch {
+  const byRoom = getMockMatchByRoom(matchIdOrRoom);
+  const match = byRoom ?? getMockMatch(matchIdOrRoom);
+  if (!match) throw new Error("match not found");
+  if (match.status !== "waiting" || match.playerB != null) {
+    throw new Error(`match is not joinable (status=${match.status})`);
+  }
+  if (match.playerA === playerId) {
+    throw new Error("host cannot join as opponent");
+  }
+
+  const bal = getMockBalance(playerId);
+  if (bal.isDead || !canAffordStake(bal.remainingTimeT)) {
+    throw new Error(
+      `insufficient remaining_time_t to stake ${SNATCH_STAKE_T} (have ${bal.remainingTimeT})`
+    );
+  }
+
+  match.playerB = playerId;
+  match.status = "staking";
+  match.isBotB = playerId === MOCK_BOT_USER_ID;
+  return match;
+}
+
+/** Seat a bot as player B and move to staking. */
+export function simulateMockOpponent(matchId: string): MockSnatchMatch {
+  return joinMockMatch(matchId, MOCK_BOT_USER_ID);
+}
+
+export function lockMockStake(
+  matchId: string,
+  playerId: string
+): MockSnatchMatch {
+  const match = getMockMatch(matchId);
+  if (!match) throw new Error("match not found");
+  if (match.status !== "staking" && match.status !== "active") {
+    throw new Error(`match cannot lock stakes (status=${match.status})`);
+  }
+
+  const isA = match.playerA === playerId;
+  const isB = match.playerB === playerId;
+  if (!isA && !isB) throw new Error("user is not a player in match");
+
+  if ((isA && match.stakeLockedA) || (isB && match.stakeLockedB)) {
+    return match;
+  }
+
+  const bal = getMockBalance(playerId);
+  if (bal.isDead || bal.remainingTimeT < match.stakeT) {
+    throw new Error(
+      `insufficient remaining_time_t to lock stake ${match.stakeT} (have ${bal.remainingTimeT})`
+    );
+  }
+
+  setMockBalance(playerId, bal.remainingTimeT - match.stakeT, false);
+
+  if (isA) match.stakeLockedA = true;
+  else match.stakeLockedB = true;
+
+  if (
+    match.stakeLockedA &&
+    match.stakeLockedB &&
+    match.status === "staking"
+  ) {
+    const startedAtMs = Date.now();
+    match.status = "active";
+    match.startedAtMs = startedAtMs;
+    match.endsAtMs = startedAtMs + MATCH_DURATION_MS;
+    match.roundNumber = 1;
+    match.matchLifeA = MATCH_LIFE_START;
+    match.matchLifeB = MATCH_LIFE_START;
+    match.damageDealtA = 0;
+    match.damageDealtB = 0;
+  }
+
+  return match;
+}
+
+/** Lock both seats (used when mock bot is seated). */
+export function lockBothMockStakes(matchId: string): MockSnatchMatch {
+  const match = getMockMatch(matchId);
+  if (!match || !match.playerB) throw new Error("match not ready to lock");
+  lockMockStake(matchId, match.playerA);
+  lockMockStake(matchId, match.playerB);
+  return getMockMatch(matchId)!;
+}
+
+export function settleMockMatch(
+  matchId: string,
+  winnerId: string | null = null
+): { match: MockSnatchMatch; outcome: MatchOutcome; deltaTFor: (userId: string) => number } {
+  const match = getMockMatch(matchId);
+  if (!match) throw new Error("match not found");
+
+  if (match.status === "settled") {
+    const outcome: MatchOutcome =
+      match.winnerId === match.playerA
+        ? "a"
+        : match.winnerId === match.playerB
+          ? "b"
+          : "draw";
+    const payout = potPayoutT(outcome);
+    return {
+      match,
+      outcome,
+      deltaTFor: (userId) => {
+        if (userId === match.playerA) return payout.toA - (match.stakeLockedA ? 0 : 0);
+        if (userId === match.playerB) return payout.toB;
+        return 0;
+      },
+    };
+  }
+
+  if (match.status !== "active") {
+    throw new Error(`match cannot settle (status=${match.status})`);
+  }
+
+  let winner = winnerId;
+  if (winner == null) {
+    if (match.matchLifeA <= 0 && match.matchLifeB > 0) winner = match.playerB;
+    else if (match.matchLifeB <= 0 && match.matchLifeA > 0) winner = match.playerA;
+    else if (match.damageDealtA > match.damageDealtB) winner = match.playerA;
+    else if (match.damageDealtB > match.damageDealtA) winner = match.playerB;
+    else winner = null;
+  }
+
+  const outcome: MatchOutcome =
+    winner === match.playerA ? "a" : winner === match.playerB ? "b" : "draw";
+  const payout = potPayoutT(outcome);
+
+  const balA = getMockBalance(match.playerA);
+  setMockBalance(match.playerA, balA.remainingTimeT + payout.toA, false);
+  if (match.playerB) {
+    const balB = getMockBalance(match.playerB);
+    setMockBalance(match.playerB, balB.remainingTimeT + payout.toB, false);
+  }
+
+  match.status = "settled";
+  match.winnerId = winner;
+  match.stakeLockedA = false;
+  match.stakeLockedB = false;
+
+  return {
+    match,
+    outcome,
+    deltaTFor: (userId) => {
+      // Net vs pre-lock: winner +stake (pot − own stake), loser −stake, draw 0.
+      if (outcome === "draw") return 0;
+      if (userId === winner) return SNATCH_STAKE_T;
+      if (userId === match.playerA || userId === match.playerB) return -SNATCH_STAKE_T;
+      return 0;
+    },
+  };
+}
+
+export function applyMockRoundDamage(
+  matchId: string,
+  patch: {
+    matchLifeA: number;
+    matchLifeB: number;
+    damageDealtA: number;
+    damageDealtB: number;
+    roundNumber: number;
+  }
+): MockSnatchMatch {
+  const match = getMockMatch(matchId);
+  if (!match) throw new Error("match not found");
+  match.matchLifeA = patch.matchLifeA;
+  match.matchLifeB = patch.matchLifeB;
+  match.damageDealtA = patch.damageDealtA;
+  match.damageDealtB = patch.damageDealtB;
+  match.roundNumber = patch.roundNumber;
+  return match;
+}
+
+/** Open queue: join oldest waiting human match, else create + bot + lock. */
+export function queueMockMatch(
+  playerId: string = MOCK_DEMO_USER_ID
+): { match: MockSnatchMatch; seat: "a" | "b" } {
+  const waiting = listWaitingMockMatches().find((m) => m.playerA !== playerId);
+  if (waiting) {
+    const joined = joinMockMatch(waiting.id, playerId);
+    const locked = lockBothMockStakes(joined.id);
+    return { match: locked, seat: "b" };
+  }
+
+  const created = createMockMatch(playerId);
+  simulateMockOpponent(created.id);
+  const locked = lockBothMockStakes(created.id);
+  return { match: locked, seat: "a" };
+}

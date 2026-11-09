@@ -1,0 +1,30 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-0: #07090c;
+  --bg-1: #10151c;
+  --accent: #e8c468;
+  --accent-dim: #a8893a;
+  --ink: #f4efe4;
+  --muted: #8a9099;
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  color: var(--ink);
+  background:
+    radial-gradient(1200px 600px at 15% -10%, rgba(232, 196, 104, 0.14), transparent 55%),
+    radial-gradient(900px 500px at 90% 10%, rgba(80, 120, 160, 0.12), transparent 50%),
+    linear-gradient(165deg, var(--bg-0), var(--bg-1) 45%, #0c1016);
+  background-attachment: fixed;
+}
+
+::selection {
+  background: rgba(232, 196, 104, 0.35);
+}
