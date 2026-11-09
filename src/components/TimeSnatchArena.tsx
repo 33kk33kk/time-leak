@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
+import { useBgmOptional } from "@/components/BgmProvider";
 import {
   type ArenaSyncState,
   type PlayerSeat,
@@ -21,6 +22,7 @@ import {
   matchTimeRemainingMs,
 } from "@/lib/timeSnatchRules";
 import { formatDurationSeconds } from "@/lib/formatDuration";
+import { springSoft, stampIn } from "@/lib/motion";
 
 export type TimeSnatchArenaProps = {
   supabase: SupabaseClientLike;
@@ -45,26 +47,61 @@ function formatTimer(ms: number): string {
   return `${mm}:${ss}`;
 }
 
-function LifePips({ life, label }: { life: number; label: string }) {
+const CMD_META: Record<
+  SnatchCommand,
+  { accent: string; glyph: string; nameKey: "snatchCmdSnatch" | "snatchCmdGuard" | "snatchCmdCharge" }
+> = {
+  SNATCH: { accent: "#c41e3a", glyph: "奪", nameKey: "snatchCmdSnatch" },
+  GUARD: { accent: "#1a4a72", glyph: "守", nameKey: "snatchCmdGuard" },
+  CHARGE: { accent: "#6e5a14", glyph: "蓄", nameKey: "snatchCmdCharge" },
+};
+
+function HpBar({
+  life,
+  max = 3,
+  label,
+  mirror = false,
+  you = false,
+}: {
+  life: number;
+  max?: number;
+  label: string;
+  mirror?: boolean;
+  you?: boolean;
+}) {
+  const pct = Math.max(0, Math.min(1, life / max)) * 100;
   return (
-    <div className="flex flex-col gap-1">
-      <span className="text-[11px] uppercase tracking-[0.18em] text-[color:var(--muted)]">
-        {label}
-      </span>
-      <div className="flex items-center gap-2">
-        <div className="flex gap-1" aria-label={`${label} life ${life}`}>
-          {Array.from({ length: 3 }).map((_, i) => (
-            <span
-              key={i}
-              className={`h-3.5 w-3.5 ${
-                i < life
-                  ? "bg-[color:var(--accent)]"
-                  : "bg-[color:var(--ink)]/15"
-              }`}
-            />
-          ))}
-        </div>
-        <span className="font-mono text-lg text-[color:var(--ink)]">{life}</span>
+    <div className={`flex flex-col gap-1.5 ${mirror ? "items-end text-right" : "items-start"}`}>
+      <div className={`flex items-center gap-2 ${mirror ? "flex-row-reverse" : ""}`}>
+        <span
+          className={`font-prestige text-[11px] font-semibold tracking-wide ${
+            you ? "text-[color:var(--accent)]" : "text-[color:var(--muted)]"
+          }`}
+        >
+          {label}
+        </span>
+        <span className="font-mono text-sm tabular-nums text-[color:var(--ink)]">
+          {life}/{max}
+        </span>
+      </div>
+      <div className="h-3 w-full max-w-[9.5rem] overflow-hidden border border-[color:var(--ink)]/20 bg-[color:var(--ink)]/10">
+        <motion.div
+          className="h-full origin-left bg-[color:var(--accent)]"
+          style={mirror ? { marginLeft: "auto" } : undefined}
+          initial={false}
+          animate={{ width: `${pct}%` }}
+          transition={{ type: "spring", stiffness: 260, damping: 24 }}
+        />
+      </div>
+      <div className={`flex gap-1 ${mirror ? "flex-row-reverse" : ""}`}>
+        {Array.from({ length: max }).map((_, i) => (
+          <span
+            key={i}
+            className={`h-2 w-2 ${
+              i < life ? "bg-[color:var(--accent)]" : "bg-[color:var(--ink)]/15"
+            }`}
+          />
+        ))}
       </div>
     </div>
   );
@@ -82,6 +119,7 @@ export function TimeSnatchArena({
   onReturnToLobby,
 }: TimeSnatchArenaProps) {
   const { t, locale } = useI18n();
+  const bgm = useBgmOptional();
   const stakeLabel = formatDurationSeconds(SNATCH_STAKE_T, locale);
   const potLabel = formatDurationSeconds(SNATCH_STAKE_T * 2, locale);
   const roomRef = useRef<TimeSnatchRoom | null>(null);
@@ -91,6 +129,8 @@ export function TimeSnatchArena({
   const [locking, setLocking] = useState(false);
   const [myCommand, setMyCommand] = useState<SnatchCommand | null>(null);
   const [pulseRound, setPulseRound] = useState(0);
+  const [impactKey, setImpactKey] = useState(0);
+  const [showRoundBanner, setShowRoundBanner] = useState(false);
   const settledRef = useRef(false);
   const notifiedSettledRef = useRef(false);
   const seedRef = useRef(initialState);
@@ -113,6 +153,15 @@ export function TimeSnatchArena({
           setState((prev) => {
             if (prev && next.roundNumber !== prev.roundNumber) {
               setPulseRound(next.roundNumber);
+              setShowRoundBanner(true);
+              setImpactKey((k) => k + 1);
+            }
+            if (
+              prev &&
+              next.lastResolution &&
+              next.lastResolution !== prev.lastResolution
+            ) {
+              setImpactKey((k) => k + 1);
             }
             return next;
           });
@@ -131,6 +180,29 @@ export function TimeSnatchArena({
       roomRef.current = null;
     };
   }, [supabase, matchId, userId, seat, channelName]);
+
+  useEffect(() => {
+    if (!showRoundBanner) return;
+    const id = window.setTimeout(() => setShowRoundBanner(false), 900);
+    return () => window.clearTimeout(id);
+  }, [showRoundBanner, pulseRound]);
+
+  // Duck BGM during active duel / climax moments.
+  useEffect(() => {
+    if (!bgm) return;
+    if (!state) {
+      bgm.setIntensity("soft");
+      return;
+    }
+    if (state.status === "active") {
+      bgm.setIntensity(timerMs <= 8_000 ? "climax" : "normal");
+    } else if (state.status === "settled") {
+      bgm.setIntensity("climax");
+    } else {
+      bgm.setIntensity("soft");
+    }
+    return () => bgm.setIntensity("soft");
+  }, [bgm, state, timerMs]);
 
   useEffect(() => {
     if (!state || state.status !== "active" || state.endsAtMs == null) {
@@ -221,7 +293,7 @@ export function TimeSnatchArena({
           seat,
           winnerId: state.winnerId,
         });
-      }, 700);
+      }, 1200);
     })();
 
     return () => {
@@ -279,6 +351,7 @@ export function TimeSnatchArena({
   const onCommand = useCallback(async (command: SnatchCommand) => {
     setMyCommand(command);
     setError(null);
+    setImpactKey((k) => k + 1);
     await roomRef.current?.submitCommand(command);
   }, []);
 
@@ -293,38 +366,42 @@ export function TimeSnatchArena({
   const iAmWaiting =
     (seat === "a" && state.pendingCommandA) ||
     (seat === "b" && state.pendingCommandB);
-  const outcomeLabel =
-    state.outcome === "draw"
-      ? t("snatchDrawRefund")
-      : state.outcome === seat
-        ? t("snatchWinPot", { pot: potLabel })
-        : state.outcome
-          ? t("snatchLoseStake")
-          : null;
+  const myLife = seat === "a" ? state.matchLifeA : state.matchLifeB;
+  const oppLife = seat === "a" ? state.matchLifeB : state.matchLifeA;
+  const won = state.outcome === seat;
+  const drew = state.outcome === "draw";
+  const lost = Boolean(state.outcome && !won && !drew);
 
   return (
     <div
-      className={`mx-auto flex w-full max-w-md flex-col gap-5 border border-[color:var(--line)] bg-[color:var(--surface-strong)] p-4 text-[color:var(--ink)] ${className}`}
+      className={`relative mx-auto flex w-full max-w-md flex-col overflow-hidden border border-[color:var(--ink)]/20 bg-[color:var(--steel)] text-[color:var(--death-ink)] ${className}`}
     >
-      <header className="flex items-end justify-between gap-3 border-b border-[color:var(--line)] pb-4">
+      {/* Arena stage backdrop */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_20%,rgba(196,30,58,0.35),transparent_55%),linear-gradient(180deg,#1a151c_0%,#2a323c_48%,#12151a_100%)]"
+      />
+      <div aria-hidden className="pointer-events-none absolute inset-0 scanline opacity-40" />
+
+      {/* HUD */}
+      <header className="relative z-[1] flex items-start justify-between gap-3 px-3 pb-2 pt-3">
         <div>
-          <p className="font-display text-3xl tracking-[0.04em] text-[color:var(--accent)]">
+          <p className="font-display text-2xl tracking-[0.08em] text-[color:var(--accent)]">
             {t("snatchTitle")}
           </p>
-          <p className="mt-1 text-sm text-[color:var(--muted)]">
-            {stakeLabel} · {formatDurationSeconds(45, locale)} ·{" "}
-            {t("snatchSeat")} {seat.toUpperCase()}
+          <p className="mt-0.5 font-mono text-[10px] uppercase tracking-[0.16em] text-white/55">
+            {stakeLabel} · POT {potLabel}
           </p>
         </div>
         <div className="text-right">
-          <p className="text-[11px] uppercase tracking-[0.18em] text-[color:var(--muted)]">
+          <p className="text-[9px] font-semibold uppercase tracking-[0.18em] text-white/45">
             {t("snatchMatchClock")}
           </p>
           <p
             className={`font-mono text-3xl tabular-nums ${
               timerMs <= 5_000 && state.status === "active"
-                ? "text-[color:var(--danger)]"
-                : "text-[color:var(--ink)]"
+                ? "text-[color:var(--accent)]"
+                : "text-white"
             }`}
           >
             {formatTimer(timerMs)}
@@ -332,135 +409,200 @@ export function TimeSnatchArena({
         </div>
       </header>
 
-      <section className="grid grid-cols-2 gap-6">
-        <LifePips
-          life={state.matchLifeA}
-          label={seat === "a" ? t("snatchYou") : t("snatchOppA")}
-        />
-        <LifePips
-          life={state.matchLifeB}
-          label={seat === "b" ? t("snatchYou") : t("snatchOppB")}
-        />
-      </section>
-
-      <section className="flex justify-between font-mono text-[11px] text-[color:var(--muted)]">
-        <span>
-          {t("snatchDmgA")}: {state.damageDealtA}
-        </span>
-        <motion.span
+      {/* Fighters / HP */}
+      <section className="relative z-[1] grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 py-3">
+        <HpBar life={myLife} label={t("snatchYou")} you />
+        <motion.div
           key={pulseRound}
-          initial={{ scale: 1.15, color: "var(--accent)" }}
-          animate={{ scale: 1 }}
-          className="tracking-wide"
+          initial={{ scale: 0.7, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          className="flex h-12 w-12 items-center justify-center border border-[color:var(--accent)]/50 bg-[color:var(--accent)]/20 font-display text-xl tracking-widest text-[color:var(--accent)]"
         >
-          {t("snatchRound")} {Math.max(1, state.roundNumber)}
-        </motion.span>
-        <span>
-          {t("snatchDmgB")}: {state.damageDealtB}
-        </span>
+          VS
+        </motion.div>
+        <HpBar
+          life={oppLife}
+          label={seat === "a" ? t("snatchOppB") : t("snatchOppA")}
+          mirror
+        />
       </section>
 
-      {state.lastResolution && (
-        <motion.p
-          key={`${state.roundNumber}-${state.lastResolution.result}`}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="border border-[color:var(--line)] bg-[color:var(--surface)] px-3 py-2 text-center text-sm text-[color:var(--ink)]"
-        >
-          {t("snatchLast")}: {state.lastResolution.result.replace("_", " ")}
-          {state.lastResolution.winnerCommand
-            ? ` (${state.lastResolution.winnerCommand})`
-            : ""}
-        </motion.p>
-      )}
-
-      {state.status === "waiting" && (
-        <p className="text-center text-[color:var(--muted)]">
-          {t("snatchWaitingOpponent")}
-        </p>
-      )}
-
-      {(state.status === "staking" || state.status === "waiting") &&
-        state.playerB && (
-          <button
-            type="button"
-            disabled={locking}
-            onClick={() => void onLockStake()}
-            className="border border-[color:var(--accent)] bg-[color:var(--accent)] px-4 py-4 font-semibold text-[color:var(--death-ink)] transition hover:bg-[color:var(--accent-deep)] disabled:opacity-50"
+      {/* Round cinema banner */}
+      <AnimatePresence>
+        {showRoundBanner && state.status === "active" ? (
+          <motion.div
+            key={`round-${pulseRound}`}
+            initial={{ opacity: 0, scale: 1.2, y: -8 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            className="relative z-[2] mx-3 mb-2 border border-[color:var(--accent)] bg-[color:var(--accent)] px-3 py-2 text-center"
           >
-            {locking
-              ? t("snatchLocking")
-              : t("snatchLock", { stake: stakeLabel })}
-          </button>
+            <p className="font-display text-2xl tracking-[0.14em] text-[color:var(--death-ink)]">
+              {t("snatchRound")} {Math.max(1, state.roundNumber)}
+            </p>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+
+      {/* Resolution flash */}
+      <AnimatePresence>
+        {state.lastResolution && state.status === "active" ? (
+          <motion.p
+            key={`res-${impactKey}`}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            className="relative z-[1] mx-3 mb-2 border border-white/15 bg-black/35 px-3 py-2 text-center font-prestige text-sm text-white/90"
+          >
+            {t("snatchLast")}: {state.lastResolution.result.replaceAll("_", " ")}
+            {state.lastResolution.winnerCommand
+              ? ` · ${state.lastResolution.winnerCommand}`
+              : ""}
+          </motion.p>
+        ) : null}
+      </AnimatePresence>
+
+      <div className="relative z-[1] flex flex-1 flex-col gap-3 px-3 pb-4">
+        {state.status === "waiting" && (
+          <p className="py-6 text-center font-prestige text-sm text-white/70">
+            {t("snatchWaitingOpponent")}
+          </p>
         )}
 
-      {state.status === "active" && (
-        <div className="grid grid-cols-3 gap-2">
-          {SNATCH_COMMANDS.map((cmd) => {
-            const selected = myCommand === cmd;
-            return (
-              <motion.button
-                key={cmd}
-                type="button"
-                disabled={Boolean(iAmWaiting)}
-                whileTap={{ scale: 0.94 }}
-                onClick={() => void onCommand(cmd)}
-                className={`border px-2 py-5 text-sm font-bold tracking-[0.12em] transition ${
-                  selected
-                    ? "border-[color:var(--accent)] bg-[color:var(--accent)] text-[color:var(--death-ink)]"
-                    : "border-[color:var(--ink)]/20 bg-[color:var(--surface)] text-[color:var(--ink)] hover:border-[color:var(--accent)]"
-                } disabled:cursor-not-allowed disabled:opacity-40`}
-              >
-                {cmd}
-              </motion.button>
-            );
-          })}
-        </div>
-      )}
-
-      {state.status === "active" && iAmWaiting && (
-        <p className="text-center text-sm text-[color:var(--muted)]">
-          {t("snatchCmdLocked")}
-        </p>
-      )}
-
-      {state.status === "settled" && outcomeLabel && (
-        <motion.div
-          initial={{ opacity: 0, scale: 0.96 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className={`border px-4 py-7 text-center ${
-            state.outcome === seat
-              ? "border-[color:var(--gain)] bg-[color:var(--gain)]/10"
-              : state.outcome === "draw"
-                ? "border-[color:var(--line)] bg-[color:var(--surface)]"
-                : "border-[color:var(--danger)] bg-[color:var(--danger)]/10"
-          }`}
-        >
-          <p className="font-display text-3xl tracking-[0.04em]">
-            {t("snatchResult")}
-          </p>
-          <p className="mt-2 text-lg">{outcomeLabel}</p>
-          {onReturnToLobby && (
-            <button
+        {(state.status === "staking" || state.status === "waiting") &&
+          state.playerB && (
+            <motion.button
               type="button"
-              onClick={onReturnToLobby}
-              className="mt-5 border border-[color:var(--accent)] bg-[color:var(--accent)] px-4 py-2 text-sm font-semibold text-[color:var(--death-ink)] transition hover:bg-[color:var(--accent-deep)]"
+              disabled={locking}
+              whileTap={{ scale: 0.97 }}
+              onClick={() => void onLockStake()}
+              className="btn-primary min-h-14 w-full text-base tracking-wide"
             >
-              {t("snatchReturnLobby")}
-            </button>
+              {locking
+                ? t("snatchLocking")
+                : t("snatchLock", { stake: stakeLabel })}
+            </motion.button>
           )}
-        </motion.div>
-      )}
 
-      {error && (
-        <p className="text-center text-sm text-[color:var(--danger)]" role="alert">
-          {error}
+        {state.status === "active" && (
+          <>
+            <p className="text-center text-[10px] font-semibold uppercase tracking-[0.2em] text-white/45">
+              {iAmWaiting ? t("snatchCmdLocked") : t("snatchChooseCommand")}
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              {SNATCH_COMMANDS.map((cmd) => {
+                const meta = CMD_META[cmd];
+                const selected = myCommand === cmd;
+                return (
+                  <motion.button
+                    key={cmd}
+                    type="button"
+                    disabled={Boolean(iAmWaiting)}
+                    whileTap={{ scale: 0.9 }}
+                    onClick={() => void onCommand(cmd)}
+                    className="relative min-h-[5.5rem] overflow-hidden border px-1 py-3 disabled:cursor-not-allowed disabled:opacity-40"
+                    style={{
+                      borderColor: selected ? meta.accent : "rgba(255,255,255,0.2)",
+                      background: selected
+                        ? meta.accent
+                        : "rgba(18,21,26,0.55)",
+                      color: selected ? "var(--death-ink)" : "#f3f0ea",
+                    }}
+                  >
+                    <AnimatePresence>
+                      {selected ? (
+                        <motion.span
+                          key={`fx-${cmd}-${impactKey}`}
+                          initial={{ opacity: 0.7, scale: 0.6 }}
+                          animate={{ opacity: 0, scale: 1.6 }}
+                          exit={{ opacity: 0 }}
+                          transition={{ duration: 0.45 }}
+                          className="pointer-events-none absolute inset-0"
+                          style={{ background: meta.accent }}
+                        />
+                      ) : null}
+                    </AnimatePresence>
+                    <span className="relative font-display text-3xl leading-none tracking-wide">
+                      {meta.glyph}
+                    </span>
+                    <span className="relative mt-2 block text-[11px] font-bold tracking-[0.14em]">
+                      {cmd}
+                    </span>
+                    <span className="relative mt-0.5 block font-prestige text-[10px] opacity-80">
+                      {t(meta.nameKey)}
+                    </span>
+                  </motion.button>
+                );
+              })}
+            </div>
+          </>
+        )}
+
+        {error && (
+          <p className="text-center text-sm text-[color:var(--accent)]" role="alert">
+            {error}
+          </p>
+        )}
+
+        <p className="text-center text-[10px] leading-relaxed text-white/40">
+          {t("snatchLegend")}
         </p>
-      )}
+      </div>
 
-      <footer className="border-t border-[color:var(--line)] pt-3 text-[11px] leading-relaxed text-[color:var(--muted)]">
-        {t("snatchLegend")}
-      </footer>
+      {/* Win / lose spectacle */}
+      <AnimatePresence>
+        {state.status === "settled" ? (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="absolute inset-0 z-20 flex items-center justify-center bg-black/70 px-4 backdrop-blur-[2px]"
+          >
+            <motion.div
+              {...stampIn}
+              transition={springSoft}
+              className={`w-full border px-5 py-8 text-center ${
+                won
+                  ? "border-[color:var(--gain)] bg-[color:var(--gain)]/20"
+                  : drew
+                    ? "border-white/30 bg-white/10"
+                    : "border-[color:var(--accent)] bg-[color:var(--accent)]/25"
+              }`}
+            >
+              <p className="font-display text-5xl tracking-[0.08em] text-white">
+                {won
+                  ? t("snatchVictory")
+                  : drew
+                    ? t("snatchDrawTitle")
+                    : t("snatchDefeat")}
+              </p>
+              <p className="mt-3 font-prestige text-base text-white/90">
+                {won
+                  ? t("snatchWinPot", { pot: potLabel })
+                  : drew
+                    ? t("snatchDrawRefund")
+                    : t("snatchLoseStake")}
+              </p>
+              {lost ? (
+                <motion.div
+                  aria-hidden
+                  className="mx-auto mt-4 h-px w-24 bg-[color:var(--accent)]"
+                  initial={{ scaleX: 0 }}
+                  animate={{ scaleX: 1 }}
+                />
+              ) : null}
+              {onReturnToLobby && (
+                <button
+                  type="button"
+                  onClick={onReturnToLobby}
+                  className="btn-primary mt-7 min-h-12 px-6"
+                >
+                  {t("snatchReturnLobby")}
+                </button>
+              )}
+            </motion.div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
     </div>
   );
 }

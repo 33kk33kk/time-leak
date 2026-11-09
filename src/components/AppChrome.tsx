@@ -22,7 +22,7 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
     <div
       style={{
         ["--app-chrome-h" as string]:
-          "calc(env(safe-area-inset-top) + 6.35rem)",
+          "calc(env(safe-area-inset-top) + 6.5rem)",
       }}
     >
       <header

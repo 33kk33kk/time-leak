@@ -666,12 +666,12 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
       {(titleLabel || vipPrefOn || vipActive) && (
         <div className="flex flex-wrap items-center gap-2">
           {titleLabel ? (
-            <span className="border border-[color:var(--accent)]/40 bg-[color:var(--accent)]/10 px-2 py-1 text-[11px] font-bold tracking-wide text-[color:var(--accent)]">
+            <span className="font-prestige border border-[color:var(--accent)]/40 bg-[color:var(--accent)]/10 px-2.5 py-1 text-[12px] font-semibold tracking-wide text-[color:var(--accent)]">
               {titleLabel}
             </span>
           ) : null}
           {vipPrefOn || vipActive ? (
-            <span className="bg-[color:var(--ink)] px-2 py-1 text-[11px] font-bold tracking-wide text-[color:var(--bg-0)]">
+            <span className="bg-[color:var(--ink)] px-2.5 py-1 text-[11px] font-bold tracking-wide text-[color:var(--bg-0)]">
               {t("prestigeVipBadge")}
               {vipPrefOn
                 ? ` · +${formatDurationSeconds(VIP_ENTRY_FEE_T, locale)}`
@@ -685,27 +685,29 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         initial={{ opacity: 0, y: 24, scale: 0.96 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ type: "spring", stiffness: 280, damping: 22 }}
-        className="stake-mark relative overflow-hidden border border-[color:var(--accent)]/45 px-6 py-9"
+        className="stake-mark relative overflow-hidden border border-[color:var(--accent)]/50 px-5 py-8"
       >
         <div
           aria-hidden
-          className="pointer-events-none absolute -right-6 -top-6 h-28 w-28 border border-[color:var(--accent)]/20"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_80%_0%,rgba(196,30,58,0.25),transparent_55%)]"
         />
-        <p className="eyebrow">{t("snatchStake")}</p>
-        <p className="mt-2 font-display text-6xl tracking-[0.04em] text-[color:var(--accent)]">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -right-6 -top-6 h-28 w-28 border border-[color:var(--accent)]/25"
+        />
+        <p className="eyebrow relative">{t("snatchStake")}</p>
+        <p className="relative mt-2 font-display text-6xl tracking-[0.05em] text-[color:var(--accent)]">
           {formatDurationSeconds(session.stakeT, locale)}
         </p>
-        <p className="mt-3 font-mono text-sm tabular-nums text-[color:var(--muted)]">
+        <p className="relative mt-3 font-mono text-sm tabular-nums text-[color:var(--muted)]">
           {t("snatchPot")}: {formatDurationSeconds(session.stakeT * 2, locale)}
         </p>
       </motion.section>
 
       <section className="space-y-3">
-        <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
-          {t("snatchRequirements")}
-        </p>
-        <ul className="space-y-2 border border-[color:var(--line)] bg-[color:var(--surface)] px-4 text-sm">
-          <li className="flex items-center justify-between border-b border-[color:var(--line)] py-3">
+        <p className="eyebrow">{t("snatchRequirements")}</p>
+        <ul className="panel divide-y divide-[color:var(--line)] text-sm">
+          <li className="flex items-center justify-between px-4 py-3">
             <span className="text-[color:var(--muted)]">
               {t("snatchRemaining")}
             </span>
@@ -724,7 +726,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
               </span>
             </span>
           </li>
-          <li className="flex items-center justify-between py-3">
+          <li className="flex items-center justify-between px-4 py-3">
             <span className="text-[color:var(--muted)]">{t("snatchAlive")}</span>
             <span
               className={

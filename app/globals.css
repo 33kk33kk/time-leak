@@ -47,8 +47,9 @@ body {
 body {
   color: var(--ink);
   background:
-    radial-gradient(1100px 640px at 92% -12%, rgba(196, 30, 58, 0.16), transparent 58%),
-    radial-gradient(900px 560px at -8% 108%, rgba(42, 50, 60, 0.22), transparent 52%),
+    radial-gradient(1100px 640px at 92% -12%, rgba(196, 30, 58, 0.2), transparent 58%),
+    radial-gradient(820px 520px at 12% 8%, rgba(26, 74, 114, 0.12), transparent 50%),
+    radial-gradient(900px 560px at -8% 108%, rgba(42, 50, 60, 0.26), transparent 52%),
     linear-gradient(168deg, var(--bg-0) 0%, var(--bg-1) 46%, var(--bg-2) 100%);
   background-attachment: fixed;
 }

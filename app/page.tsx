@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 import { useLife } from "@/components/LifeProvider";
+import { useBgm } from "@/components/BgmProvider";
 import { RankingsList } from "@/components/RankingsList";
 import { PrestigeShop } from "@/components/PrestigeShop";
 import {
@@ -73,6 +74,7 @@ function hourlyIncomeT(
 export default function HomePage() {
   const { t, locale, setLocale } = useI18n();
   const life = useLife();
+  const bgm = useBgm();
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [snatch, setSnatch] = useState<SnatchStats>({
@@ -565,6 +567,46 @@ export default function HomePage() {
                   onClick={() => {
                     setTradeConfirm(on);
                     writeTradeConfirmEnabled(on);
+                  }}
+                  className={`min-h-11 flex-1 px-3 py-2 transition ${
+                    active
+                      ? "bg-[color:var(--ink)] text-[color:var(--bg-0)]"
+                      : "bg-transparent text-[color:var(--muted)]"
+                  }`}
+                >
+                  {t(key)}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="mt-6">
+          <p className="text-[11px] uppercase tracking-[0.16em] text-[color:var(--muted)]">
+            {t("homeSettingsBgm")}
+          </p>
+          <p className="mt-1 text-xs text-[color:var(--muted)]">
+            {t("homeSettingsBgmHint")}
+          </p>
+          <div
+            className="mt-2 flex overflow-hidden border border-[color:var(--line)] text-sm font-semibold"
+            role="group"
+            aria-label={t("homeSettingsBgm")}
+          >
+            {(
+              [
+                [false, "homeSettingsBgmOn"],
+                [true, "homeSettingsBgmOff"],
+              ] as const
+            ).map(([mute, key]) => {
+              const active = bgm.muted === mute;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => {
+                    bgm.unlock();
+                    bgm.setMuted(mute);
                   }}
                   className={`min-h-11 flex-1 px-3 py-2 transition ${
                     active
