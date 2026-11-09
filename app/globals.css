@@ -9,6 +9,9 @@
   --bg-2: #6d7a88;
   --ink: #12151a;
   --muted: #4a5560;
+  /* Readable secondary / body on dark atmospheric scenes (Snatch). */
+  --fog: #e8edf4;
+  --haze: #c9d2de;
   --accent: #c41e3a;
   --accent-deep: #8a1428;
   --line: rgba(18, 21, 26, 0.16);
@@ -282,5 +285,56 @@ body:has([data-mood="snatch"]) .chrome-glass,
     rgba(236, 240, 244, 0.94),
     rgba(176, 184, 194, 0.88)
   );
+}
+
+/*
+ * Snatch content scenes sit on a dark wash — remap ink/muted so body copy
+ * and secondary labels stay high-contrast (near-white / soft bone).
+ * Scoped to [data-scene="snatch"] so the light header chrome keeps ledger tones.
+ */
+[data-scene="snatch"] {
+  --ink: #f5f7fa;
+  --muted: var(--fog);
+  --line: rgba(245, 247, 250, 0.22);
+  --surface: rgba(10, 12, 16, 0.42);
+  --surface-strong: rgba(8, 10, 14, 0.68);
+  --market-panel: rgba(12, 14, 18, 0.55);
+  --market-inset: rgba(245, 247, 250, 0.1);
+  --chip-bg: rgba(18, 21, 26, 0.55);
+  --gain: #5dcca0;
+  color: var(--ink);
+}
+
+[data-scene="snatch"] .eyebrow {
+  color: var(--fog);
+}
+
+[data-scene="snatch"] .stake-mark {
+  background:
+    linear-gradient(
+      145deg,
+      rgba(196, 30, 58, 0.38),
+      rgba(18, 21, 26, 0.55) 48%,
+      rgba(42, 50, 60, 0.4)
+    ),
+    linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.2));
+}
+
+[data-scene="snatch"] .panel {
+  border-color: var(--line);
+  background: var(--market-panel);
+}
+
+[data-scene="snatch"] .btn-steel {
+  border-color: rgba(245, 247, 250, 0.28);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+[data-scene="snatch"] .btn-ghost {
+  color: var(--fog);
+}
+[data-scene="snatch"] .btn-ghost:hover {
+  color: var(--accent);
 }
 

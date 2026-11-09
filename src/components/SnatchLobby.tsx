@@ -49,6 +49,10 @@ type Phase =
       session: SnatchSessionResponse;
     }
   | {
+      kind: "searching";
+      session: SnatchSessionResponse;
+    }
+  | {
       kind: "waiting";
       session: SnatchSessionResponse;
       match: SnatchMatchRow;
@@ -104,7 +108,6 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
   phaseRef.current = phase;
   const stakeRef = useRef(stakeT);
   stakeRef.current = stakeT;
-  const [roomCode, setRoomCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
   const [vipActive, setVipActive] = useState(false);
@@ -400,39 +403,57 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
     [accessToken]
   );
 
-  const onCreate = async (simulateOpponent: boolean) => {
+  /**
+   * Single matchmaking entry: search for a human, then silently fall back
+   * to a bot if none appear — never label the opponent as a bot in UI.
+   */
+  const onMatchmake = async () => {
     const current = phaseRef.current;
     if (current.kind !== "lobby") return;
     if (!burnVipIfNeeded()) return;
-    const data = await postMatch("/api/snatch/create", {
-      simulateOpponent,
-      stakeT: stakeRef.current,
-    });
-    if (data) enterFromMatch(data, current.session);
-  };
 
-  const onQueue = async () => {
-    const current = phaseRef.current;
-    if (current.kind !== "lobby") return;
-    if (!burnVipIfNeeded()) return;
-    // Mock Try Live: queue always pairs a bot — same path as create(bot).
-    const data = await postMatch("/api/snatch/queue", {
-      stakeT: stakeRef.current,
-    });
-    if (data) enterFromMatch(data, current.session);
-  };
+    setFlash(null);
+    setPhase({ kind: "searching", session: current.session });
+    setBusy(true);
 
-  const onJoin = async () => {
-    const current = phaseRef.current;
-    if (current.kind !== "lobby") return;
-    if (!burnVipIfNeeded()) return;
-    const code = roomCode.trim();
-    if (!code) {
-      setFlash(t("snatchEnterCode"));
+    // Brief search beat so PvP → silent bot feels like real matchmaking.
+    await new Promise((r) => setTimeout(r, 1600 + Math.floor(Math.random() * 900)));
+
+    const session = current.session;
+    const stake = stakeRef.current;
+
+    // Prefer open queue (human-first when available).
+    let data = await postMatch("/api/snatch/queue", { stakeT: stake });
+
+    const ready =
+      data &&
+      (data.readyForArena ||
+        data.match.status === "active" ||
+        (data.match.playerB != null && data.match.status !== "waiting"));
+
+    if (ready && data) {
+      enterFromMatch(data, session);
+      setBusy(false);
       return;
     }
-    const data = await postMatch("/api/snatch/join", { roomCode: code });
-    if (data) enterFromMatch(data, current.session);
+
+    // Still waiting on a human room — give a short extra window, then silent fill.
+    if (data && data.match.status === "waiting" && !data.match.playerB) {
+      await new Promise((r) => setTimeout(r, 2200));
+    }
+
+    // Silent opponent fill (mock bot / create+pair). UI never says "bot".
+    data = await postMatch("/api/snatch/create", {
+      simulateOpponent: true,
+      stakeT: stake,
+    });
+    if (data) {
+      enterFromMatch(data, session);
+    } else {
+      setPhase({ kind: "lobby", session });
+      setFlash(t("snatchMatchFailed"));
+    }
+    setBusy(false);
   };
 
   const onLock = async () => {
@@ -481,18 +502,6 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
       userId: data.userId,
     });
     setFlash("Stake locked — waiting…");
-  };
-
-  const onSimulateFromWaiting = async () => {
-    if (phase.kind !== "waiting") return;
-    if (phase.session.mode === "mock") {
-      const data = await postMatch("/api/snatch/create", {
-        simulateOpponent: true,
-      });
-      if (data) enterFromMatch(data, phase.session);
-      return;
-    }
-    setFlash("Waiting for a real opponent to join this room code.");
   };
 
   const onSettled = useCallback(
@@ -552,7 +561,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
 
   if (!life.ready || phase.kind === "loading") {
     return (
-      <p className="font-mono text-sm tracking-wide text-[color:var(--muted)]">
+      <p className="font-mono text-sm tracking-wide text-[color:var(--fog)]">
         {t("snatchChecking")}
       </p>
     );
@@ -598,12 +607,12 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
               ? "text-[color:var(--gain)]"
               : phase.deltaT < 0
                 ? "text-[color:var(--danger)]"
-                : "text-[color:var(--muted)]"
+                : "text-[color:var(--fog)]"
           }`}
         >
           {formatDeltaSeconds(phase.deltaT, locale)}
         </p>
-        <p className="mt-4 text-sm text-[color:var(--muted)]">
+        <p className="mt-4 text-sm text-[color:var(--fog)]">
           {t("snatchLifeNow")}{" "}
           {formatDurationSeconds(phase.remainingTimeT, locale)}
         </p>
@@ -631,39 +640,49 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
     );
   }
 
+  if (phase.kind === "searching") {
+    return (
+      <div className="mx-auto max-w-lg space-y-8 px-2 py-10 text-center">
+        <p className="eyebrow">{t("snatchTitle")}</p>
+        <p className="font-display text-4xl tracking-[0.08em] text-[color:var(--accent)]">
+          {t("snatchSearching")}
+        </p>
+        <p className="text-sm text-[color:var(--fog)]">{t("snatchSearchingHint")}</p>
+        <div className="mx-auto flex justify-center gap-2 pt-2" aria-hidden>
+          {[0, 1, 2].map((i) => (
+            <span
+              key={i}
+              className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-[color:var(--accent)]"
+              style={{ animationDelay: `${i * 0.2}s` }}
+            />
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={() => void loadSession()}
+          className="text-sm text-[color:var(--fog)] underline-offset-4 hover:text-[color:var(--accent)] hover:underline"
+        >
+          {t("snatchCancelLobby")}
+        </button>
+      </div>
+    );
+  }
+
   if (phase.kind === "waiting" || phase.kind === "staking") {
     return (
       <div className="mx-auto max-w-lg space-y-6">
-        <div className="border border-[color:var(--line)] bg-[color:var(--surface)] px-5 py-7">
-          <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
+        <div className="border border-[color:var(--line)] bg-[color:var(--surface)] px-5 py-7 text-center">
+          <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--fog)]">
             {phase.kind === "waiting"
-              ? t("snatchWaiting")
+              ? t("snatchSearching")
               : t("snatchLockStakes")}
           </p>
-          <p className="mt-3 font-display text-4xl tracking-[0.04em] text-[color:var(--accent)]">
-            {phase.match.roomCode}
-          </p>
-          <p className="mt-4 text-sm text-[color:var(--muted)]">
-            {t("snatchSeat")} {phase.seat.toUpperCase()} · {t("snatchStatus")}{" "}
-            {phase.match.status}
-            {phase.match.playerB
-              ? ` · ${t("snatchOpponentSeated")}`
-              : ` · ${t("snatchWaitingOpponent")}`}
+          <p className="mt-4 font-display text-3xl tracking-[0.06em] text-[color:var(--accent)]">
+            {phase.kind === "waiting"
+              ? t("snatchSearchingHint")
+              : t("snatchOpponentSeated")}
           </p>
         </div>
-
-        {phase.kind === "waiting" && !phase.match.playerB && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void onSimulateFromWaiting()}
-            className="w-full border border-[color:var(--line)] px-4 py-4 text-sm font-semibold text-[color:var(--ink)] transition hover:border-[color:var(--accent)] hover:text-[color:var(--accent)] disabled:opacity-50"
-          >
-            {phase.session.mode === "mock"
-              ? t("snatchSimulate")
-              : t("snatchStillWaiting")}
-          </button>
-        )}
 
         {(phase.kind === "staking" || phase.match.playerB) && (
           <button
@@ -687,7 +706,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         <button
           type="button"
           onClick={() => void loadSession()}
-          className="text-sm text-[color:var(--muted)] underline-offset-4 hover:text-[color:var(--accent)] hover:underline"
+          className="text-sm text-[color:var(--fog)] underline-offset-4 hover:text-[color:var(--accent)] hover:underline"
         >
           {t("snatchCancelLobby")}
         </button>
@@ -713,7 +732,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
             </span>
           ) : null}
           {vipPrefOn || vipActive ? (
-            <span className="bg-[color:var(--ink)] px-2.5 py-1 text-[11px] font-bold tracking-wide text-[color:var(--bg-0)]">
+            <span className="bg-[color:var(--steel)] px-2.5 py-1 text-[11px] font-bold tracking-wide text-[color:var(--bone)]">
               {t("prestigeVipBadge")}
               {vipPrefOn
                 ? ` · +${formatDurationSeconds(VIP_ENTRY_FEE_T, locale)}`
@@ -736,7 +755,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         <p className="relative mt-2 font-display text-5xl tracking-[0.05em] text-[color:var(--accent)]">
           {formatDurationSeconds(session.stakeT, locale)}
         </p>
-        <p className="relative mt-2 font-mono text-sm tabular-nums text-[color:var(--muted)]">
+        <p className="relative mt-2 font-mono text-sm tabular-nums text-[color:var(--fog)]">
           {t("snatchPot")}: {formatDurationSeconds(session.stakeT * 2, locale)}
         </p>
 
@@ -823,7 +842,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         <p className="eyebrow">{t("snatchRequirements")}</p>
         <ul className="panel divide-y divide-[color:var(--line)] text-sm">
           <li className="flex items-center justify-between px-4 py-3">
-            <span className="text-[color:var(--muted)]">
+            <span className="text-[color:var(--fog)]">
               {t("snatchRemaining")}
             </span>
             <span
@@ -834,7 +853,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
               }`}
             >
               {formatDurationSeconds(session.remainingTimeT, locale)}
-              <span className="mt-0.5 block text-[11px] text-[color:var(--muted)]">
+              <span className="mt-0.5 block text-[11px] text-[color:var(--haze)]">
                 {session.canAffordStake
                   ? t("snatchAffordOk")
                   : t("snatchTooLow")}
@@ -842,7 +861,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
             </span>
           </li>
           <li className="flex items-center justify-between px-4 py-3">
-            <span className="text-[color:var(--muted)]">{t("snatchAlive")}</span>
+            <span className="text-[color:var(--fog)]">{t("snatchAlive")}</span>
             <span
               className={
                 session.isDead
@@ -883,72 +902,20 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
             </button>
           ) : null}
           {flash ? (
-            <p className="text-xs text-[color:var(--muted)]">{flash}</p>
+            <p className="text-xs text-[color:var(--fog)]">{flash}</p>
           ) : null}
         </div>
       ) : (
         <div className="relative z-20 space-y-3 pb-14">
-          {session.mode === "mock" ? (
-            <>
-              <button
-                type="button"
-                data-testid="snatch-create-bot"
-                disabled={busy}
-                onClick={() => void onCreate(true)}
-                className="btn-primary w-full min-h-14 text-base tracking-wide"
-              >
-                {busy ? t("snatchMatching") : t("snatchCreateBot")}
-              </button>
-              <button
-                type="button"
-                data-testid="snatch-queue"
-                disabled={busy}
-                onClick={() => void onQueue()}
-                className="btn-steel w-full min-h-14"
-              >
-                {busy ? t("snatchMatching") : t("snatchQueue")}
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                data-testid="snatch-queue"
-                disabled={busy}
-                onClick={() => void onQueue()}
-                className="btn-primary w-full min-h-14 text-base tracking-wide"
-              >
-                {busy ? t("snatchMatching") : t("snatchQueue")}
-              </button>
-              <button
-                type="button"
-                data-testid="snatch-create"
-                disabled={busy}
-                onClick={() => void onCreate(false)}
-                className="btn-steel w-full min-h-14"
-              >
-                {t("snatchCreate")}
-              </button>
-            </>
-          )}
-
-          <div className="flex gap-2 pt-2">
-            <input
-              value={roomCode}
-              onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
-              placeholder={t("snatchRoomCode")}
-              maxLength={8}
-              className="min-w-0 flex-1 border border-[color:var(--line)] bg-[color:var(--surface-strong)] px-3 py-3 font-mono text-sm uppercase tracking-widest text-[color:var(--ink)] placeholder:text-[color:var(--muted)] focus:border-[color:var(--accent)] focus:outline-none"
-            />
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void onJoin()}
-              className="shrink-0 border border-[color:var(--ink)]/25 px-5 py-3 text-sm font-semibold text-[color:var(--ink)] transition hover:border-[color:var(--accent)] hover:text-[color:var(--accent)] disabled:opacity-50"
-            >
-              {t("snatchJoin")}
-            </button>
-          </div>
+          <button
+            type="button"
+            data-testid="snatch-matchmake"
+            disabled={busy}
+            onClick={() => void onMatchmake()}
+            className="btn-primary w-full min-h-14 text-base tracking-wide"
+          >
+            {busy ? t("snatchMatching") : t("snatchQueue")}
+          </button>
         </div>
       )}
 

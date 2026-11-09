@@ -81,7 +81,7 @@ function WinPips({
     <div className={`flex flex-col gap-1.5 ${you ? "" : "items-end text-right"}`}>
       <span
         className={`font-prestige text-[11px] font-semibold tracking-wide ${
-          you ? "text-[color:var(--accent)]" : "text-white/55"
+          you ? "text-[color:var(--accent)]" : "text-[color:var(--muted)]"
         }`}
       >
         {label}
@@ -99,12 +99,12 @@ function WinPips({
             className={`h-3 w-3 border ${
               i < wins
                 ? "border-[color:var(--accent)] bg-[color:var(--accent)]"
-                : "border-white/25 bg-transparent"
+                : "border-[color:var(--line)] bg-transparent"
             }`}
           />
         ))}
       </div>
-      <span className="font-mono text-xs tabular-nums text-white/70">
+      <span className="font-mono text-xs tabular-nums text-[color:var(--fog)]">
         {wins}/{ROUNDS_TO_WIN}
       </span>
     </div>
@@ -124,16 +124,16 @@ function BankMeter({
   return (
     <div className="space-y-1">
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/45">
+        <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted)]">
           {label}
         </span>
         <motion.span
           animate={tense ? { opacity: [1, 0.55, 1] } : { opacity: 1 }}
           transition={tense ? { repeat: Infinity, duration: 1.1 } : undefined}
-          className="font-mono text-lg font-semibold tabular-nums text-white"
+          className="font-mono text-lg font-semibold tabular-nums text-[color:var(--ink)]"
         >
           {bank}
-          <span className="text-white/40">/{BANK_START}</span>
+          <span className="text-[color:var(--haze)]">/{BANK_START}</span>
         </motion.span>
       </div>
       <div className="h-2 overflow-hidden bg-black/40">
@@ -462,8 +462,9 @@ export function TimeSnatchArena({
 
   return (
     <motion.div
+      data-scene="snatch"
       animate={stageShake}
-      className={`relative mx-auto flex w-full flex-col overflow-hidden border border-[color:var(--ink)]/20 bg-[color:var(--steel)] text-[color:var(--death-ink)] ${className}`}
+      className={`relative mx-auto flex w-full flex-col overflow-hidden border border-[color:var(--line)] bg-[color:var(--steel)] text-[color:var(--ink)] ${className}`}
     >
       <div
         aria-hidden
@@ -490,15 +491,15 @@ export function TimeSnatchArena({
           <p className="font-display text-2xl tracking-[0.08em] text-[color:var(--accent)]">
             {t("snatchTitle")}
           </p>
-          <p className="mt-0.5 font-mono text-[10px] uppercase tracking-[0.16em] text-white/55">
+          <p className="mt-0.5 font-mono text-[10px] uppercase tracking-[0.16em] text-[color:var(--muted)]">
             {stakeLabel} · ×{VICTORY_BASE_MULT} {t("snatchVictoryReward")}
           </p>
         </div>
         <div className="text-right">
-          <p className="text-[9px] font-semibold uppercase tracking-[0.18em] text-white/45">
+          <p className="text-[9px] font-semibold uppercase tracking-[0.18em] text-[color:var(--muted)]">
             {t("snatchRound")}
           </p>
-          <p className="font-mono text-3xl tabular-nums text-white">
+          <p className="font-mono text-3xl tabular-nums text-[color:var(--ink)]">
             {Math.max(1, match.roundNumber)}
           </p>
         </div>
@@ -530,7 +531,7 @@ export function TimeSnatchArena({
         <BankMeter bank={oppBank} label={t("snatchBankOpp")} />
       </section>
 
-      <p className="relative z-[2] px-3 pb-2 text-[10px] leading-relaxed text-white/45">
+      <p className="relative z-[2] px-3 pb-2 text-[10px] leading-relaxed text-[color:var(--muted)]">
         {t("snatchPayoutFormula", {
           base: formatDurationSeconds(previewIfWin.baseVictory, locale),
           bonus: formatDurationSeconds(previewIfWin.bankBonus, locale),
@@ -544,12 +545,12 @@ export function TimeSnatchArena({
             <motion.p
               animate={{ opacity: [0.55, 1, 0.55] }}
               transition={{ repeat: Infinity, duration: 1.6 }}
-              className="text-center text-[10px] font-semibold uppercase tracking-[0.2em] text-white/55"
+              className="text-center text-[10px] font-semibold uppercase tracking-[0.2em] text-[color:var(--muted)]"
             >
               {myPending ? t("snatchCommitLocked") : t("snatchChooseCommit")}
             </motion.p>
             <label className="block">
-              <span className="text-[10px] uppercase tracking-[0.14em] text-white/50">
+              <span className="text-[10px] uppercase tracking-[0.14em] text-[color:var(--muted)]">
                 {t("snatchCommitAmount")} (1–{commitMax})
               </span>
               <div className="mt-1.5 flex gap-2">
@@ -574,7 +575,7 @@ export function TimeSnatchArena({
                   value={commitStr}
                   disabled={busy || myPending || commitMax < 1}
                   onChange={(e) => setCommitStr(e.target.value)}
-                  className="w-16 border border-white/20 bg-black/40 px-2 py-2 font-mono text-sm text-white outline-none focus:border-[color:var(--accent)]"
+                  className="w-16 border border-[color:var(--line)] bg-black/40 px-2 py-2 font-mono text-sm text-[color:var(--ink)] outline-none focus:border-[color:var(--accent)]"
                 />
               </div>
             </label>
@@ -590,7 +591,7 @@ export function TimeSnatchArena({
                       setCommitStr(String(n));
                       playSnatchSfx("tick");
                     }}
-                    className="min-h-9 border border-white/15 bg-black/30 font-mono text-xs text-white/80 disabled:opacity-40"
+                    className="min-h-9 border border-[color:var(--line)] bg-black/30 font-mono text-xs text-[color:var(--fog)] disabled:opacity-40"
                   >
                     {n}
                   </button>
@@ -616,7 +617,7 @@ export function TimeSnatchArena({
             >
               <motion.span
                 aria-hidden
-                className="pointer-events-none absolute inset-0 bg-white/20"
+                className="pointer-events-none absolute inset-0 bg-[color:var(--fog)]/20"
                 animate={{ x: ["-120%", "120%"] }}
                 transition={{ repeat: Infinity, duration: 2.4, ease: "linear" }}
               />
@@ -637,7 +638,7 @@ export function TimeSnatchArena({
           </p>
         ) : null}
 
-        <p className="text-center text-[10px] leading-relaxed text-white/40">
+        <p className="text-center text-[10px] leading-relaxed text-[color:var(--haze)]">
           {t("snatchLegend")}
         </p>
       </div>
@@ -664,7 +665,7 @@ export function TimeSnatchArena({
                   key={suspenseTick}
                   initial={{ opacity: 0, scale: 0.9 }}
                   animate={{ opacity: 1, scale: 1 }}
-                  className="font-display text-3xl tracking-[0.28em] text-white/90"
+                  className="font-display text-3xl tracking-[0.28em] text-[color:var(--ink)]"
                 >
                   {phase === "locking"
                     ? t("snatchCinemaLock")
@@ -690,7 +691,7 @@ export function TimeSnatchArena({
                 initial={{ opacity: 0 }}
                 animate={{ opacity: [0, 1, 0] }}
                 transition={{ duration: 0.38 }}
-                className="font-display text-5xl tracking-[0.3em] text-white"
+                className="font-display text-5xl tracking-[0.3em] text-[color:var(--ink)]"
               >
                 …
               </motion.p>
@@ -714,12 +715,12 @@ export function TimeSnatchArena({
                   initial={{ scale: 2.2, y: -56, opacity: 0, rotate: -6 }}
                   animate={{ scale: 1, y: 0, opacity: 1, rotate: 0 }}
                   transition={{ type: "spring", stiffness: 420, damping: 14 }}
-                  className="border border-white/20 bg-[color:var(--accent)]/30 py-6 text-center shadow-[0_0_40px_rgba(196,30,58,0.35)]"
+                  className="border border-[color:var(--line)] bg-[color:var(--accent)]/30 py-6 text-center shadow-[0_0_40px_rgba(196,30,58,0.35)]"
                 >
-                  <p className="text-[10px] uppercase tracking-[0.18em] text-white/50">
+                  <p className="text-[10px] uppercase tracking-[0.18em] text-[color:var(--muted)]">
                     {t("snatchYou")}
                   </p>
-                  <p className="mt-1 font-display text-6xl tabular-nums text-white">
+                  <p className="mt-1 font-display text-6xl tabular-nums text-[color:var(--ink)]">
                     {displayYou ?? "?"}
                   </p>
                 </motion.div>
@@ -730,7 +731,7 @@ export function TimeSnatchArena({
                       : {}
                   }
                   transition={{ duration: 0.55 }}
-                  className="text-center font-display text-3xl text-white/70"
+                  className="text-center font-display text-3xl text-[color:var(--fog)]"
                 >
                   VS
                 </motion.p>
@@ -744,12 +745,12 @@ export function TimeSnatchArena({
                     damping: 14,
                     delay: 0.05,
                   }}
-                  className="border border-white/20 bg-white/10 py-6 text-center"
+                  className="border border-[color:var(--line)] bg-[color:var(--surface)] py-6 text-center"
                 >
-                  <p className="text-[10px] uppercase tracking-[0.18em] text-white/50">
+                  <p className="text-[10px] uppercase tracking-[0.18em] text-[color:var(--muted)]">
                     {t("snatchOppB")}
                   </p>
-                  <p className="mt-1 font-display text-6xl tabular-nums text-white">
+                  <p className="mt-1 font-display text-6xl tabular-nums text-[color:var(--ink)]">
                     {displayOpp ?? "?"}
                   </p>
                 </motion.div>
@@ -763,7 +764,7 @@ export function TimeSnatchArena({
                 transition={springSoft}
                 className={`mt-8 border px-5 py-3 font-display text-3xl tracking-[0.12em] ${
                   reveal.result === "tie"
-                    ? "border-white/30 text-white"
+                    ? "border-[color:var(--line)] text-[color:var(--ink)]"
                     : (seat === "a" && reveal.result === "a_wins") ||
                         (seat === "b" && reveal.result === "b_wins")
                       ? "border-[color:var(--gain)] bg-[color:var(--gain)]/25 text-[color:var(--gain)]"
@@ -796,11 +797,11 @@ export function TimeSnatchArena({
                 won
                   ? "border-[color:var(--gain)] bg-[color:var(--gain)]/20"
                   : drew
-                    ? "border-white/30 bg-white/10"
+                    ? "border-[color:var(--line)] bg-[color:var(--surface)]"
                     : "border-[color:var(--accent)] bg-[color:var(--accent)]/25"
               }`}
             >
-              <p className="font-display text-5xl tracking-[0.08em] text-white">
+              <p className="font-display text-5xl tracking-[0.08em] text-[color:var(--ink)]">
                 {won
                   ? t("snatchVictory")
                   : drew
@@ -809,18 +810,18 @@ export function TimeSnatchArena({
               </p>
 
               {won && payoutPreview ? (
-                <div className="mt-5 space-y-2 border border-white/15 bg-black/35 px-3 py-3 text-left font-mono text-[12px] text-white/90">
+                <div className="mt-5 space-y-2 border border-[color:var(--line)] bg-black/35 px-3 py-3 text-left font-mono text-[12px] text-[color:var(--ink)]">
                   <p className="flex justify-between gap-2">
-                    <span className="text-white/55">{t("snatchVictoryReward")}</span>
+                    <span className="text-[color:var(--muted)]">{t("snatchVictoryReward")}</span>
                     <span>
                       +{formatDurationSeconds(payoutPreview.baseVictory, locale)}
-                      <span className="text-white/40"> (×{VICTORY_BASE_MULT})</span>
+                      <span className="text-[color:var(--haze)]"> (×{VICTORY_BASE_MULT})</span>
                     </span>
                   </p>
                   <p className="flex justify-between gap-2">
-                    <span className="text-white/55">
+                    <span className="text-[color:var(--muted)]">
                       {t("snatchBankKeepBonus")}
-                      <span className="text-white/35">
+                      <span className="text-[color:var(--haze)]">
                         {" "}
                         ({bankPct(payoutPreview.bankKept)}%)
                       </span>
@@ -834,7 +835,7 @@ export function TimeSnatchArena({
                       +{formatDurationSeconds(payoutPreview.bankBonus, locale)}
                     </motion.span>
                   </p>
-                  <p className="flex justify-between gap-2 border-t border-white/15 pt-2 text-sm font-semibold text-[color:var(--gain)]">
+                  <p className="flex justify-between gap-2 border-t border-[color:var(--line)] pt-2 text-sm font-semibold text-[color:var(--gain)]">
                     <span>{t("snatchPayoutTotal")}</span>
                     <span>
                       +{formatDurationSeconds(payoutPreview.lifeWon, locale)}
@@ -842,7 +843,7 @@ export function TimeSnatchArena({
                   </p>
                 </div>
               ) : (
-                <p className="mt-3 font-prestige text-base text-white/90">
+                <p className="mt-3 font-prestige text-base text-[color:var(--ink)]">
                   {drew ? t("snatchDrawRefund") : t("snatchLoseStake")}
                 </p>
               )}

@@ -7,7 +7,10 @@ export default function SnatchPage() {
   const { t } = useI18n();
 
   return (
-    <div className="relative px-3 pb-6 pt-5 sm:px-4">
+    <div
+      data-scene="snatch"
+      className="relative px-3 pb-6 pt-5 sm:px-4"
+    >
       <div className="relative mb-5">
         <p className="eyebrow text-[color:var(--accent)]">ARENA</p>
         <p className="mt-1 font-display text-6xl tracking-[0.06em] text-[color:var(--ink)]">
@@ -16,7 +19,7 @@ export default function SnatchPage() {
         <h1 className="mt-2 font-prestige text-base font-medium leading-snug text-[color:var(--ink)]">
           {t("snatchHeadline")}
         </h1>
-        <p className="mt-2 max-w-[22rem] text-sm leading-relaxed text-[color:var(--muted)]">
+        <p className="mt-2 max-w-[22rem] text-sm leading-relaxed text-[color:var(--fog)]">
           {t("snatchLead")}
         </p>
       </div>
