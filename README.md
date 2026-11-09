@@ -32,10 +32,11 @@ No real secrets in the repo. Missing URL/anon key → mock mode (see below).
 
 ### Auth & RLS (live Supabase)
 
-- Player RPCs (`apply_life_drain`, `buy_asset` / `sell_asset`, Time Snatch create/join/lock/settle) take identity from **`auth.uid()`** — never from client-supplied user ids.
-- `settle_time_snatch_match` requires the caller to be a match participant and **derives the winner from match HP/damage** (optional combat sync first). It does not accept a client-chosen winner id.
-- RLS is enabled on `profiles`, `user_assets`, `market_prices`, `asset_rankings`, and snatch tables (own-row / readable / participant-scoped as documented in `sql/01_schema.sql` + `sql/04_time_snatch.sql`).
-- **Service-role-only path:** `update-asset-rankings` Edge Function + `sql/03_cron_update_asset_rankings.sql` rewrite `market_prices` / `asset_rankings` (no authenticated write policies).
+- Player RPCs (`apply_life_drain`, `buy_asset` / `sell_asset`, Time Snatch create/join/lock/command/settle) take identity from **`auth.uid()`** — never from client-supplied user ids.
+- Authenticated clients may **SELECT** own `profiles` / `user_assets` and **UPDATE `display_name` only**. Life fields (`remaining_time_t`, `is_dead`, `last_calculated_at`) and holdings writes are **SECURITY DEFINER RPC-only** (column grants + trigger).
+- `submit_time_snatch_command` stores each seat’s command; the server resolves RPS and updates HP/damage. `settle_time_snatch_match` pays from that persisted state only — no client combat or winner payloads.
+- RLS is enabled on `profiles`, `user_assets`, `market_prices`, `asset_rankings`, and snatch tables (see `sql/01_schema.sql` + `sql/04_time_snatch.sql`).
+- **Service-role-only path:** `update-asset-rankings` Edge Function + `sql/03_cron_update_asset_rankings.sql` rewrite `market_prices` / `asset_rankings`.
 
 ## Mock vs live
 
@@ -50,7 +51,8 @@ No real secrets in the repo. Missing URL/anon key → mock mode (see below).
 | `POST /api/snatch/join` | Room code → seat B + lock | `join_time_snatch_match` |
 | `POST /api/snatch/queue` | Instant bot opponent, stakes locked | Join oldest waiting or create |
 | `POST /api/snatch/lock` | Deduct stake in-process | `lock_time_snatch_stake` |
-| `POST /api/snatch/settle` | Pay pot / refund in-process | `settle_time_snatch_match` |
+| `POST /api/snatch/command` | Submit command; server resolves RPS | `submit_time_snatch_command` |
+| `POST /api/snatch/settle` | Pay pot / refund from stored HP | `settle_time_snatch_match` |
 | Snatch arena sync | Local broadcast bus + bot commands | Supabase Realtime `time-snatch:<id>` |
 
 **Real trades need the SQL RPCs.** The UI and `/api/trade` document that; mock mode only mirrors `src/lib/tradeAssets.ts` math in-process (not durable). Apply `sql/05_trade_assets.sql` before relying on live buys/sells.
@@ -82,6 +84,7 @@ Run against your Supabase/Postgres project in this order:
 | `app/api/snatch/join/route.ts` | Join by room code |
 | `app/api/snatch/queue/route.ts` | Open queue matchmaking |
 | `app/api/snatch/lock/route.ts` | Lock 1,800T stake |
+| `app/api/snatch/command/route.ts` | Submit duel command (server RPS) |
 | `app/api/snatch/settle/route.ts` | Pay pot / refund |
 | `src/components/LifeTimer.tsx` | Countdown / TIME UP overlay |
 | `src/components/LifeTimerGate.tsx` | Mount sync → LifeTimer |

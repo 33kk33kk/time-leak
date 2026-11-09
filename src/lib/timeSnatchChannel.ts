@@ -16,7 +16,6 @@ import {
   MATCH_DURATION_MS,
   MATCH_LIFE_START,
   SNATCH_STAKE_T,
-  applyRoundDamage,
   buildEndsAtMs,
   decideMatchOutcome,
   isSnatchCommand,
@@ -178,6 +177,7 @@ export function connectTimeSnatchRoom(args: JoinRoomArgs): TimeSnatchRoom {
     },
   });
 
+  /** UI-only clash flash. HP / settle come from submit_time_snatch_command RPC. */
   const tryResolveRound = async () => {
     if (state.status !== "active") return;
     if (!state.pendingCommandA || !state.pendingCommandB) return;
@@ -186,50 +186,12 @@ export function connectTimeSnatchRoom(args: JoinRoomArgs): TimeSnatchRoom {
       state.pendingCommandA,
       state.pendingCommandB
     );
-    const nextLives = applyRoundDamage(state, resolution);
-    const nowMs = Date.now();
-    const withLives = mergeState(state, {
-      ...nextLives,
+    state = mergeState(state, {
       lastResolution: resolution,
       pendingCommandA: null,
       pendingCommandB: null,
-      roundNumber: state.roundNumber + 1,
     });
-
-    const outcome = decideMatchOutcome(
-      {
-        matchLifeA: withLives.matchLifeA,
-        matchLifeB: withLives.matchLifeB,
-        damageDealtA: withLives.damageDealtA,
-        damageDealtB: withLives.damageDealtB,
-        startedAtMs: withLives.startedAtMs,
-        endsAtMs: withLives.endsAtMs,
-        nowMs,
-      }
-    );
-
-    if (outcome) {
-      const winnerId =
-        outcome === "a"
-          ? withLives.playerA
-          : outcome === "b"
-            ? withLives.playerB
-            : null;
-      state = mergeState(withLives, {
-        status: "settled",
-        outcome,
-        winnerId,
-      });
-    } else {
-      state = withLives;
-    }
-
     emit();
-    await channel.send({
-      type: "broadcast",
-      event: EVENT_STATE,
-      payload: state,
-    });
   };
 
   channel.on("broadcast", { event: EVENT_STATE }, ({ payload }) => {
@@ -301,7 +263,7 @@ export function connectTimeSnatchRoom(args: JoinRoomArgs): TimeSnatchRoom {
         handlers.onError?.("invalid command");
         return;
       }
-      // Local optimistic mark
+      // Local optimistic mark for UI latency.
       if (seat === "a") {
         state = mergeState(state, { pendingCommandA: command });
       } else {
@@ -313,6 +275,68 @@ export function connectTimeSnatchRoom(args: JoinRoomArgs): TimeSnatchRoom {
         event: EVENT_COMMAND,
         payload: { seat, command, userId, matchId },
       });
+
+      // Authoritative combat: server stores the command and resolves RPS.
+      if (supabase.rpc) {
+        const { data, error } = await rpcSubmitCommand(
+          supabase,
+          matchId,
+          command
+        );
+        if (error) {
+          handlers.onError?.(error.message);
+          return;
+        }
+        const row = (
+          Array.isArray(data) ? data[0] : data
+        ) as Record<string, unknown> | null;
+        if (row) {
+          const matchLifeA = Number(row.match_life_a ?? state.matchLifeA);
+          const matchLifeB = Number(row.match_life_b ?? state.matchLifeB);
+          const damageDealtA = Number(
+            row.damage_dealt_a ?? state.damageDealtA
+          );
+          const damageDealtB = Number(
+            row.damage_dealt_b ?? state.damageDealtB
+          );
+          const roundNumber = Number(row.round_number ?? state.roundNumber);
+          const patch: Partial<ArenaSyncState> = {
+            matchLifeA,
+            matchLifeB,
+            damageDealtA,
+            damageDealtB,
+            roundNumber,
+            pendingCommandA: null,
+            pendingCommandB: null,
+          };
+          const outcome = decideMatchOutcome({
+            matchLifeA,
+            matchLifeB,
+            damageDealtA,
+            damageDealtB,
+            startedAtMs: state.startedAtMs,
+            endsAtMs: state.endsAtMs,
+            nowMs: Date.now(),
+          });
+          if (outcome) {
+            patch.status = "settled";
+            patch.outcome = outcome;
+            patch.winnerId =
+              outcome === "a"
+                ? state.playerA
+                : outcome === "b"
+                  ? state.playerB
+                  : null;
+          }
+          state = mergeState(state, patch);
+          emit();
+          await channel.send({
+            type: "broadcast",
+            event: EVENT_STATE,
+            payload: state,
+          });
+        }
+      }
     },
     async publishState(patch = {}) {
       if (
@@ -405,46 +429,25 @@ export async function rpcLockStake(
   });
 }
 
-export type SettleCombatSnapshot = {
-  matchLifeA: number;
-  matchLifeB: number;
-  damageDealtA: number;
-  damageDealtB: number;
-  roundNumber: number;
-};
-
-/**
- * Settle via RPC. Pass combat so the server can sync match state and derive
- * the winner — never send a client-chosen winner id.
- */
-export async function rpcSettleMatch(
+/** Submit a duel command; server resolves damage when both seats have played. */
+export async function rpcSubmitCommand(
   supabase: SupabaseClientLike,
   matchId: string,
-  combat?: SettleCombatSnapshot
+  command: SnatchCommand
 ) {
   if (!supabase.rpc) throw new Error("supabase.rpc unavailable");
+  return supabase.rpc("submit_time_snatch_command", {
+    p_match_id: matchId,
+    p_command: command,
+  });
+}
 
-  if (combat) {
-    const sync = await supabase.rpc("sync_time_snatch_combat", {
-      p_match_id: matchId,
-      p_match_life_a: combat.matchLifeA,
-      p_match_life_b: combat.matchLifeB,
-      p_damage_dealt_a: combat.damageDealtA,
-      p_damage_dealt_b: combat.damageDealtB,
-      p_round_number: combat.roundNumber,
-    });
-    if (sync.error) {
-      // Mock client has no sync RPC — fold combat into the settle API call.
-      if (/unsupported/i.test(sync.error.message ?? "")) {
-        return supabase.rpc("settle_time_snatch_match", {
-          p_match_id: matchId,
-          p_combat: combat,
-        });
-      }
-      return sync;
-    }
-  }
-
+/** Settle via RPC. Winner is derived only from persisted match HP/damage. */
+export async function rpcSettleMatch(
+  supabase: SupabaseClientLike,
+  matchId: string
+) {
+  if (!supabase.rpc) throw new Error("supabase.rpc unavailable");
   return supabase.rpc("settle_time_snatch_match", {
     p_match_id: matchId,
   });

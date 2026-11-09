@@ -177,22 +177,48 @@ export function createMockSnatchClient(
         };
       }
 
+      if (fn === "submit_time_snatch_command") {
+        const res = await fetch("/api/snatch/command", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            matchId: args?.p_match_id ?? opts.matchId,
+            command: args?.p_command,
+          }),
+        });
+        const json = (await res.json()) as {
+          match?: Record<string, unknown>;
+          error?: string;
+        };
+        if (!res.ok) {
+          return {
+            data: null as T,
+            error: { message: json.error ?? "command failed" },
+          };
+        }
+        const m = json.match!;
+        return {
+          data: {
+            match_life_a: m.matchLifeA,
+            match_life_b: m.matchLifeB,
+            damage_dealt_a: m.damageDealtA,
+            damage_dealt_b: m.damageDealtB,
+            round_number: m.roundNumber,
+            status: m.status,
+            player_a: m.playerA,
+            player_b: m.playerB,
+            winner_id: m.winnerId,
+          } as T,
+          error: null,
+        };
+      }
+
       if (fn === "settle_time_snatch_match") {
-        const combat = args?.p_combat as
-          | {
-              matchLifeA?: number;
-              matchLifeB?: number;
-              damageDealtA?: number;
-              damageDealtB?: number;
-              roundNumber?: number;
-            }
-          | undefined;
         const res = await fetch("/api/snatch/settle", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             matchId: args?.p_match_id ?? opts.matchId,
-            combat: combat ?? undefined,
           }),
         });
         const json = (await res.json()) as {

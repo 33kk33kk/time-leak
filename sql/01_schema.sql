@@ -3,6 +3,8 @@
 -- RLS is enabled below. Ranking / market batch writes use the service role
 -- (see sql/03_cron_update_asset_rankings.sql and the update-asset-rankings
 -- Edge Function) — those paths bypass RLS by design.
+-- Life balance and holdings are RPC-only (SECURITY DEFINER); clients may not
+-- write remaining_time_t / is_dead / last_calculated_at or user_assets.
 
 -- profiles: one row per authenticated user
 create table if not exists public.profiles (
@@ -74,27 +76,22 @@ create policy profiles_select_own on public.profiles
   for select to authenticated
   using (auth.uid() = id);
 
+-- Self-update allowed only for display_name (column privileges below).
 drop policy if exists profiles_update_own on public.profiles;
-create policy profiles_update_own on public.profiles
+drop policy if exists profiles_update_display_name on public.profiles;
+create policy profiles_update_display_name on public.profiles
   for update to authenticated
   using (auth.uid() = id)
   with check (auth.uid() = id);
 
+-- Holdings: read own rows only. INSERT/UPDATE only via buy_asset / sell_asset.
 drop policy if exists user_assets_select_own on public.user_assets;
 create policy user_assets_select_own on public.user_assets
   for select to authenticated
   using (auth.uid() = user_id);
 
 drop policy if exists user_assets_insert_own on public.user_assets;
-create policy user_assets_insert_own on public.user_assets
-  for insert to authenticated
-  with check (auth.uid() = user_id);
-
 drop policy if exists user_assets_update_own on public.user_assets;
-create policy user_assets_update_own on public.user_assets
-  for update to authenticated
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
 
 drop policy if exists market_prices_select_authenticated on public.market_prices;
 create policy market_prices_select_authenticated on public.market_prices
@@ -106,8 +103,55 @@ create policy asset_rankings_select_authenticated on public.asset_rankings
   for select to authenticated
   using (true);
 
--- market_prices / asset_rankings writes: service role only (Edge Function /
--- pg_cron). No insert/update/delete policies for authenticated.
+-- Column privileges: authenticated cannot touch life-balance columns or holdings writes.
+revoke all on table public.profiles from authenticated;
+grant select on table public.profiles to authenticated;
+grant update (display_name) on table public.profiles to authenticated;
+
+revoke all on table public.user_assets from authenticated;
+grant select on table public.user_assets to authenticated;
+
+revoke all on table public.market_prices from authenticated;
+grant select on table public.market_prices to authenticated;
+
+revoke all on table public.asset_rankings from authenticated;
+grant select on table public.asset_rankings to authenticated;
+
+-- Belt-and-suspenders: block authenticated/anon from mutating life columns even
+-- if grants slip. SECURITY DEFINER RPCs run as function owner and may update.
+create or replace function public.profiles_protect_life_columns()
+returns trigger
+language plpgsql
+security invoker
+set search_path = public
+as $$
+begin
+  if tg_op = 'UPDATE'
+     and (
+       new.remaining_time_t is distinct from old.remaining_time_t
+       or new.is_dead is distinct from old.is_dead
+       or new.last_calculated_at is distinct from old.last_calculated_at
+       or new.id is distinct from old.id
+       or new.created_at is distinct from old.created_at
+     )
+     and current_user in ('authenticated', 'anon') then
+    raise exception 'life balance fields are RPC-only'
+      using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists profiles_protect_life_columns on public.profiles;
+create trigger profiles_protect_life_columns
+  before update on public.profiles
+  for each row
+  execute function public.profiles_protect_life_columns();
+
+comment on table public.profiles is
+  'Player profile. Authenticated may SELECT own row and UPDATE display_name only; life fields via SECURITY DEFINER RPCs.';
+comment on table public.user_assets is
+  'Holdings. Authenticated SELECT own rows only; mutations via buy_asset / sell_asset RPCs.';
 comment on table public.asset_rankings is
   'Leaderboard snapshot. Readable by authenticated; rewritten only by service-role ranking batch.';
 comment on table public.market_prices is

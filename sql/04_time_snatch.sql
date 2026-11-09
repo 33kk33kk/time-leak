@@ -73,13 +73,15 @@ create table if not exists public.time_snatch_rounds (
 create index if not exists time_snatch_rounds_match_id_idx
   on public.time_snatch_rounds (match_id);
 
--- Drop legacy overloads that trusted client-supplied user / winner ids.
+-- Drop legacy overloads that trusted client-supplied user / winner / combat ids.
 drop function if exists public.create_time_snatch_match(uuid, text);
 drop function if exists public.join_time_snatch_match(uuid, uuid);
 drop function if exists public.lock_time_snatch_stake(uuid, uuid);
 drop function if exists public.settle_time_snatch_match(uuid, uuid);
 drop function if exists public.settle_time_snatch_match(uuid);
+drop function if exists public.sync_time_snatch_combat(uuid, int, int, int, int, int);
 drop function if exists public.record_time_snatch_round(uuid, int, text, text, text, int, int);
+drop function if exists public.submit_time_snatch_command(uuid, text);
 
 -- ---------------------------------------------------------------------------
 -- create_time_snatch_match — host opens a waiting room (caller = auth.uid())
@@ -443,22 +445,16 @@ end;
 $$;
 
 comment on function public.settle_time_snatch_match(uuid) is
-  'Participant-only settle. Winner from match HP/damage; pot 2×stake or draw refund.';
+  'Participant-only settle. Winner from persisted match HP/damage only; pot 2×stake or draw refund.';
 
 -- ---------------------------------------------------------------------------
--- sync_time_snatch_combat — participant writes absolute HP/damage snapshot
--- Used before settle so the winner can be derived from match state (not a
--- client-chosen winner id). Prefer record_time_snatch_round when available.
+-- submit_time_snatch_command — store caller's command; server resolves round
+-- Damage / HP are computed here (SNATCH>CHARGE, GUARD>SNATCH, CHARGE>GUARD).
+-- Clients never supply combat totals or winners.
 -- ---------------------------------------------------------------------------
-drop function if exists public.sync_time_snatch_combat(uuid, int, int, int, int, int);
-
-create or replace function public.sync_time_snatch_combat(
+create or replace function public.submit_time_snatch_command(
   p_match_id uuid,
-  p_match_life_a int,
-  p_match_life_b int,
-  p_damage_dealt_a int,
-  p_damage_dealt_b int,
-  p_round_number int
+  p_command text
 )
 returns public.time_snatch_matches
 language plpgsql
@@ -468,82 +464,23 @@ as $$
 declare
   v_caller uuid := auth.uid();
   v_match public.time_snatch_matches;
-begin
-  if v_caller is null then
-    raise exception 'not authenticated' using errcode = '28000';
-  end if;
-
-  select * into v_match
-  from public.time_snatch_matches
-  where id = p_match_id
-  for update;
-
-  if not found then
-    raise exception 'match % not found', p_match_id using errcode = 'P0002';
-  end if;
-
-  if v_caller is distinct from v_match.player_a
-     and v_caller is distinct from v_match.player_b then
-    raise exception 'user % is not a participant in match %',
-      v_caller, p_match_id
-      using errcode = '42501';
-  end if;
-
-  if v_match.status <> 'active' then
-    raise exception 'match % is not active' using errcode = 'P0001';
-  end if;
-
-  if p_match_life_a is null or p_match_life_a < 0
-     or p_match_life_b is null or p_match_life_b < 0
-     or p_damage_dealt_a is null or p_damage_dealt_a < 0
-     or p_damage_dealt_b is null or p_damage_dealt_b < 0
-     or p_round_number is null or p_round_number < 0 then
-    raise exception 'invalid combat snapshot' using errcode = '22023';
-  end if;
-
-  update public.time_snatch_matches
-  set match_life_a = p_match_life_a,
-      match_life_b = p_match_life_b,
-      damage_dealt_a = p_damage_dealt_a,
-      damage_dealt_b = p_damage_dealt_b,
-      round_number = p_round_number
-  where id = p_match_id
-  returning * into v_match;
-
-  return v_match;
-end;
-$$;
-
-comment on function public.sync_time_snatch_combat(uuid, int, int, int, int, int) is
-  'Participant-only absolute combat sync so settle can derive the winner from match state.';
-
-revoke all on function public.sync_time_snatch_combat(uuid, int, int, int, int, int) from public;
-grant execute on function public.sync_time_snatch_combat(uuid, int, int, int, int, int) to authenticated;
-
--- ---------------------------------------------------------------------------
--- record_time_snatch_round — persist resolved commands + update match HP
--- ---------------------------------------------------------------------------
-create or replace function public.record_time_snatch_round(
-  p_match_id uuid,
-  p_round_number int,
-  p_command_a text,
-  p_command_b text,
-  p_result text,
-  p_damage_to_a int,
-  p_damage_to_b int
-)
-returns public.time_snatch_matches
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  v_caller uuid := auth.uid();
-  v_match public.time_snatch_matches;
+  v_round public.time_snatch_rounds;
+  v_round_number int;
+  v_cmd_a text;
+  v_cmd_b text;
+  v_result text;
+  v_damage_to_a int := 0;
+  v_damage_to_b int := 0;
   v_now timestamptz := now();
+  v_is_a boolean;
+  v_is_b boolean;
 begin
   if v_caller is null then
     raise exception 'not authenticated' using errcode = '28000';
+  end if;
+
+  if p_command is null or p_command not in ('SNATCH', 'GUARD', 'CHARGE') then
+    raise exception 'invalid command' using errcode = '22023';
   end if;
 
   select * into v_match
@@ -555,8 +492,10 @@ begin
     raise exception 'match % not found', p_match_id using errcode = 'P0002';
   end if;
 
-  if v_caller is distinct from v_match.player_a
-     and v_caller is distinct from v_match.player_b then
+  v_is_a := v_match.player_a = v_caller;
+  v_is_b := v_match.player_b = v_caller;
+
+  if not v_is_a and not v_is_b then
     raise exception 'user % is not a participant in match %',
       v_caller, p_match_id
       using errcode = '42501';
@@ -566,37 +505,114 @@ begin
     raise exception 'match % is not active' using errcode = 'P0001';
   end if;
 
-  insert into public.time_snatch_rounds (
-    match_id, round_number, command_a, command_b,
-    result, damage_to_a, damage_to_b, resolved_at
-  )
-  values (
-    p_match_id, p_round_number, p_command_a, p_command_b,
-    p_result, p_damage_to_a, p_damage_to_b, v_now
-  )
-  on conflict (match_id, round_number) do update
-  set command_a = excluded.command_a,
-      command_b = excluded.command_b,
-      result = excluded.result,
-      damage_to_a = excluded.damage_to_a,
-      damage_to_b = excluded.damage_to_b,
-      resolved_at = excluded.resolved_at;
+  v_round_number := greatest(v_match.round_number, 1);
 
-  update public.time_snatch_matches
-  set match_life_a = greatest(0, match_life_a - p_damage_to_a),
-      match_life_b = greatest(0, match_life_b - p_damage_to_b),
-      damage_dealt_a = damage_dealt_a + p_damage_to_b,
-      damage_dealt_b = damage_dealt_b + p_damage_to_a,
-      round_number = p_round_number
-  where id = p_match_id
-  returning * into v_match;
+  select * into v_round
+  from public.time_snatch_rounds
+  where match_id = p_match_id
+    and round_number = v_round_number
+  for update;
+
+  if not found then
+    insert into public.time_snatch_rounds (match_id, round_number)
+    values (p_match_id, v_round_number)
+    returning * into v_round;
+  end if;
+
+  if v_round.resolved_at is not null then
+    -- Advance to next open round if current already resolved.
+    v_round_number := v_round_number + 1;
+    insert into public.time_snatch_rounds (match_id, round_number)
+    values (p_match_id, v_round_number)
+    on conflict (match_id, round_number) do nothing;
+
+    select * into v_round
+    from public.time_snatch_rounds
+    where match_id = p_match_id
+      and round_number = v_round_number
+    for update;
+  end if;
+
+  if v_is_a then
+    if v_round.command_a is not null then
+      raise exception 'command already submitted for this round'
+        using errcode = 'P0001';
+    end if;
+    update public.time_snatch_rounds
+    set command_a = p_command
+    where id = v_round.id
+    returning * into v_round;
+  else
+    if v_round.command_b is not null then
+      raise exception 'command already submitted for this round'
+        using errcode = 'P0001';
+    end if;
+    update public.time_snatch_rounds
+    set command_b = p_command
+    where id = v_round.id
+    returning * into v_round;
+  end if;
+
+  v_cmd_a := v_round.command_a;
+  v_cmd_b := v_round.command_b;
+
+  -- Both commands in → server resolves (never trust client damage).
+  if v_cmd_a is not null and v_cmd_b is not null then
+    if v_cmd_a = v_cmd_b then
+      v_result := 'tie';
+      v_damage_to_a := 0;
+      v_damage_to_b := 0;
+    elsif (v_cmd_a = 'SNATCH' and v_cmd_b = 'CHARGE')
+       or (v_cmd_a = 'GUARD' and v_cmd_b = 'SNATCH')
+       or (v_cmd_a = 'CHARGE' and v_cmd_b = 'GUARD') then
+      v_result := 'a_wins';
+      v_damage_to_a := 0;
+      v_damage_to_b := 1;
+    else
+      v_result := 'b_wins';
+      v_damage_to_a := 1;
+      v_damage_to_b := 0;
+    end if;
+
+    update public.time_snatch_rounds
+    set result = v_result,
+        damage_to_a = v_damage_to_a,
+        damage_to_b = v_damage_to_b,
+        resolved_at = v_now
+    where id = v_round.id;
+
+    update public.time_snatch_matches
+    set match_life_a = greatest(0, match_life_a - v_damage_to_a),
+        match_life_b = greatest(0, match_life_b - v_damage_to_b),
+        damage_dealt_a = damage_dealt_a + v_damage_to_b,
+        damage_dealt_b = damage_dealt_b + v_damage_to_a,
+        round_number = v_round_number
+    where id = p_match_id
+    returning * into v_match;
+
+    -- Open the next round shell when the duel continues.
+    if v_match.match_life_a > 0 and v_match.match_life_b > 0 then
+      insert into public.time_snatch_rounds (match_id, round_number)
+      values (p_match_id, v_round_number + 1)
+      on conflict (match_id, round_number) do nothing;
+
+      update public.time_snatch_matches
+      set round_number = v_round_number + 1
+      where id = p_match_id
+      returning * into v_match;
+    end if;
+  else
+    select * into v_match
+    from public.time_snatch_matches
+    where id = p_match_id;
+  end if;
 
   return v_match;
 end;
 $$;
 
-comment on function public.record_time_snatch_round(uuid, int, text, text, text, int, int) is
-  'Participant-only: persist a resolved round and apply damage to match-local HP.';
+comment on function public.submit_time_snatch_command(uuid, text) is
+  'Participant submits SNATCH/GUARD/CHARGE; server resolves damage when both commands are in.';
 
 -- ---------------------------------------------------------------------------
 -- Row Level Security (participant-scoped snatch tables)
@@ -626,15 +642,19 @@ create policy time_snatch_rounds_select on public.time_snatch_rounds
   );
 
 -- Writes go through SECURITY DEFINER RPCs (no direct insert/update policies).
+revoke all on table public.time_snatch_matches from authenticated;
+grant select on table public.time_snatch_matches to authenticated;
+revoke all on table public.time_snatch_rounds from authenticated;
+grant select on table public.time_snatch_rounds to authenticated;
 
 revoke all on function public.create_time_snatch_match(text) from public;
 revoke all on function public.join_time_snatch_match(uuid) from public;
 revoke all on function public.lock_time_snatch_stake(uuid) from public;
 revoke all on function public.settle_time_snatch_match(uuid) from public;
-revoke all on function public.record_time_snatch_round(uuid, int, text, text, text, int, int) from public;
+revoke all on function public.submit_time_snatch_command(uuid, text) from public;
 
 grant execute on function public.create_time_snatch_match(text) to authenticated;
 grant execute on function public.join_time_snatch_match(uuid) to authenticated;
 grant execute on function public.lock_time_snatch_stake(uuid) to authenticated;
 grant execute on function public.settle_time_snatch_match(uuid) to authenticated;
-grant execute on function public.record_time_snatch_round(uuid, int, text, text, text, int, int) to authenticated;
+grant execute on function public.submit_time_snatch_command(uuid, text) to authenticated;

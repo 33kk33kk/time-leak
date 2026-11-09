@@ -1,15 +1,14 @@
 /**
  * POST /api/snatch/settle — pay pot / refund (mock store or live RPC).
- * Body: { matchId: string; combat?: { matchLifeA, matchLifeB, damageDealtA, damageDealtB, roundNumber } }
- * Winner is derived server-side from match HP/damage — never from a client winner id.
- * Optional combat snapshot syncs match state first (participant path / mock store).
+ * Body: { matchId: string }
+ * Winner is derived only from persisted match HP/damage (via command RPCs).
+ * Client combat / winner payloads are ignored.
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import type { SnatchSettleResponse } from "@/lib/snatchApi";
 import { SNATCH_DEMO_USER_ID } from "@/lib/snatchApi";
 import {
-  applyMockRoundDamage,
   getMockBalance,
   settleMockMatch,
   toSnatchMatchRow,
@@ -22,17 +21,8 @@ import {
 import { channelNameForMatch } from "@/lib/timeSnatchChannel";
 import { SNATCH_STAKE_T, type MatchOutcome } from "@/lib/timeSnatchRules";
 
-type CombatBody = {
-  matchLifeA?: number;
-  matchLifeB?: number;
-  damageDealtA?: number;
-  damageDealtB?: number;
-  roundNumber?: number;
-};
-
 type Body = {
   matchId?: string;
-  combat?: CombatBody;
 };
 
 function rowFromDb(row: Record<string, unknown>) {
@@ -58,23 +48,6 @@ function rowFromDb(row: Record<string, unknown>) {
   };
 }
 
-function parseCombat(raw: CombatBody | undefined) {
-  if (!raw) return null;
-  const matchLifeA = Number(raw.matchLifeA);
-  const matchLifeB = Number(raw.matchLifeB);
-  const damageDealtA = Number(raw.damageDealtA);
-  const damageDealtB = Number(raw.damageDealtB);
-  const roundNumber = Number(raw.roundNumber ?? 0);
-  if (
-    ![matchLifeA, matchLifeB, damageDealtA, damageDealtB, roundNumber].every(
-      (n) => Number.isFinite(n) && n >= 0
-    )
-  ) {
-    return null;
-  }
-  return { matchLifeA, matchLifeB, damageDealtA, damageDealtB, roundNumber };
-}
-
 export async function POST(req: NextRequest) {
   const body = (await req.json().catch(() => ({}))) as Body;
   const matchId = body.matchId?.trim();
@@ -82,13 +55,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "matchId required" }, { status: 400 });
   }
 
-  const combat = parseCombat(body.combat);
-
   if (!supabaseEnvPresent()) {
     try {
-      if (combat) {
-        applyMockRoundDamage(matchId, combat);
-      }
       const { match, outcome, deltaTFor } = settleMockMatch(matchId);
       const bal = getMockBalance(SNATCH_DEMO_USER_ID);
       return NextResponse.json({
@@ -118,24 +86,6 @@ export async function POST(req: NextRequest) {
   } = await userClient.auth.getUser();
   if (authError || !user) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
-
-  // Call with the user JWT so auth.uid() is set inside SECURITY DEFINER RPCs.
-  if (combat) {
-    const { error: syncError } = await userClient.rpc("sync_time_snatch_combat", {
-      p_match_id: matchId,
-      p_match_life_a: combat.matchLifeA,
-      p_match_life_b: combat.matchLifeB,
-      p_damage_dealt_a: combat.damageDealtA,
-      p_damage_dealt_b: combat.damageDealtB,
-      p_round_number: combat.roundNumber,
-    });
-    if (syncError) {
-      return NextResponse.json(
-        { error: syncError.message ?? "sync_time_snatch_combat failed" },
-        { status: 400 }
-      );
-    }
   }
 
   const { data, error } = await userClient.rpc("settle_time_snatch_match", {

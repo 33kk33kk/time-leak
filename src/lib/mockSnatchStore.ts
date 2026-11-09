@@ -7,9 +7,13 @@ import {
   MATCH_DURATION_MS,
   MATCH_LIFE_START,
   SNATCH_STAKE_T,
+  applyRoundDamage,
   canAffordStake,
+  isSnatchCommand,
   potPayoutT,
+  resolveCommands,
   type MatchOutcome,
+  type SnatchCommand,
 } from "@/lib/timeSnatchRules";
 import { channelNameForMatch } from "@/lib/timeSnatchChannel";
 import {
@@ -40,6 +44,9 @@ export type MockSnatchMatch = {
   endsAtMs: number | null;
   winnerId: string | null;
   isBotB: boolean;
+  /** Authoritative open-round commands (server-resolved; not client combat). */
+  pendingCommandA: SnatchCommand | null;
+  pendingCommandB: SnatchCommand | null;
 };
 
 /**
@@ -167,6 +174,8 @@ export function createMockMatch(
     endsAtMs: null,
     winnerId: null,
     isBotB: false,
+    pendingCommandA: null,
+    pendingCommandB: null,
   };
   matches.set(id, match);
   roomIndex.set(roomCode, id);
@@ -202,7 +211,9 @@ export function joinMockMatch(
 
 /** Seat a bot as player B and move to staking. */
 export function simulateMockOpponent(matchId: string): MockSnatchMatch {
-  return joinMockMatch(matchId, MOCK_BOT_USER_ID);
+  const match = joinMockMatch(matchId, MOCK_BOT_USER_ID);
+  match.isBotB = true;
+  return match;
 }
 
 export function lockMockStake(
@@ -329,23 +340,67 @@ export function settleMockMatch(
   };
 }
 
-export function applyMockRoundDamage(
+const BOT_COMMANDS: SnatchCommand[] = ["SNATCH", "GUARD", "CHARGE"];
+
+function randomBotCommand(): SnatchCommand {
+  return BOT_COMMANDS[Math.floor(Math.random() * BOT_COMMANDS.length)]!;
+}
+
+/**
+ * Authoritative mock command submit. Server resolves RPS when both seats have
+ * commands. Bot matches auto-play seat B after the human submits.
+ */
+export function submitMockCommand(
   matchId: string,
-  patch: {
-    matchLifeA: number;
-    matchLifeB: number;
-    damageDealtA: number;
-    damageDealtB: number;
-    roundNumber: number;
-  }
+  playerId: string,
+  command: SnatchCommand
 ): MockSnatchMatch {
+  if (!isSnatchCommand(command)) throw new Error("invalid command");
   const match = getMockMatch(matchId);
   if (!match) throw new Error("match not found");
-  match.matchLifeA = patch.matchLifeA;
-  match.matchLifeB = patch.matchLifeB;
-  match.damageDealtA = patch.damageDealtA;
-  match.damageDealtB = patch.damageDealtB;
-  match.roundNumber = patch.roundNumber;
+  if (match.status !== "active") throw new Error("match is not active");
+
+  const isA = match.playerA === playerId;
+  const isB = match.playerB === playerId;
+  if (!isA && !isB) throw new Error("user is not a player in match");
+
+  if (match.roundNumber < 1) match.roundNumber = 1;
+
+  if (isA) {
+    if (match.pendingCommandA) throw new Error("command already submitted");
+    match.pendingCommandA = command;
+  } else {
+    if (match.pendingCommandB) throw new Error("command already submitted");
+    match.pendingCommandB = command;
+  }
+
+  // Bot opponent: fill seat B after human A submits.
+  if (
+    match.isBotB &&
+    match.pendingCommandA &&
+    !match.pendingCommandB &&
+    isA
+  ) {
+    match.pendingCommandB = randomBotCommand();
+  }
+
+  if (match.pendingCommandA && match.pendingCommandB) {
+    const resolution = resolveCommands(
+      match.pendingCommandA,
+      match.pendingCommandB
+    );
+    const next = applyRoundDamage(match, resolution);
+    match.matchLifeA = next.matchLifeA;
+    match.matchLifeB = next.matchLifeB;
+    match.damageDealtA = next.damageDealtA;
+    match.damageDealtB = next.damageDealtB;
+    match.pendingCommandA = null;
+    match.pendingCommandB = null;
+    if (match.matchLifeA > 0 && match.matchLifeB > 0) {
+      match.roundNumber += 1;
+    }
+  }
+
   return match;
 }
 

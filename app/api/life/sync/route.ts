@@ -1,31 +1,20 @@
 /**
  * Next.js App Router Route Handler — POST/GET /api/life/sync
  *
- * Auth user → load (or RPC-drain) profile → write back → JSON for LifeTimer.
- * Prefer calling Postgres `apply_life_drain()` (uses auth.uid()) when available;
- * falls back to the pure TS helper + update when the RPC is missing.
+ * Auth user → apply_life_drain() RPC (auth.uid()) → JSON for LifeTimer.
+ * Life balance fields are RPC-only; clients cannot UPDATE them via RLS.
  *
  * Mock-safe: if Supabase env vars are absent, returns a deterministic demo payload.
  */
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
-import {
-  applyLifeDrain,
-  type LifeProfileOutput,
-} from "@/lib/applyLifeDrain";
+import type { LifeProfileOutput } from "@/lib/applyLifeDrain";
 
 export type LifeSyncResponse = {
   remainingTimeT: number;
   isDead: boolean;
   lastCalculatedAt: string;
-};
-
-type ProfileRow = {
-  id: string;
-  remaining_time_t: number;
-  last_calculated_at: string | null;
-  is_dead: boolean;
 };
 
 function jsonLife(out: LifeProfileOutput | LifeSyncResponse): LifeSyncResponse {
@@ -48,7 +37,6 @@ function envPresent(): boolean {
  * granted to `authenticated` that read identity from auth.uid().
  */
 function createUserClient(accessToken: string): SupabaseClient {
-  // USER CLIENT — anon key + caller's JWT. Subject to RLS.
   return createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
@@ -74,15 +62,12 @@ async function resolveAccessToken(req: NextRequest): Promise<string | null> {
   if (header?.toLowerCase().startsWith("bearer ")) {
     return header.slice(7).trim() || null;
   }
-  // Cookie-based sessions (e.g. @supabase/ssr) would be resolved here.
   return null;
 }
 
 async function syncLifeForUser(
-  userClient: SupabaseClient,
-  userId: string
+  userClient: SupabaseClient
 ): Promise<LifeSyncResponse> {
-  // Identity RPCs must run with the user JWT so auth.uid() is set.
   const { data: rpcData, error: rpcError } = await userClient.rpc(
     "apply_life_drain"
   );
@@ -98,46 +83,14 @@ async function syncLifeForUser(
     }
   }
 
-  // Fallback: pure TS drain + update (race-prone under concurrency;
-  // use the SQL function in production). RLS limits this to the caller's row.
-  const { data: profile, error: loadError } = await userClient
-    .from("profiles")
-    .select("id, remaining_time_t, last_calculated_at, is_dead")
-    .eq("id", userId)
-    .single<ProfileRow>();
-
-  if (loadError || !profile) {
-    throw new Error(loadError?.message ?? "profile not found");
-  }
-
-  const drained = applyLifeDrain(
-    {
-      remainingTimeT: Number(profile.remaining_time_t),
-      lastCalculatedAt: profile.last_calculated_at,
-      isDead: profile.is_dead,
-    },
-    new Date()
+  throw new Error(
+    rpcError?.message ??
+      "apply_life_drain RPC unavailable — life balance cannot be updated via client writes"
   );
-
-  const { error: writeError } = await userClient
-    .from("profiles")
-    .update({
-      remaining_time_t: drained.remainingTimeT,
-      last_calculated_at: drained.lastCalculatedAt,
-      is_dead: drained.isDead,
-    })
-    .eq("id", userId);
-
-  if (writeError) {
-    throw new Error(writeError.message);
-  }
-
-  return jsonLife(drained);
 }
 
 async function handle(req: NextRequest): Promise<NextResponse> {
   if (!envPresent()) {
-    // Mock-safe path for local sketches without secrets.
     return NextResponse.json(mockSyncResponse());
   }
 
@@ -157,8 +110,8 @@ async function handle(req: NextRequest): Promise<NextResponse> {
   }
 
   try {
-    const life = await syncLifeForUser(userClient, user.id);
-    return NextResponse.json(life);
+    const life = await syncLifeForUser(userClient);
+    return NextResponse.json(jsonLife(life));
   } catch (err) {
     const message = err instanceof Error ? err.message : "sync failed";
     return NextResponse.json({ error: message }, { status: 500 });

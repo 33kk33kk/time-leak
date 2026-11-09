@@ -149,14 +149,11 @@ export function TimeSnatchArena({
           const room = roomRef.current;
           if (!room) return;
           const snap = room.getState();
-          // Host settles on timeout; winner derived from synced combat state.
-          const { data, error: rpcErr } = await rpcSettleMatch(supabase, matchId, {
-            matchLifeA: snap.matchLifeA,
-            matchLifeB: snap.matchLifeB,
-            damageDealtA: snap.damageDealtA,
-            damageDealtB: snap.damageDealtB,
-            roundNumber: snap.roundNumber,
-          });
+          // Host settles on timeout from server-persisted match state only.
+          const { data, error: rpcErr } = await rpcSettleMatch(
+            supabase,
+            matchId
+          );
           if (rpcErr) {
             setError(rpcErr.message);
             settledRef.current = false;
@@ -164,14 +161,17 @@ export function TimeSnatchArena({
           }
           const row = data as {
             winner_id?: string | null;
-            damage_dealt_a?: number;
-            damage_dealt_b?: number;
+            player_a?: string;
+            player_b?: string | null;
           } | null;
           const winnerId = row?.winner_id ?? null;
+          const playerA = String(row?.player_a ?? snap.playerA);
+          const playerB =
+            (row?.player_b as string | null | undefined) ?? snap.playerB;
           const outcome =
-            winnerId === snap.playerA
+            winnerId === playerA
               ? "a"
-              : winnerId === snap.playerB
+              : winnerId === playerB
                 ? "b"
                 : "draw";
           await room.publishState({
@@ -199,13 +199,7 @@ export function TimeSnatchArena({
     void (async () => {
       if (seat === "a" && !settledRef.current) {
         settledRef.current = true;
-        const { error: rpcErr } = await rpcSettleMatch(supabase, matchId, {
-          matchLifeA: state.matchLifeA,
-          matchLifeB: state.matchLifeB,
-          damageDealtA: state.damageDealtA,
-          damageDealtB: state.damageDealtB,
-          roundNumber: state.roundNumber,
-        });
+        const { error: rpcErr } = await rpcSettleMatch(supabase, matchId);
         if (rpcErr) {
           setError(rpcErr.message);
           settledRef.current = false;
