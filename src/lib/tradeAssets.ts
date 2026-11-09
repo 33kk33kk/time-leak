@@ -44,6 +44,26 @@ export function isAssetId(value: string): value is AssetId {
   return (ASSET_IDS as readonly string[]).includes(value);
 }
 
+/**
+ * Buys must leave at least this many life-seconds (1 hour).
+ * Max spendable cash for a buy = remainingTimeT − MIN_LIFE_AFTER_BUY_T.
+ */
+export const MIN_LIFE_AFTER_BUY_T = 3600;
+
+/** Integer life-seconds that may be spent on a buy without breaching the 1h floor. */
+export function maxBuySpendableT(remainingTimeT: number): number {
+  return Math.max(0, Math.floor(remainingTimeT) - MIN_LIFE_AFTER_BUY_T);
+}
+
+/** Largest buy amount (units) affordable under the 1h life floor. */
+export function maxBuyAmount(remainingTimeT: number, priceInT: number): number {
+  if (!(priceInT > 0)) return 0;
+  const spendable = maxBuySpendableT(remainingTimeT);
+  if (spendable <= 0) return 0;
+  // ceil(amount × price) ≤ spendable → amount ≤ spendable / price
+  return Math.floor((spendable / priceInT) * 1e8) / 1e8;
+}
+
 /** Buy cost in integer life-seconds — ceil(amount × price). */
 export function buyCostT(amount: number, priceInT: number): number {
   if (!(amount > 0) || !(priceInT >= 0)) {
@@ -84,10 +104,9 @@ export function applyBuy(
   }
   const cost = buyCostT(amount, priceInT);
   if (cost <= 0) throw new Error("trade cost must be > 0");
-  if (state.remainingTimeT < cost) {
-    throw new Error(
-      `insufficient life: need ${cost}s, have ${state.remainingTimeT}s`
-    );
+  const spendable = maxBuySpendableT(state.remainingTimeT);
+  if (cost > spendable) {
+    throw new Error("BUY_LIFE_FLOOR");
   }
   const remainingTimeT = state.remainingTimeT - cost;
   const nextHeld = (state.holdings[assetId] ?? 0) + amount;

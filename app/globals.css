@@ -39,22 +39,72 @@ body {
   min-height: 100dvh;
 }
 
+/* Letterbox chrome: black bezel outside the phone rectangle. */
+html {
+  background: #000;
+}
+
 @supports (padding: env(safe-area-inset-bottom)) {
-  body {
+  .phone-frame {
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);
   }
 }
 
-/* Body stays neutral — SceneAtmosphere paints the mood. */
+/* Body stays black; SceneAtmosphere paints mood inside .phone-frame. */
 body {
   color: var(--ink);
-  background: #8f9aa7;
+  background: #000;
+  margin: 0;
 }
 
-body > * {
+/* —— iPhone viewport shell (~390 CSS px usable width) —— */
+.phone-letterbox {
+  box-sizing: border-box;
+  display: flex;
+  min-height: 100%;
+  min-height: 100dvh;
+  width: 100%;
+  align-items: stretch;
+  justify-content: center;
+  background: #000;
+}
+
+.phone-frame {
   position: relative;
   z-index: 1;
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  max-width: 390px;
+  min-height: 100%;
+  min-height: 100dvh;
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #8f9aa7;
+  /* Contain fixed overlays (modals / death / atmosphere) to the phone. */
+  transform: translateZ(0);
+  isolation: isolate;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (min-width: 430px) {
+  .phone-letterbox {
+    align-items: center;
+    padding: 12px 0;
+  }
+
+  .phone-frame {
+    min-height: min(100dvh - 24px, 844px);
+    max-height: min(100dvh - 24px, 844px);
+    border-radius: 28px;
+    box-shadow:
+      0 0 0 2px #1a1a1a,
+      0 0 0 5px #000,
+      0 18px 48px rgba(0, 0, 0, 0.55);
+  }
 }
 
 ::selection {

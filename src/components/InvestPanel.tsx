@@ -26,6 +26,8 @@ import {
   applyBuy,
   applySell,
   buyCostT,
+  maxBuyAmount,
+  maxBuySpendableT,
   sellProceedsT,
   type AssetId,
   type TradeState,
@@ -367,7 +369,12 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
           note: "Local mock trade (server unreachable).",
         };
       } catch (err) {
-        setTradeError(err instanceof Error ? err.message : "trade failed");
+        const raw = err instanceof Error ? err.message : "trade failed";
+        setTradeError(
+          raw === "BUY_LIFE_FLOOR" || raw.includes("BUY_LIFE_FLOOR")
+            ? t("investBuyLifeFloor")
+            : raw
+        );
         return null;
       }
     };
@@ -398,7 +405,12 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
     } else if (state.mode === "mock") {
       body = applyLocalTrade();
     } else {
-      setTradeError(result.error);
+      const errMsg = result.error ?? "";
+      setTradeError(
+        errMsg.includes("BUY_LIFE_FLOOR")
+          ? t("investBuyLifeFloor")
+          : errMsg
+      );
       setBusy(false);
       return;
     }
@@ -457,10 +469,24 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
       setTradeError(t("investPriceError"));
       return;
     }
+    if (side === "sell") {
+      const held = life.holdings[expanded] ?? 0;
+      if (amount > held) {
+        setTradeError(t("investAmountError"));
+        return;
+      }
+    }
     const costOrProceeds =
       side === "buy"
         ? buyCostT(amount, priceRow.priceInT)
         : sellProceedsT(amount, priceRow.priceInT);
+    if (side === "buy") {
+      const spendable = maxBuySpendableT(life.remainingTimeT);
+      if (costOrProceeds > spendable) {
+        setTradeError(t("investBuyLifeFloor"));
+        return;
+      }
+    }
     setTradeError(null);
 
     if (!confirmEnabled) {
@@ -468,6 +494,15 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
       return;
     }
     setPending({ side, amount, costOrProceeds });
+  }
+
+  function setMaxSell(held: number) {
+    if (!(held > 0)) return;
+    // Preserve readable precision without floating junk.
+    const rounded = Math.floor(held * 1e8) / 1e8;
+    setAmountStr(String(rounded));
+    setPending(null);
+    setTradeError(null);
   }
 
   async function confirmTrade() {
@@ -820,23 +855,51 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
                       </div>
 
                       <div className="space-y-3 border-t border-[color:var(--line)] px-3 py-3">
+                        <div className="flex items-end justify-between gap-2">
+                          <p className="font-mono text-[11px] tabular-nums text-[color:var(--muted)]">
+                            {t("investSellable")}{" "}
+                            <span className="text-[color:var(--ink)]">
+                              {formatPrice(amt)}
+                            </span>
+                          </p>
+                          <p className="font-mono text-[10px] tabular-nums text-[color:var(--muted)]">
+                            {t("investBuyMaxHint")}{" "}
+                            <span className="text-[color:var(--ink)]">
+                              {formatDurationSeconds(
+                                maxBuySpendableT(life.remainingTimeT),
+                                locale
+                              )}
+                            </span>
+                          </p>
+                        </div>
                         <label className="block">
                           <span className="text-[11px] uppercase tracking-[0.14em] text-[color:var(--muted)]">
                             {t("investAmount")}
                           </span>
-                          <input
-                            type="number"
-                            inputMode="decimal"
-                            min="0"
-                            step="any"
-                            value={amountStr}
-                            onChange={(e) => {
-                              setAmountStr(e.target.value);
-                              setPending(null);
-                            }}
-                            disabled={life.isDead || busy}
-                            className="mt-1.5 block w-full min-h-11 border border-[color:var(--line)] bg-[color:var(--surface-strong)] px-3 py-2.5 font-mono text-base text-[color:var(--ink)] outline-none focus:border-[color:var(--accent)]"
-                          />
+                          <div className="mt-1.5 flex gap-2">
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              min="0"
+                              step="any"
+                              value={amountStr}
+                              onChange={(e) => {
+                                setAmountStr(e.target.value);
+                                setPending(null);
+                              }}
+                              disabled={life.isDead || busy}
+                              className="block min-h-11 min-w-0 flex-1 border border-[color:var(--line)] bg-[color:var(--surface-strong)] px-3 py-2.5 font-mono text-base text-[color:var(--ink)] outline-none focus:border-[color:var(--accent)]"
+                            />
+                            <button
+                              type="button"
+                              disabled={life.isDead || busy || amt <= 0}
+                              onClick={() => setMaxSell(amt)}
+                              className="shrink-0 border border-[color:var(--ink)]/30 bg-[color:var(--surface)] px-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[color:var(--ink)] disabled:cursor-not-allowed disabled:opacity-40"
+                              aria-label={t("investMaxSell")}
+                            >
+                              {t("investMaxSell")}
+                            </button>
+                          </div>
                         </label>
                         <div className="grid grid-cols-2 gap-2 font-mono text-[11px] text-[color:var(--muted)]">
                           <p>
@@ -855,7 +918,14 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
                         <div className="grid grid-cols-2 gap-2">
                           <button
                             type="button"
-                            disabled={life.isDead || busy}
+                            disabled={
+                              life.isDead ||
+                              busy ||
+                              maxBuyAmount(
+                                life.remainingTimeT,
+                                row.priceInT
+                              ) <= 0
+                            }
                             onClick={() => requestTrade("buy")}
                             className="min-h-12 border border-[color:var(--accent)] bg-[color:var(--accent)] px-3 py-3 text-sm font-semibold text-[color:var(--death-ink)] disabled:cursor-not-allowed disabled:opacity-40"
                           >

@@ -109,6 +109,11 @@ const ja = {
   investConfirmRemainingAfter: "取引後の残り寿命",
   investTapToExpand: "タップで売買",
   investCollapse: "閉じる",
+  investSellable: "売却可能",
+  investMaxSell: "MAX",
+  investBuyLifeFloor:
+    "購入後の残り寿命が1時間未満になるため買えません。使える寿命は「残り − 1時間」までです。",
+  investBuyMaxHint: "購入上限（寿命−1時間）",
   flavorSTOCKS: "市場全体を束ねる指数",
   flavorCRYPTO: "高ボラの暗号指数",
   flavorREAL_ESTATE: "家賃が大きく、値動きは遅い",
@@ -356,6 +361,11 @@ const en: Record<MessageKey, string> = {
   investConfirmRemainingAfter: "Life left after trade",
   investTapToExpand: "Tap to trade",
   investCollapse: "Collapse",
+  investSellable: "Sellable",
+  investMaxSell: "MAX",
+  investBuyLifeFloor:
+    "Cannot buy: that would leave less than 1 hour of life. Max spendable is remaining − 1 hour.",
+  investBuyMaxHint: "Buy cap (life − 1h)",
   flavorSTOCKS: "Broad market index",
   flavorCRYPTO: "High-vol crypto basket",
   flavorREAL_ESTATE: "Fat rent, slow price",

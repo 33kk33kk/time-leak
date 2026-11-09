@@ -19,7 +19,7 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
 
   return (
     <div
-      className="relative min-h-dvh"
+      className="relative flex min-h-full flex-1 flex-col"
       style={{
         ["--app-chrome-h" as string]:
           "calc(env(safe-area-inset-top) + 6.5rem)",
@@ -31,7 +31,7 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
         className="chrome-glass sticky top-0 z-40 border-b border-[color:var(--line)]"
         style={{ paddingTop: "env(safe-area-inset-top)" }}
       >
-        <div className="mx-auto flex max-w-md items-center gap-2 px-3 py-2">
+        <div className="mx-auto flex w-full items-center gap-2 px-3 py-2">
           <Link
             href="/"
             prefetch={false}
@@ -51,7 +51,7 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
         </div>
 
         <nav
-          className="mx-auto grid max-w-md grid-cols-3 gap-1 px-2 pb-2"
+          className="mx-auto grid w-full grid-cols-3 gap-1 px-2 pb-2"
           aria-label="Primary"
         >
           {links.map((link) => {
@@ -84,7 +84,7 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
         </nav>
       </header>
 
-      <main className="relative z-10 mx-auto w-full max-w-md pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+      <main className="relative z-10 mx-auto w-full pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
         {children}
       </main>
 

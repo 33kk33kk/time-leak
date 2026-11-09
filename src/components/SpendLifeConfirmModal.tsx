@@ -62,7 +62,7 @@ export function SpendLifeConfirmModal({
       <motion.div
         {...modalPanel}
         transition={springSoft}
-        className="relative flex h-full w-full max-w-[24rem] flex-col bg-[color:var(--bone)] sm:max-w-sm"
+        className="relative flex h-full w-full max-w-full flex-col bg-[color:var(--bone)]"
       >
         <div
           aria-hidden
