@@ -179,8 +179,12 @@ const ja = {
 
   snatchTitle: "Time Snatch",
   snatchHeadline: "寿命を賭け、ポイントを投じろ。",
-  snatchLead:
-    "各自100ポイントのバンクからコミット。高い方がラウンド勝ち。先に3勝で決着。残りバンク％で寿命報酬が伸びる。",
+  snatchLead: "コミット競り・先に3勝。残りバンクで報酬増。",
+  snatchRulesSummary: "ルール",
+  snatchRulesDetail:
+    "各自100ptバンクから同時コミット。高い方がラウンド勝ち（同点は消費のみ）。先に3勝。勝利＝賭け金×1.5＋残せた持ち点ボーナス。",
+  homeSettingsOpen: "設定を開く",
+  homeSettingsClose: "閉じる",
   snatchStake: "賭け金",
   snatchStakePick: "ステークを選ぶ",
   snatchStakePreset10: "10分",
@@ -243,14 +247,13 @@ const ja = {
   snatchWinPot: "勝利 +{pot}",
   snatchLoseStake: "ステークを失った",
   snatchDrawRefund: "引き分け — 返却",
-  snatchLegend:
-    "同時コミット → 高い方が勝ち。同点は消費のみ（ラウンド勝ちなし）。先に3勝。勝利報酬＝賭け金×1.5＋残せた持ち点ボーナス。",
+  snatchLegend: "高いコミットが勝ち · 同点は消費のみ · 先に3勝",
   snatchBankYou: "あなたのバンク",
   snatchBankOpp: "相手のバンク",
-  snatchChooseCommit: "コミット量を選べ — 心臓が鳴る",
+  snatchChooseCommit: "コミットを選べ",
   snatchCommitAmount: "コミット",
-  snatchCommitLocked: "コミット確定 — 公開待ち…",
-  snatchLockCommit: "コミット確定 {n}",
+  snatchCommitLocked: "確定 — 公開待ち…",
+  snatchLockCommit: "確定 {n}",
   snatchReveal: "REVEAL",
   snatchRoundWin: "ラウンド勝ち",
   snatchRoundLose: "ラウンド負け",
@@ -260,8 +263,7 @@ const ja = {
   snatchPayoutTotal: "合計",
   snatchCinemaLock: "LOCK",
   snatchCinemaSuspense: "…",
-  snatchPayoutFormula:
-    "勝利時: 勝利報酬 {base}（×1.5）＋持ち点ボーナス {bonus} ＝ {total}。残したバンクが多いほどボーナス増。",
+  snatchPayoutFormula: "勝時 {total}（×1.5 {base}＋持点 {bonus}）",
   snatchPayoutResult:
     "勝利報酬 +{base} ／ 持ち点ボーナス +{bonus} ＝ +{life}",
   snatchDmgA: "与ダメ A",
@@ -462,8 +464,12 @@ const en: Record<MessageKey, string> = {
 
   snatchTitle: "Time Snatch",
   snatchHeadline: "Stake life. Commit points.",
-  snatchLead:
-    "Each player has a 100-point bank. Higher secret commit wins the round. First to 3. Leftover bank % scales the life payout.",
+  snatchLead: "Commit duel · first to 3. Leftover bank boosts payout.",
+  snatchRulesSummary: "Rules",
+  snatchRulesDetail:
+    "100pt banks, simultaneous commits. Higher wins the round (ties spend only). First to 3. Win = stake×1.5 + leftover-bank bonus.",
+  homeSettingsOpen: "Open settings",
+  homeSettingsClose: "Close",
   snatchStake: "Stake",
   snatchStakePick: "Choose stake",
   snatchStakePreset10: "10 min",
@@ -527,14 +533,13 @@ const en: Record<MessageKey, string> = {
   snatchWinPot: "You win +{pot}",
   snatchLoseStake: "You lose the stake",
   snatchDrawRefund: "Draw — stakes refunded",
-  snatchLegend:
-    "Simultaneous commits — higher wins. Ties spend with no round win. First to 3. Win reward = stake×1.5 + leftover-bank bonus.",
+  snatchLegend: "Higher commit wins · ties spend only · first to 3",
   snatchBankYou: "Your bank",
   snatchBankOpp: "Foe bank",
-  snatchChooseCommit: "Choose your commit — feel the pulse",
+  snatchChooseCommit: "Choose commit",
   snatchCommitAmount: "Commit",
-  snatchCommitLocked: "Commit locked — awaiting reveal…",
-  snatchLockCommit: "Lock commit {n}",
+  snatchCommitLocked: "Locked — awaiting reveal…",
+  snatchLockCommit: "Lock {n}",
   snatchReveal: "REVEAL",
   snatchRoundWin: "ROUND WIN",
   snatchRoundLose: "ROUND LOSS",
@@ -544,8 +549,7 @@ const en: Record<MessageKey, string> = {
   snatchPayoutTotal: "Total",
   snatchCinemaLock: "LOCK",
   snatchCinemaSuspense: "…",
-  snatchPayoutFormula:
-    "On win: victory {base} (×1.5) + bank bonus {bonus} = {total}. More leftover bank → bigger bonus.",
+  snatchPayoutFormula: "Win {total} (×1.5 {base} + bank {bonus})",
   snatchPayoutResult:
     "Victory +{base} / bank bonus +{bonus} = +{life}",
   snatchDmgA: "Dmg A",

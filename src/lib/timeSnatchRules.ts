@@ -260,18 +260,80 @@ export function bankPct(bank: number): number {
   return Math.round((Math.max(0, bank) / BANK_START) * 100);
 }
 
-/** Simple bot: sometimes pressure, sometimes conserve. */
-export function botCommitAmount(bank: number, myWins: number, oppWins: number): number {
+/**
+ * Hidden skill 0..1 from life stake. 10分≈weak, 30分≈mid, 1時間+≈strong.
+ * Never surfaced in UI — opponent always reads as a player.
+ */
+export function botSkillFromStake(stakeT: number): number {
+  const lo = SNATCH_STAKE_PRESETS_T[0];
+  const hi = SNATCH_STAKE_PRESETS_T[2];
+  return Math.min(1, Math.max(0, (stakeT - lo) / (hi - lo)));
+}
+
+export type BotCommitOpts = {
+  /** Human commit already locked — high-skill bots may react. */
+  knownOppCommit?: number;
+};
+
+/**
+ * Stake-scaled bot: low stake = noisy/weak, high stake = adaptive pressure.
+ * Still never labeled as a bot in the client.
+ */
+export function botCommitAmount(
+  bank: number,
+  myWins: number,
+  oppWins: number,
+  stakeT: number = SNATCH_STAKE_T,
+  opts?: BotCommitOpts
+): number {
   if (bank < 1) return 0;
   if (bank === 1) return 1;
+
+  const skill = botSkillFromStake(stakeT);
   const behind = myWins < oppWins;
+  const ahead = myWins > oppWins;
+  const mustWin = behind && myWins === ROUNDS_TO_WIN - 1;
   const roll = Math.random();
-  if (behind && roll < 0.35) {
-    return clampCommit(Math.ceil(bank * (0.55 + Math.random() * 0.45)), bank);
+  const known = opts?.knownOppCommit;
+
+  // Stronger tables: react to a known commit (overbid / conserve).
+  if (skill >= 0.45 && known != null && known > 0) {
+    const over = known + 1;
+    if (over <= bank && (behind || mustWin || roll < 0.4 + skill * 0.45)) {
+      return clampCommit(over, bank);
+    }
+    if (ahead && known > bank * (0.35 - skill * 0.1) && roll < 0.35 + skill * 0.4) {
+      return clampCommit(
+        Math.max(1, Math.floor(known * (0.25 + Math.random() * 0.2))),
+        bank
+      );
+    }
   }
-  if (roll < 0.12) return clampCommit(bank, bank); // all-in spice
-  if (roll < 0.28) return 1; // sandbag
-  const mid = Math.max(1, Math.floor(bank * (0.2 + Math.random() * 0.45)));
+
+  if (mustWin && roll < 0.35 + skill * 0.55) {
+    return clampCommit(bank, bank);
+  }
+
+  if (behind && roll < 0.22 + skill * 0.48) {
+    return clampCommit(
+      Math.ceil(bank * (0.45 + skill * 0.35 + Math.random() * 0.2)),
+      bank
+    );
+  }
+
+  // All-in spice fades as skill rises (unless must-win handled above).
+  if (roll < 0.14 * (1 - skill * 0.75)) {
+    return clampCommit(bank, bank);
+  }
+
+  // Sandbag mostly on weak tables.
+  if (roll < 0.3 * (1 - skill * 0.9)) {
+    return 1;
+  }
+
+  const lo = 0.12 + skill * 0.18;
+  const span = 0.35 + skill * 0.28;
+  const mid = Math.max(1, Math.floor(bank * (lo + Math.random() * span)));
   return clampCommit(mid, bank);
 }
 

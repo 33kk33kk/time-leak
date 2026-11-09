@@ -433,7 +433,9 @@ export function submitMockCommit(
     match.pendingCommitB = botCommitAmount(
       match.bankB,
       match.winsB,
-      match.winsA
+      match.winsA,
+      match.stakeT,
+      { knownOppCommit: match.pendingCommitA ?? undefined }
     );
   }
 

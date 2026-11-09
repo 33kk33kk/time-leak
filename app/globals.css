@@ -93,6 +93,22 @@ body {
   -webkit-overflow-scrolling: touch;
 }
 
+/* Snatch: lock phone scroll — lobby + duel must fit the shell. */
+.phone-frame:has([data-scene="snatch"]) {
+  overflow-y: hidden;
+  height: 100dvh;
+  max-height: 100dvh;
+}
+
+.snatch-fit {
+  box-sizing: border-box;
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  overflow: hidden;
+}
+
 @media (min-width: 430px) {
   .phone-letterbox {
     align-items: center;
@@ -107,6 +123,11 @@ body {
       0 0 0 2px #1a1a1a,
       0 0 0 5px #000,
       0 18px 48px rgba(0, 0, 0, 0.55);
+  }
+
+  .phone-frame:has([data-scene="snatch"]) {
+    height: min(100dvh - 24px, 844px);
+    max-height: min(100dvh - 24px, 844px);
   }
 }
 

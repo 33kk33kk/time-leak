@@ -11,7 +11,9 @@ import type { ReactNode } from "react";
 export function PhoneShell({ children }: { children: ReactNode }) {
   return (
     <div className="phone-letterbox" data-phone-shell>
-      <div className="phone-frame">{children}</div>
+      <div className="phone-frame flex min-h-0 flex-col">
+        <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+      </div>
     </div>
   );
 }

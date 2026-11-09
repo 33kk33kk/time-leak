@@ -92,6 +92,7 @@ export default function HomePage() {
   const [rankingsError, setRankingsError] = useState<string | null>(null);
   const [rankingsLoading, setRankingsLoading] = useState(false);
   const [tradeConfirm, setTradeConfirm] = useState(true);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [prestige, setPrestige] = useState<PrestigeSnapshot>(() => ({
     owned: [],
     titleId: null,
@@ -227,7 +228,29 @@ export default function HomePage() {
 
   return (
     <div className="relative overflow-hidden px-4 py-6">
-      <section className="relative">
+      <button
+        type="button"
+        aria-label={t("homeSettingsOpen")}
+        aria-expanded={settingsOpen}
+        onClick={() => setSettingsOpen(true)}
+        className="absolute right-3 top-5 z-20 flex h-11 w-11 items-center justify-center border border-[color:var(--line)] bg-[color:var(--surface-strong)] text-[color:var(--ink)] transition active:scale-95"
+      >
+        <svg
+          aria-hidden
+          viewBox="0 0 24 24"
+          className="h-5 w-5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <circle cx="12" cy="12" r="3" />
+          <path d="M12 2.5v2.2M12 19.3v2.2M4.6 6.4l1.6 1.6M17.8 16l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 17.6l1.6-1.6M17.8 8l1.6-1.6" />
+        </svg>
+      </button>
+
+      <section className="relative pr-12">
         <p className="font-display text-7xl leading-[0.8] tracking-[0.08em] text-[color:var(--ink)]">
           {t("brand")}
         </p>
@@ -451,126 +474,151 @@ export default function HomePage() {
         
       </section>
 
-      <section className="relative mt-10 border-t border-[color:var(--line)] pt-6">
-        <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
-          {t("homeSettingsTitle")}
-        </p>
-        <p className="mt-2 text-xs text-[color:var(--muted)]">
-          {t("homeSettingsHint")}
-        </p>
-        <div className="mt-4">
-          <p className="text-[11px] uppercase tracking-[0.16em] text-[color:var(--muted)]">
-            {t("homeSettingsLang")}
-          </p>
-          <div
-            className="mt-2 flex overflow-hidden border border-[color:var(--line)] text-sm font-semibold"
-            role="group"
-            aria-label={t("homeSettingsLang")}
-          >
-            {langOptions.map((opt) => {
-              const active = locale === opt;
-              return (
-                <button
-                  key={opt}
-                  type="button"
-                  onClick={() => setLocale(opt)}
-                  className={`min-h-11 flex-1 px-3 py-2 transition ${
-                    active
-                      ? "bg-[color:var(--ink)] text-[color:var(--bg-0)]"
-                      : "bg-transparent text-[color:var(--muted)]"
-                  }`}
-                >
-                  {opt === "ja" ? t("langJa") : t("langEn")}
-                </button>
-              );
-            })}
+      {settingsOpen ? (
+        <div
+          className="fixed inset-0 z-[70] flex items-end justify-center"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t("homeSettingsTitle")}
+        >
+          <button
+            type="button"
+            aria-label={t("homeSettingsClose")}
+            className="absolute inset-0 bg-black/55"
+            onClick={() => setSettingsOpen(false)}
+          />
+          <div className="relative z-[1] w-full max-w-[390px] border-t border-[color:var(--line)] bg-[color:var(--surface-strong)] px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-4 shadow-[0_-12px_40px_rgba(0,0,0,0.35)]">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <p className="font-display text-2xl tracking-[0.06em] text-[color:var(--ink)]">
+                {t("homeSettingsTitle")}
+              </p>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(false)}
+                className="min-h-10 border border-[color:var(--line)] px-3 text-sm font-semibold text-[color:var(--ink)]"
+              >
+                {t("homeSettingsClose")}
+              </button>
+            </div>
+            <p className="text-xs text-[color:var(--ink)]/80">
+              {t("homeSettingsHint")}
+            </p>
+
+            <div className="mt-4">
+              <p className="text-[11px] uppercase tracking-[0.16em] text-[color:var(--ink)]">
+                {t("homeSettingsLang")}
+              </p>
+              <div
+                className="mt-2 flex overflow-hidden border border-[color:var(--line)] text-sm font-semibold"
+                role="group"
+                aria-label={t("homeSettingsLang")}
+              >
+                {langOptions.map((opt) => {
+                  const active = locale === opt;
+                  return (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setLocale(opt)}
+                      className={`min-h-11 flex-1 px-3 py-2 transition ${
+                        active
+                          ? "bg-[color:var(--ink)] text-[color:var(--bg-0)]"
+                          : "bg-transparent text-[color:var(--ink)]/70"
+                      }`}
+                    >
+                      {opt === "ja" ? t("langJa") : t("langEn")}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="mt-5">
+              <p className="text-[11px] uppercase tracking-[0.16em] text-[color:var(--ink)]">
+                {t("homeSettingsTradeConfirm")}
+              </p>
+              <p className="mt-1 text-xs text-[color:var(--ink)]/75">
+                {t("homeSettingsTradeConfirmHint")}
+              </p>
+              <div
+                className="mt-2 flex overflow-hidden border border-[color:var(--line)] text-sm font-semibold"
+                role="group"
+                aria-label={t("homeSettingsTradeConfirm")}
+              >
+                {(
+                  [
+                    [true, "homeSettingsTradeConfirmOn"],
+                    [false, "homeSettingsTradeConfirmOff"],
+                  ] as const
+                ).map(([on, key]) => {
+                  const active = tradeConfirm === on;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => {
+                        setTradeConfirm(on);
+                        writeTradeConfirmEnabled(on);
+                      }}
+                      className={`min-h-11 flex-1 px-3 py-2 transition ${
+                        active
+                          ? "bg-[color:var(--ink)] text-[color:var(--bg-0)]"
+                          : "bg-transparent text-[color:var(--ink)]/70"
+                      }`}
+                    >
+                      {t(key)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="mt-5">
+              <p className="text-[11px] uppercase tracking-[0.16em] text-[color:var(--ink)]">
+                {t("homeSettingsBgm")}
+              </p>
+              <p className="mt-1 text-xs text-[color:var(--ink)]/75">
+                {t("homeSettingsBgmHint")}
+              </p>
+              <div
+                className="mt-2 flex overflow-hidden border border-[color:var(--line)] text-sm font-semibold"
+                role="group"
+                aria-label={t("homeSettingsBgm")}
+              >
+                {(
+                  [
+                    [false, "homeSettingsBgmOn"],
+                    [true, "homeSettingsBgmOff"],
+                  ] as const
+                ).map(([mute, key]) => {
+                  const active = bgm.muted === mute;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => {
+                        bgm.unlock();
+                        bgm.setMuted(mute);
+                      }}
+                      className={`min-h-11 flex-1 px-3 py-2 transition ${
+                        active
+                          ? "bg-[color:var(--ink)] text-[color:var(--bg-0)]"
+                          : "bg-transparent text-[color:var(--ink)]/70"
+                      }`}
+                    >
+                      {t(key)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <p className="mt-4 text-xs leading-relaxed text-[color:var(--ink)]/75">
+              {t("homeSyncHint")}
+            </p>
           </div>
         </div>
-
-        <div className="mt-6">
-          <p className="text-[11px] uppercase tracking-[0.16em] text-[color:var(--muted)]">
-            {t("homeSettingsTradeConfirm")}
-          </p>
-          <p className="mt-1 text-xs text-[color:var(--muted)]">
-            {t("homeSettingsTradeConfirmHint")}
-          </p>
-          <div
-            className="mt-2 flex overflow-hidden border border-[color:var(--line)] text-sm font-semibold"
-            role="group"
-            aria-label={t("homeSettingsTradeConfirm")}
-          >
-            {(
-              [
-                [true, "homeSettingsTradeConfirmOn"],
-                [false, "homeSettingsTradeConfirmOff"],
-              ] as const
-            ).map(([on, key]) => {
-              const active = tradeConfirm === on;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => {
-                    setTradeConfirm(on);
-                    writeTradeConfirmEnabled(on);
-                  }}
-                  className={`min-h-11 flex-1 px-3 py-2 transition ${
-                    active
-                      ? "bg-[color:var(--ink)] text-[color:var(--bg-0)]"
-                      : "bg-transparent text-[color:var(--muted)]"
-                  }`}
-                >
-                  {t(key)}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="mt-6">
-          <p className="text-[11px] uppercase tracking-[0.16em] text-[color:var(--muted)]">
-            {t("homeSettingsBgm")}
-          </p>
-          <p className="mt-1 text-xs text-[color:var(--muted)]">
-            {t("homeSettingsBgmHint")}
-          </p>
-          <div
-            className="mt-2 flex overflow-hidden border border-[color:var(--line)] text-sm font-semibold"
-            role="group"
-            aria-label={t("homeSettingsBgm")}
-          >
-            {(
-              [
-                [false, "homeSettingsBgmOn"],
-                [true, "homeSettingsBgmOff"],
-              ] as const
-            ).map(([mute, key]) => {
-              const active = bgm.muted === mute;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => {
-                    bgm.unlock();
-                    bgm.setMuted(mute);
-                  }}
-                  className={`min-h-11 flex-1 px-3 py-2 transition ${
-                    active
-                      ? "bg-[color:var(--ink)] text-[color:var(--bg-0)]"
-                      : "bg-transparent text-[color:var(--muted)]"
-                  }`}
-                >
-                  {t(key)}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <p className="mt-4 text-xs leading-relaxed text-[color:var(--muted)]">
-          {t("homeSyncHint")}
-        </p>
-      </section>
+      ) : null}
     </div>
   );
 }

@@ -78,15 +78,15 @@ function WinPips({
   pulse?: boolean;
 }) {
   return (
-    <div className={`flex flex-col gap-1.5 ${you ? "" : "items-end text-right"}`}>
+    <div className={`flex flex-col gap-0.5 ${you ? "" : "items-end text-right"}`}>
       <span
-        className={`font-prestige text-[11px] font-semibold tracking-wide ${
+        className={`font-prestige text-[10px] font-semibold tracking-wide ${
           you ? "text-[color:var(--accent)]" : "text-[color:var(--muted)]"
         }`}
       >
         {label}
       </span>
-      <div className={`flex gap-1.5 ${you ? "" : "flex-row-reverse"}`}>
+      <div className={`flex gap-1 ${you ? "" : "flex-row-reverse"}`}>
         {Array.from({ length: ROUNDS_TO_WIN }).map((_, i) => (
           <motion.span
             key={i}
@@ -96,7 +96,7 @@ function WinPips({
                 : {}
             }
             transition={{ duration: 0.55 }}
-            className={`h-3 w-3 border ${
+            className={`h-2.5 w-2.5 border ${
               i < wins
                 ? "border-[color:var(--accent)] bg-[color:var(--accent)]"
                 : "border-[color:var(--line)] bg-transparent"
@@ -104,7 +104,7 @@ function WinPips({
           />
         ))}
       </div>
-      <span className="font-mono text-xs tabular-nums text-[color:var(--fog)]">
+      <span className="font-mono text-[10px] tabular-nums text-[color:var(--fog)]">
         {wins}/{ROUNDS_TO_WIN}
       </span>
     </div>
@@ -122,21 +122,21 @@ function BankMeter({
 }) {
   const pct = Math.max(0, Math.min(100, (bank / BANK_START) * 100));
   return (
-    <div className="space-y-1">
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted)]">
+    <div className="min-w-0 space-y-0.5">
+      <div className="flex items-baseline justify-between gap-1">
+        <span className="truncate text-[9px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted)]">
           {label}
         </span>
         <motion.span
           animate={tense ? { opacity: [1, 0.55, 1] } : { opacity: 1 }}
           transition={tense ? { repeat: Infinity, duration: 1.1 } : undefined}
-          className="font-mono text-lg font-semibold tabular-nums text-[color:var(--ink)]"
+          className="font-mono text-sm font-semibold tabular-nums text-[color:var(--ink)]"
         >
           {bank}
           <span className="text-[color:var(--haze)]">/{BANK_START}</span>
         </motion.span>
       </div>
-      <div className="h-2 overflow-hidden bg-black/40">
+      <div className="h-1.5 overflow-hidden bg-black/40">
         <motion.div
           className="h-full origin-left bg-[color:var(--accent)]"
           initial={false}
@@ -464,13 +464,12 @@ export function TimeSnatchArena({
     <motion.div
       data-scene="snatch"
       animate={stageShake}
-      className={`relative mx-auto flex w-full flex-col overflow-hidden border border-[color:var(--line)] bg-[color:var(--steel)] text-[color:var(--ink)] ${className}`}
+      className={`relative mx-auto flex h-full min-h-0 w-full flex-col overflow-hidden border border-[color:var(--line)] bg-[color:var(--steel)] text-[color:var(--ink)] ${className}`}
     >
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_18%,rgba(196,30,58,0.42),transparent_55%),linear-gradient(180deg,#141018_0%,#2a323c_50%,#0e1014_100%)]"
       />
-      {/* Tension vignette during allocation */}
       {phase === "idle" && match.status === "active" ? (
         <motion.div
           aria-hidden
@@ -486,32 +485,32 @@ export function TimeSnatchArena({
         />
       ) : null}
 
-      <header className="relative z-[2] flex items-start justify-between gap-3 px-3 pb-2 pt-3">
-        <div>
-          <p className="font-display text-2xl tracking-[0.08em] text-[color:var(--accent)]">
+      <header className="relative z-[2] flex shrink-0 items-center justify-between gap-2 px-2.5 pb-1 pt-2">
+        <div className="min-w-0">
+          <p className="font-display text-lg tracking-[0.08em] text-[color:var(--accent)]">
             {t("snatchTitle")}
           </p>
-          <p className="mt-0.5 font-mono text-[10px] uppercase tracking-[0.16em] text-[color:var(--muted)]">
-            {stakeLabel} · ×{VICTORY_BASE_MULT} {t("snatchVictoryReward")}
+          <p className="truncate font-mono text-[9px] uppercase tracking-[0.12em] text-[color:var(--muted)]">
+            {stakeLabel} · ×{VICTORY_BASE_MULT}
           </p>
         </div>
         <div className="text-right">
-          <p className="text-[9px] font-semibold uppercase tracking-[0.18em] text-[color:var(--muted)]">
+          <p className="text-[8px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted)]">
             {t("snatchRound")}
           </p>
-          <p className="font-mono text-3xl tabular-nums text-[color:var(--ink)]">
+          <p className="font-mono text-2xl leading-none tabular-nums text-[color:var(--ink)]">
             {Math.max(1, match.roundNumber)}
           </p>
         </div>
       </header>
 
-      <section className="relative z-[2] grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 py-3">
+      <section className="relative z-[2] grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1.5 px-2.5 py-1.5">
         <WinPips wins={myWins} label={t("snatchYou")} you pulse={pipPulse} />
         <motion.div
           key={match.roundNumber}
           initial={{ scale: 0.7, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
-          className="flex h-12 w-12 items-center justify-center border border-[color:var(--accent)]/50 bg-[color:var(--accent)]/20 font-display text-xl tracking-widest text-[color:var(--accent)]"
+          className="flex h-9 w-9 items-center justify-center border border-[color:var(--accent)]/50 bg-[color:var(--accent)]/20 font-display text-sm tracking-widest text-[color:var(--accent)]"
         >
           VS
         </motion.div>
@@ -522,7 +521,7 @@ export function TimeSnatchArena({
         />
       </section>
 
-      <section className="relative z-[2] space-y-3 px-3 pb-2">
+      <section className="relative z-[2] grid shrink-0 grid-cols-2 gap-2 px-2.5 pb-1">
         <BankMeter
           bank={myBank}
           label={t("snatchBankYou")}
@@ -531,7 +530,7 @@ export function TimeSnatchArena({
         <BankMeter bank={oppBank} label={t("snatchBankOpp")} />
       </section>
 
-      <p className="relative z-[2] px-3 pb-2 text-[10px] leading-relaxed text-[color:var(--muted)]">
+      <p className="relative z-[2] shrink-0 truncate px-2.5 pb-1 text-[9px] text-[color:var(--muted)]">
         {t("snatchPayoutFormula", {
           base: formatDurationSeconds(previewIfWin.baseVictory, locale),
           bonus: formatDurationSeconds(previewIfWin.bankBonus, locale),
@@ -539,21 +538,21 @@ export function TimeSnatchArena({
         })}
       </p>
 
-      <div className="relative z-[2] flex flex-1 flex-col gap-3 px-3 pb-4">
+      <div className="relative z-[2] mt-auto flex min-h-0 flex-1 flex-col justify-end gap-1.5 px-2.5 pb-2">
         {match.status === "active" && phase === "idle" ? (
           <>
             <motion.p
               animate={{ opacity: [0.55, 1, 0.55] }}
               transition={{ repeat: Infinity, duration: 1.6 }}
-              className="text-center text-[10px] font-semibold uppercase tracking-[0.2em] text-[color:var(--muted)]"
+              className="text-center text-[9px] font-semibold uppercase tracking-[0.18em] text-[color:var(--muted)]"
             >
               {myPending ? t("snatchCommitLocked") : t("snatchChooseCommit")}
             </motion.p>
             <label className="block">
-              <span className="text-[10px] uppercase tracking-[0.14em] text-[color:var(--muted)]">
-                {t("snatchCommitAmount")} (1–{commitMax})
+              <span className="text-[9px] uppercase tracking-[0.12em] text-[color:var(--muted)]">
+                {t("snatchCommitAmount")} 1–{commitMax}
               </span>
-              <div className="mt-1.5 flex gap-2">
+              <div className="mt-1 flex gap-1.5">
                 <input
                   type="range"
                   min={1}
@@ -575,11 +574,11 @@ export function TimeSnatchArena({
                   value={commitStr}
                   disabled={busy || myPending || commitMax < 1}
                   onChange={(e) => setCommitStr(e.target.value)}
-                  className="w-16 border border-[color:var(--line)] bg-black/40 px-2 py-2 font-mono text-sm text-[color:var(--ink)] outline-none focus:border-[color:var(--accent)]"
+                  className="w-14 border border-[color:var(--line)] bg-black/40 px-1.5 py-1.5 font-mono text-sm text-[color:var(--ink)] outline-none focus:border-[color:var(--accent)]"
                 />
               </div>
             </label>
-            <div className="grid grid-cols-4 gap-1.5">
+            <div className="grid grid-cols-5 gap-1">
               {[1, 5, 10, 25]
                 .filter((n) => n <= commitMax)
                 .map((n) => (
@@ -591,7 +590,7 @@ export function TimeSnatchArena({
                       setCommitStr(String(n));
                       playSnatchSfx("tick");
                     }}
-                    className="min-h-9 border border-[color:var(--line)] bg-black/30 font-mono text-xs text-[color:var(--fog)] disabled:opacity-40"
+                    className="min-h-8 border border-[color:var(--line)] bg-black/30 font-mono text-[11px] text-[color:var(--fog)] disabled:opacity-40"
                   >
                     {n}
                   </button>
@@ -603,9 +602,9 @@ export function TimeSnatchArena({
                   setCommitStr(String(commitMax));
                   playSnatchSfx("tick");
                 }}
-                className="col-span-4 min-h-10 border border-[color:var(--accent)]/50 bg-[color:var(--accent)]/20 font-mono text-xs font-bold tracking-[0.14em] text-[color:var(--accent)] disabled:opacity-40"
+                className="min-h-8 border border-[color:var(--accent)]/50 bg-[color:var(--accent)]/20 font-mono text-[10px] font-bold tracking-wide text-[color:var(--accent)] disabled:opacity-40"
               >
-                MAX {commitMax}
+                MAX
               </button>
             </div>
             <motion.button
@@ -613,7 +612,7 @@ export function TimeSnatchArena({
               disabled={busy || myPending || commitMax < 1}
               whileTap={{ scale: 0.96 }}
               onClick={() => void onCommit()}
-              className="btn-primary relative min-h-14 w-full overflow-hidden text-base tracking-wide"
+              className="btn-primary relative min-h-11 w-full overflow-hidden text-sm tracking-wide"
             >
               <motion.span
                 aria-hidden
@@ -638,7 +637,7 @@ export function TimeSnatchArena({
           </p>
         ) : null}
 
-        <p className="text-center text-[10px] leading-relaxed text-[color:var(--haze)]">
+        <p className="truncate text-center text-[9px] text-[color:var(--haze)]">
           {t("snatchLegend")}
         </p>
       </div>

@@ -10,6 +10,7 @@ import { SceneAtmosphere } from "@/components/SceneAtmosphere";
 export function AppChrome({ children }: { children: React.ReactNode }) {
   const { t } = useI18n();
   const pathname = usePathname();
+  const isSnatch = pathname.startsWith("/snatch");
 
   const links = [
     { href: "/", label: t("navHome") },
@@ -19,7 +20,9 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
 
   return (
     <div
-      className="relative flex min-h-full flex-1 flex-col"
+      className={`relative flex flex-1 flex-col ${
+        isSnatch ? "h-full min-h-0 overflow-hidden" : "min-h-full"
+      }`}
       style={{
         ["--app-chrome-h" as string]:
           "calc(env(safe-area-inset-top) + 6.5rem)",
@@ -28,7 +31,7 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
       <SceneAtmosphere />
 
       <header
-        className="chrome-glass sticky top-0 z-40 border-b border-[color:var(--line)]"
+        className="chrome-glass sticky top-0 z-40 shrink-0 border-b border-[color:var(--line)]"
         style={{ paddingTop: "env(safe-area-inset-top)" }}
       >
         <div className="mx-auto flex w-full items-center gap-2 px-3 py-2">
@@ -84,7 +87,13 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
         </nav>
       </header>
 
-      <main className="relative z-10 mx-auto w-full pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+      <main
+        className={`relative z-10 mx-auto flex w-full min-h-0 flex-col ${
+          isSnatch
+            ? "flex-1 overflow-hidden pb-[env(safe-area-inset-bottom)]"
+            : "pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
+        }`}
+      >
         {children}
       </main>
 

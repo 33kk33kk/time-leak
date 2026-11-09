@@ -561,7 +561,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
 
   if (!life.ready || phase.kind === "loading") {
     return (
-      <p className="font-mono text-sm tracking-wide text-[color:var(--fog)]">
+      <p className="flex h-full min-h-0 items-center font-mono text-sm tracking-wide text-[color:var(--fog)]">
         {t("snatchChecking")}
       </p>
     );
@@ -569,7 +569,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
 
   if (phase.kind === "error") {
     return (
-      <div className="space-y-4">
+      <div className="flex h-full min-h-0 flex-col justify-center gap-3">
         <p className="text-sm text-[color:var(--danger)]" role="alert">
           {phase.message}
         </p>
@@ -596,13 +596,13 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
           ? t("snatchLose", { stake: resultStake })
           : t("snatchDraw");
     return (
-      <div>
-        <p className="font-display text-5xl tracking-[0.04em] text-[color:var(--ink)]">
+      <div className="flex h-full min-h-0 flex-col justify-center overflow-hidden px-1">
+        <p className="font-display text-4xl tracking-[0.04em] text-[color:var(--ink)]">
           {t("snatchResult")}
         </p>
-        <p className="mt-5 text-lg text-[color:var(--ink)]">{label}</p>
+        <p className="mt-3 text-base text-[color:var(--ink)]">{label}</p>
         <p
-          className={`mt-3 font-mono text-3xl tabular-nums ${
+          className={`mt-2 font-mono text-2xl tabular-nums ${
             phase.deltaT > 0
               ? "text-[color:var(--gain)]"
               : phase.deltaT < 0
@@ -612,14 +612,14 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         >
           {formatDeltaSeconds(phase.deltaT, locale)}
         </p>
-        <p className="mt-4 text-sm text-[color:var(--fog)]">
+        <p className="mt-2 text-sm text-[color:var(--fog)]">
           {t("snatchLifeNow")}{" "}
           {formatDurationSeconds(phase.remainingTimeT, locale)}
         </p>
         <button
           type="button"
           onClick={() => void loadSession()}
-          className="mt-8 border border-[color:var(--accent)] bg-[color:var(--accent)] px-6 py-3 text-sm font-semibold text-[color:var(--death-ink)] transition hover:bg-[color:var(--accent-deep)]"
+          className="btn-primary mt-6 min-h-12 w-full"
         >
           {t("snatchReturnLobby")}
         </button>
@@ -630,6 +630,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
   if (phase.kind === "arena") {
     return (
       <TimeSnatchArena
+        className="h-full min-h-0 flex-1 border-0"
         match={phase.match}
         userId={phase.userId}
         seat={phase.seat}
@@ -642,17 +643,17 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
 
   if (phase.kind === "searching") {
     return (
-      <div className="mx-auto max-w-lg space-y-8 px-2 py-10 text-center">
-        <p className="eyebrow">{t("snatchTitle")}</p>
-        <p className="font-display text-4xl tracking-[0.08em] text-[color:var(--accent)]">
+      <div className="flex h-full min-h-0 flex-col items-center justify-center gap-4 overflow-hidden text-center">
+        <p className="eyebrow text-[color:var(--accent)]">ARENA</p>
+        <p className="font-display text-3xl tracking-[0.08em] text-[color:var(--accent)]">
           {t("snatchSearching")}
         </p>
         <p className="text-sm text-[color:var(--fog)]">{t("snatchSearchingHint")}</p>
-        <div className="mx-auto flex justify-center gap-2 pt-2" aria-hidden>
+        <div className="flex justify-center gap-2" aria-hidden>
           {[0, 1, 2].map((i) => (
             <span
               key={i}
-              className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-[color:var(--accent)]"
+              className="inline-block h-2 w-2 animate-pulse rounded-full bg-[color:var(--accent)]"
               style={{ animationDelay: `${i * 0.2}s` }}
             />
           ))}
@@ -670,14 +671,14 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
 
   if (phase.kind === "waiting" || phase.kind === "staking") {
     return (
-      <div className="mx-auto max-w-lg space-y-6">
-        <div className="border border-[color:var(--line)] bg-[color:var(--surface)] px-5 py-7 text-center">
+      <div className="flex h-full min-h-0 flex-col justify-center gap-4 overflow-hidden">
+        <div className="border border-[color:var(--line)] bg-[color:var(--surface)] px-4 py-5 text-center">
           <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--fog)]">
             {phase.kind === "waiting"
               ? t("snatchSearching")
               : t("snatchLockStakes")}
           </p>
-          <p className="mt-4 font-display text-3xl tracking-[0.06em] text-[color:var(--accent)]">
+          <p className="mt-3 font-display text-2xl tracking-[0.06em] text-[color:var(--accent)]">
             {phase.kind === "waiting"
               ? t("snatchSearchingHint")
               : t("snatchOpponentSeated")}
@@ -689,7 +690,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
             type="button"
             disabled={busy}
             onClick={() => void onLock()}
-            className="btn-primary w-full min-h-14"
+            className="btn-primary w-full min-h-12"
           >
             {busy
               ? t("snatchLocking")
@@ -723,46 +724,63 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
   );
 
   return (
-    <div className="mx-auto max-w-lg space-y-8">
-      {(titleLabel || vipPrefOn || vipActive) && (
-        <div className="flex flex-wrap items-center gap-2">
-          {titleLabel ? (
-            <span className="font-prestige border border-[color:var(--accent)]/40 bg-[color:var(--accent)]/10 px-2.5 py-1 text-[12px] font-semibold tracking-wide text-[color:var(--accent)]">
-              {titleLabel}
-            </span>
-          ) : null}
-          {vipPrefOn || vipActive ? (
-            <span className="bg-[color:var(--steel)] px-2.5 py-1 text-[11px] font-bold tracking-wide text-[color:var(--bone)]">
-              {t("prestigeVipBadge")}
-              {vipPrefOn
-                ? ` · +${formatDurationSeconds(VIP_ENTRY_FEE_T, locale)}`
-                : ""}
-            </span>
-          ) : null}
+    <div className="flex h-full min-h-0 flex-col gap-2.5 overflow-hidden">
+      <header className="shrink-0">
+        <div className="flex items-end justify-between gap-2">
+          <div className="min-w-0">
+            <p className="eyebrow text-[color:var(--accent)]">ARENA</p>
+            <p className="font-display text-[2rem] leading-none tracking-[0.06em] text-[color:var(--ink)]">
+              {t("snatchTitle")}
+            </p>
+          </div>
+          {(titleLabel || vipPrefOn || vipActive) && (
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+              {titleLabel ? (
+                <span className="font-prestige border border-[color:var(--accent)]/40 bg-[color:var(--accent)]/10 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[color:var(--accent)]">
+                  {titleLabel}
+                </span>
+              ) : null}
+              {vipPrefOn || vipActive ? (
+                <span className="bg-[color:var(--steel)] px-2 py-0.5 text-[10px] font-bold tracking-wide text-[color:var(--bone)]">
+                  {t("prestigeVipBadge")}
+                </span>
+              ) : null}
+            </div>
+          )}
         </div>
-      )}
+        <p className="mt-1 truncate font-prestige text-[13px] text-[color:var(--ink)]">
+          {t("snatchHeadline")}
+        </p>
+        <details className="mt-1">
+          <summary className="cursor-pointer list-none text-[12px] text-[color:var(--fog)] marker:content-none [&::-webkit-details-marker]:hidden">
+            <span className="text-[color:var(--accent)]">{t("snatchRulesSummary")}</span>
+            <span className="ml-2">{t("snatchLead")}</span>
+          </summary>
+          <p className="mt-1 text-[11px] leading-snug text-[color:var(--fog)]">
+            {t("snatchRulesDetail")}
+          </p>
+        </details>
+      </header>
 
-      <section className="stake-mark relative overflow-hidden border border-[color:var(--accent)]/50 px-5 py-6">
+      <section className="stake-mark relative shrink-0 overflow-hidden border border-[color:var(--accent)]/50 px-3 py-3">
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_80%_0%,rgba(196,30,58,0.25),transparent_55%)]"
         />
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -right-6 -top-6 h-28 w-28 border border-[color:var(--accent)]/25"
-        />
-        <p className="eyebrow relative">{t("snatchStakePick")}</p>
-        <p className="relative mt-2 font-display text-5xl tracking-[0.05em] text-[color:var(--accent)]">
+        <div className="relative flex items-baseline justify-between gap-2">
+          <p className="eyebrow">{t("snatchStakePick")}</p>
+          <p className="font-mono text-[11px] tabular-nums text-[color:var(--fog)]">
+            {t("snatchPot")} {formatDurationSeconds(session.stakeT * 2, locale)}
+          </p>
+        </div>
+        <p className="relative mt-1 font-display text-3xl tracking-[0.05em] text-[color:var(--accent)]">
           {formatDurationSeconds(session.stakeT, locale)}
-        </p>
-        <p className="relative mt-2 font-mono text-sm tabular-nums text-[color:var(--fog)]">
-          {t("snatchPot")}: {formatDurationSeconds(session.stakeT * 2, locale)}
         </p>
 
         <div
           role="group"
           aria-label={t("snatchStakePick")}
-          className="relative mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4"
+          className="relative mt-2.5 grid grid-cols-4 gap-1.5"
         >
           {SNATCH_STAKE_PRESETS_T.map((preset, i) => {
             const affordable =
@@ -780,7 +798,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
                   }
                   applyStake(preset);
                 }}
-                className={`min-h-11 px-2 text-[12px] font-semibold tracking-wide transition active:scale-[0.98] disabled:opacity-40 ${
+                className={`min-h-9 px-1 text-[11px] font-semibold tracking-wide transition active:scale-[0.98] disabled:opacity-40 ${
                   selected
                     ? "bg-[color:var(--accent)] text-[color:var(--death-ink)]"
                     : affordable
@@ -801,7 +819,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
                 String(Math.max(1, Math.floor(stakeT / 60)))
               );
             }}
-            className={`min-h-11 px-2 text-[12px] font-semibold tracking-wide transition active:scale-[0.98] disabled:opacity-40 ${
+            className={`min-h-9 px-1 text-[11px] font-semibold tracking-wide transition active:scale-[0.98] disabled:opacity-40 ${
               customOpen || isCustomStake
                 ? "bg-[color:var(--accent)] text-[color:var(--death-ink)]"
                 : "border border-[color:var(--ink)]/25 bg-[color:var(--surface)] text-[color:var(--ink)]"
@@ -812,7 +830,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         </div>
 
         {customOpen ? (
-          <div className="relative mt-3 flex gap-2">
+          <div className="relative mt-2 flex gap-2">
             <label className="min-w-0 flex-1">
               <span className="sr-only">{t("snatchStakeCustomHint")}</span>
               <input
@@ -823,14 +841,14 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
                 value={customMinutesStr}
                 onChange={(e) => setCustomMinutesStr(e.target.value)}
                 placeholder={t("snatchStakeCustomHint")}
-                className="min-h-11 w-full border border-[color:var(--line)] bg-[color:var(--surface-strong)] px-3 font-mono text-sm text-[color:var(--ink)] outline-none focus:border-[color:var(--accent)]"
+                className="min-h-9 w-full border border-[color:var(--line)] bg-[color:var(--surface-strong)] px-2 font-mono text-sm text-[color:var(--ink)] outline-none focus:border-[color:var(--accent)]"
               />
             </label>
             <button
               type="button"
               disabled={busy}
               onClick={applyCustomStake}
-              className="shrink-0 border border-[color:var(--accent)] bg-[color:var(--accent)] px-4 text-[12px] font-semibold text-[color:var(--death-ink)] disabled:opacity-40"
+              className="shrink-0 border border-[color:var(--accent)] bg-[color:var(--accent)] px-3 text-[11px] font-semibold text-[color:var(--death-ink)] disabled:opacity-40"
             >
               {t("snatchStakeCustomApply")}
             </button>
@@ -838,94 +856,82 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         ) : null}
       </section>
 
-      <section className="space-y-3">
-        <p className="eyebrow">{t("snatchRequirements")}</p>
-        <ul className="panel divide-y divide-[color:var(--line)] text-sm">
-          <li className="flex items-center justify-between px-4 py-3">
-            <span className="text-[color:var(--fog)]">
-              {t("snatchRemaining")}
+      <section className="panel shrink-0 text-[12px]">
+        <div className="flex items-center justify-between gap-2 px-3 py-2">
+          <span className="text-[color:var(--fog)]">{t("snatchRemaining")}</span>
+          <span
+            className={`font-mono tabular-nums ${
+              session.canAffordStake
+                ? "text-[color:var(--accent)]"
+                : "text-[color:var(--danger)]"
+            }`}
+          >
+            {formatDurationSeconds(session.remainingTimeT, locale)}
+            <span className="ml-1 text-[10px] text-[color:var(--haze)]">
+              {session.canAffordStake ? t("snatchAffordOk") : t("snatchTooLow")}
             </span>
-            <span
-              className={`font-mono text-right ${
-                session.canAffordStake
-                  ? "text-[color:var(--accent)]"
-                  : "text-[color:var(--danger)]"
-              }`}
-            >
-              {formatDurationSeconds(session.remainingTimeT, locale)}
-              <span className="mt-0.5 block text-[11px] text-[color:var(--haze)]">
-                {session.canAffordStake
-                  ? t("snatchAffordOk")
-                  : t("snatchTooLow")}
-              </span>
-            </span>
-          </li>
-          <li className="flex items-center justify-between px-4 py-3">
-            <span className="text-[color:var(--fog)]">{t("snatchAlive")}</span>
-            <span
-              className={
-                session.isDead
-                  ? "text-[color:var(--danger)]"
-                  : "text-[color:var(--gain)]"
-              }
-            >
-              {session.isDead ? t("snatchAliveDead") : t("snatchAliveOk")}
-            </span>
-          </li>
-        </ul>
-        {!blocked ? (
-          <p className="text-sm text-[color:var(--gain)]">{t("snatchReady")}</p>
-        ) : null}
+          </span>
+        </div>
+        <div className="flex items-center justify-between gap-2 border-t border-[color:var(--line)] px-3 py-2">
+          <span className="text-[color:var(--fog)]">{t("snatchAlive")}</span>
+          <span
+            className={
+              session.isDead
+                ? "text-[color:var(--danger)]"
+                : "text-[color:var(--gain)]"
+            }
+          >
+            {session.isDead ? t("snatchAliveDead") : t("snatchAliveOk")}
+          </span>
+        </div>
       </section>
 
-      {blocked ? (
-        <div className="space-y-3 border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 px-4 py-4">
-          <p className="text-sm text-[color:var(--danger)]">
-            {t("snatchBlocked", { stake: stakeLabel })}
-          </p>
-          {!session.isDead && shortfall > 0 ? (
-            <p className="font-mono text-xs text-[color:var(--danger)]">
-              {t("snatchNeedMore", {
-                need: formatDurationSeconds(shortfall, locale),
-                have: formatDurationSeconds(session.remainingTimeT, locale),
-                stake: stakeLabel,
-              })}
+      <div className="mt-auto flex shrink-0 flex-col gap-2 pb-1">
+        {blocked ? (
+          <div className="space-y-2 border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 px-3 py-2.5">
+            <p className="text-[12px] text-[color:var(--danger)]">
+              {t("snatchBlocked", { stake: stakeLabel })}
             </p>
-          ) : null}
-          {session.mode === "mock" && !session.isDead ? (
-            <button
-              type="button"
-              onClick={mockTopUpForStake}
-              className="btn-primary w-full"
-            >
-              {t("snatchMockTopUp")}
-            </button>
-          ) : null}
-          {flash ? (
-            <p className="text-xs text-[color:var(--fog)]">{flash}</p>
-          ) : null}
-        </div>
-      ) : (
-        <div className="relative z-20 space-y-3 pb-14">
+            {!session.isDead && shortfall > 0 ? (
+              <p className="font-mono text-[11px] text-[color:var(--danger)]">
+                {t("snatchNeedMore", {
+                  need: formatDurationSeconds(shortfall, locale),
+                  have: formatDurationSeconds(session.remainingTimeT, locale),
+                  stake: stakeLabel,
+                })}
+              </p>
+            ) : null}
+            {session.mode === "mock" && !session.isDead ? (
+              <button
+                type="button"
+                onClick={mockTopUpForStake}
+                className="btn-primary w-full min-h-11"
+              >
+                {t("snatchMockTopUp")}
+              </button>
+            ) : null}
+          </div>
+        ) : (
           <button
             type="button"
             data-testid="snatch-matchmake"
             disabled={busy}
             onClick={() => void onMatchmake()}
-            className="btn-primary w-full min-h-14 text-base tracking-wide"
+            className="btn-primary w-full min-h-12 text-base tracking-wide"
           >
             {busy ? t("snatchMatching") : t("snatchQueue")}
           </button>
-        </div>
-      )}
-
-      
+        )}
         {flash ? (
-          <p className="text-center text-sm text-[color:var(--danger)]">
+          <p className="text-center text-[12px] text-[color:var(--danger)]">
             {flash}
           </p>
+        ) : !blocked ? (
+          <p className="text-center text-[11px] text-[color:var(--gain)]">
+            {t("snatchReady")}
+          </p>
         ) : null}
-      
+      </div>
     </div>
   );
 }
