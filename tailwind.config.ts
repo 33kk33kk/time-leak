@@ -8,20 +8,21 @@ const config: Config = {
   theme: {
     extend: {
       fontFamily: {
-        display: ["var(--font-display)", "Georgia", "serif"],
+        display: ["var(--font-display)", "Arial Narrow", "sans-serif"],
+        body: ["var(--font-body)", "Hiragino Sans", "sans-serif"],
         mono: ["var(--font-mono)", "ui-monospace", "monospace"],
       },
       colors: {
         ink: {
-          950: "#0a0c0f",
-          900: "#12161c",
-          800: "#1c232d",
-          700: "#2a3340",
+          950: "#1a1511",
+          900: "#2a221c",
+          800: "#3d342c",
+          700: "#56493d",
         },
         life: {
-          DEFAULT: "#e8c468",
-          dim: "#a8893a",
-          glow: "#f3d98a",
+          DEFAULT: "#b4142a",
+          dim: "#7d0d1c",
+          glow: "#d6455a",
         },
       },
     },

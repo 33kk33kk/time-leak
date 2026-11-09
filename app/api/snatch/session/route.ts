@@ -5,7 +5,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SNATCH_STAKE_T, canAffordStake } from "@/lib/timeSnatchRules";
 import type { SnatchSessionResponse } from "@/lib/snatchApi";
-import { getMockBalance } from "@/lib/mockSnatchStore";
+import {
+  getMockBalance,
+  syncDemoBalanceFromClient,
+} from "@/lib/mockSnatchStore";
+import { readMockLifeHeader } from "@/lib/mockLifeHeader";
 import {
   createUserClient,
   resolveAccessToken,
@@ -17,7 +21,8 @@ const NOTE_MOCK =
 const NOTE_LIVE =
   "Live mode: create/join/queue call SQL RPCs; arena uses Realtime + lock/settle RPCs.";
 
-function mockSession(): SnatchSessionResponse {
+function mockSession(req: NextRequest): SnatchSessionResponse {
+  syncDemoBalanceFromClient(readMockLifeHeader(req.headers));
   const bal = getMockBalance();
   return {
     mode: "mock",
@@ -76,7 +81,7 @@ async function liveSession(
 
 export async function GET(req: NextRequest) {
   if (!supabaseEnvPresent()) {
-    return NextResponse.json(mockSession());
+    return NextResponse.json(mockSession(req));
   }
   return liveSession(req);
 }

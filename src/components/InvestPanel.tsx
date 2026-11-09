@@ -1,6 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { useI18n } from "@/components/I18nProvider";
+import { useLife } from "@/components/LifeProvider";
 import type { MarketResponse, TradeResponse } from "@/lib/marketApi";
 import {
   MOCK_DEMO_USER_ID,
@@ -8,11 +11,17 @@ import {
   type MarketPriceRow,
   type RankingRow,
 } from "@/lib/mockMarket";
-import { ASSET_IDS, type AssetId } from "@/lib/tradeAssets";
+import { mockLifeHeaders } from "@/lib/mockLifeHeader";
+import {
+  ASSET_IDS,
+  buyCostT,
+  sellProceedsT,
+  type AssetId,
+} from "@/lib/tradeAssets";
 import { RankingsList } from "@/components/RankingsList";
+import type { MessageKey } from "@/lib/i18n/messages";
 
 export type InvestPanelProps = {
-  /** Optional bearer token for live Supabase mode. */
   accessToken?: string;
 };
 
@@ -22,22 +31,16 @@ type LoadState =
   | {
       status: "ready";
       mode: "mock" | "live";
-      remainingTimeT: number;
-      isDead: boolean;
-      lastCalculatedAt: string;
       prices: MarketPriceRow[];
-      holdings: Record<AssetId, number>;
       rankings: RankingRow[];
       tradeNote: string;
     };
 
-function formatLife(seconds: number): string {
-  const s = Math.max(0, Math.floor(seconds));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = s % 60;
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
-}
+type PendingTrade = {
+  side: "buy" | "sell";
+  amount: number;
+  costOrProceeds: number;
+};
 
 function formatPrice(n: number): string {
   if (!Number.isFinite(n)) return "—";
@@ -56,24 +59,37 @@ function holdingsFromRows(
   return out;
 }
 
+function assetLabelKey(id: AssetId): MessageKey {
+  if (id === "STOCKS") return "assetSTOCKS";
+  if (id === "CRYPTO") return "assetCRYPTO";
+  return "assetREAL_ESTATE";
+}
+
 export function InvestPanel({ accessToken }: InvestPanelProps) {
+  const { t } = useI18n();
+  const life = useLife();
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [selected, setSelected] = useState<AssetId>("STOCKS");
   const [amountStr, setAmountStr] = useState("1");
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
   const [tradeError, setTradeError] = useState<string | null>(null);
+  const [pending, setPending] = useState<PendingTrade | null>(null);
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const authHeaders = useCallback((): HeadersInit => {
-    const headers: HeadersInit = { "Content-Type": "application/json" };
+  const authHeaders = useCallback((): Record<string, string> => {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      ...(mockLifeHeaders(life.remainingTimeT) as Record<string, string>),
+    };
     if (accessToken) {
       headers.Authorization = `Bearer ${accessToken}`;
     }
     return headers;
-  }, [accessToken]);
+  }, [accessToken, life.remainingTimeT]);
 
   useEffect(() => {
+    if (!life.ready) return;
     let cancelled = false;
 
     (async () => {
@@ -96,14 +112,22 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
         }
         const data = (await res.json()) as MarketResponse;
         if (cancelled) return;
+
+        // Mock: keep durable client holdings; live: trust server holdings.
+        if (data.mode === "live") {
+          life.setHoldings(holdingsFromRows(data.holdings));
+          life.syncFromServer({
+            remainingTimeT: data.remainingTimeT,
+            lastCalculatedAt: data.lastCalculatedAt,
+            isDead: data.isDead,
+            mode: "live",
+          });
+        }
+
         setState({
           status: "ready",
           mode: data.mode,
-          remainingTimeT: data.remainingTimeT,
-          isDead: data.isDead,
-          lastCalculatedAt: data.lastCalculatedAt,
           prices: data.prices,
-          holdings: holdingsFromRows(data.holdings),
           rankings: data.rankings,
           tradeNote: data.tradeNote,
         });
@@ -120,12 +144,11 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
     return () => {
       cancelled = true;
     };
-  }, [authHeaders]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- hydrate once life is ready
+  }, [life.ready, accessToken]);
 
   const mode = state.status === "ready" ? state.mode : null;
-  const isDead = state.status === "ready" ? state.isDead : true;
 
-  // Local GBM tick only in mock mode — live prices come from market_prices / Edge batch.
   useEffect(() => {
     if (mode !== "mock") {
       if (tickRef.current) {
@@ -153,34 +176,35 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
     };
   }, [mode]);
 
-  // Soft local drain of displayed remaining T between syncs.
-  useEffect(() => {
-    if (state.status !== "ready" || isDead) return;
-    const id = setInterval(() => {
-      setState((prev) => {
-        if (prev.status !== "ready" || prev.isDead) return prev;
-        const next = Math.max(0, prev.remainingTimeT - 1);
-        return {
-          ...prev,
-          remainingTimeT: next,
-          isDead: next <= 0,
-        };
-      });
-    }, 1_000);
-    return () => clearInterval(id);
-  }, [state.status, isDead]);
-
-  async function submitTrade(side: "buy" | "sell") {
+  function requestTrade(side: "buy" | "sell") {
     if (state.status !== "ready") return;
-    const amount = Number(amountStr);
-    if (!(amount > 0) || !Number.isFinite(amount)) {
-      setTradeError("Enter an amount greater than 0.");
+    if (life.isDead) {
+      setTradeError(t("investDeadBlocked"));
       return;
     }
-
+    const amount = Number(amountStr);
+    if (!(amount > 0) || !Number.isFinite(amount)) {
+      setTradeError(t("investAmountError"));
+      return;
+    }
     const priceRow = state.prices.find((p) => p.assetId === selected);
     if (!priceRow) {
-      setTradeError("Missing price for asset.");
+      setTradeError(t("investPriceError"));
+      return;
+    }
+    const costOrProceeds =
+      side === "buy"
+        ? buyCostT(amount, priceRow.priceInT)
+        : sellProceedsT(amount, priceRow.priceInT);
+    setTradeError(null);
+    setPending({ side, amount, costOrProceeds });
+  }
+
+  async function confirmTrade() {
+    if (state.status !== "ready" || !pending) return;
+    const priceRow = state.prices.find((p) => p.assetId === selected);
+    if (!priceRow) {
+      setTradeError(t("investPriceError"));
       return;
     }
 
@@ -190,15 +214,15 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
 
     try {
       const payload: Record<string, unknown> = {
-        side,
+        side: pending.side,
         assetId: selected,
-        amount,
+        amount: pending.amount,
       };
       if (state.mode === "mock") {
         payload.mockState = {
-          remainingTimeT: state.remainingTimeT,
-          isDead: state.isDead,
-          holdings: state.holdings,
+          remainingTimeT: Math.floor(life.remainingTimeT),
+          isDead: life.isDead,
+          holdings: life.holdings,
           priceInT: priceRow.priceInT,
         };
       }
@@ -214,18 +238,12 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
         return;
       }
 
-      setState((prev) => {
-        if (prev.status !== "ready") return prev;
-        return {
-          ...prev,
-          remainingTimeT: body.remainingTimeT,
-          isDead: body.isDead,
-          holdings: holdingsFromRows(body.holdings),
-        };
-      });
+      life.adjustLifeSeconds(body.deltaT);
+      life.setHoldings(holdingsFromRows(body.holdings));
       setFlash(
-        `${side === "buy" ? "Bought" : "Sold"} ${amount} ${selected} · Δ ${body.deltaT} T`
+        `${pending.side === "buy" ? t("investFlashBuy") : t("investFlashSell")} ${pending.amount} ${t(assetLabelKey(selected))} · Δ ${body.deltaT} T`
       );
+      setPending(null);
     } catch (err) {
       setTradeError(err instanceof Error ? err.message : "trade failed");
     } finally {
@@ -233,24 +251,29 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
     }
   }
 
-  if (state.status === "loading") {
+  if (!life.ready || state.status === "loading") {
     return (
-      <p className="font-mono text-sm tracking-wide text-stone-500">
-        Loading market…
+      <p className="font-mono text-sm tracking-wide text-[color:var(--muted)]">
+        {t("investLoading")}
       </p>
     );
   }
 
   if (state.status === "error") {
     return (
-      <p className="text-sm text-red-400" role="alert">
-        Market error: {state.message}
+      <p className="text-sm text-[color:var(--danger)]" role="alert">
+        {t("investError")}: {state.message}
       </p>
     );
   }
 
   const price = state.prices.find((p) => p.assetId === selected)?.priceInT ?? 0;
-  const held = state.holdings[selected] ?? 0;
+  const held = life.holdings[selected] ?? 0;
+  const amount = Number(amountStr);
+  const estCost =
+    amount > 0 && Number.isFinite(amount) ? buyCostT(amount, price) : 0;
+  const estProceeds =
+    amount > 0 && Number.isFinite(amount) ? sellProceedsT(amount, price) : 0;
   const highlightId =
     state.mode === "mock"
       ? MOCK_DEMO_USER_ID
@@ -259,33 +282,13 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
   return (
     <div className="space-y-12">
       <section>
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="text-xs uppercase tracking-[0.2em] text-stone-500">
-              Remaining life T
-            </p>
-            <p
-              className={`mt-2 font-mono text-3xl tabular-nums sm:text-4xl ${
-                state.isDead ? "text-red-400" : "text-life"
-              }`}
-            >
-              {state.isDead ? "TIME UP" : formatLife(state.remainingTimeT)}
-            </p>
-            <p className="mt-2 font-mono text-xs text-stone-600">
-              {Math.floor(state.remainingTimeT).toLocaleString()} s · mode{" "}
-              <span className="text-stone-400">{state.mode}</span>
-            </p>
-          </div>
-          <p className="max-w-xs text-right text-xs leading-relaxed text-stone-600">
-            {state.tradeNote}
-          </p>
-        </div>
-      </section>
-
-      <section>
-        <p className="text-xs uppercase tracking-[0.2em] text-stone-500">
-          Market prices
-          {state.mode === "mock" ? " · local tick" : ""}
+        <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
+          {t("investMarket")}
+          {state.mode === "mock" ? t("investMockTick") : ""}
+          <span className="ml-2 font-mono normal-case tracking-normal text-[color:var(--muted)]">
+            · {t("investMode")}{" "}
+            {state.mode === "mock" ? t("modeMock") : t("modeLive")}
+          </span>
         </p>
         <ul className="mt-4 grid gap-3 sm:grid-cols-3">
           {state.prices.map((row) => {
@@ -294,22 +297,27 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
               <li key={row.assetId}>
                 <button
                   type="button"
-                  onClick={() => setSelected(row.assetId)}
-                  className={`w-full border px-4 py-4 text-left transition ${
+                  onClick={() => {
+                    setSelected(row.assetId);
+                    setPending(null);
+                  }}
+                  className={`w-full border px-4 py-5 text-left transition ${
                     active
-                      ? "border-life/50 bg-life/10 text-life"
-                      : "border-white/10 bg-transparent text-stone-300 hover:border-life/30"
+                      ? "border-[color:var(--accent)] bg-[color:var(--accent)]/10 text-[color:var(--accent)]"
+                      : "border-[color:var(--line)] bg-[color:var(--surface)] text-[color:var(--ink)] hover:border-[color:var(--accent)]/50"
                   }`}
                 >
-                  <span className="block text-xs uppercase tracking-[0.18em] text-stone-500">
-                    {row.assetId.replace("_", " ")}
+                  <span className="block text-[11px] uppercase tracking-[0.18em] text-[color:var(--muted)]">
+                    {t(assetLabelKey(row.assetId))}
                   </span>
-                  <span className="mt-2 block font-mono text-2xl tabular-nums">
+                  <span className="mt-3 block font-mono text-3xl tabular-nums tracking-tight">
                     {formatPrice(row.priceInT)}
-                    <span className="ml-1 text-sm text-stone-500">T</span>
+                    <span className="ml-1 text-sm text-[color:var(--muted)]">
+                      T
+                    </span>
                   </span>
-                  <span className="mt-2 block font-mono text-xs text-stone-600">
-                    held {formatPrice(state.holdings[row.assetId] ?? 0)}
+                  <span className="mt-3 block font-mono text-xs text-[color:var(--muted)]">
+                    {t("investHeld")} {formatPrice(life.holdings[row.assetId] ?? 0)}
                   </span>
                 </button>
               </li>
@@ -318,83 +326,151 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
         </ul>
       </section>
 
-      <section className="border-t border-white/10 pt-10">
-        <p className="text-xs uppercase tracking-[0.2em] text-stone-500">
-          Trade · {selected}
-        </p>
-        <p className="mt-2 text-sm text-stone-400">
-          Cost / proceeds = amount × {formatPrice(price)} T (
-          {selected === "CRYPTO" ? "volatile" : "quoted"}). Buys ceil; sells
-          floor.
+      <section className="border-t border-[color:var(--line)] pt-10">
+        <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
+          {t("investTrade")} · {t(assetLabelKey(selected))}
         </p>
 
-        <div className="mt-6 flex flex-wrap items-end gap-4">
-          <label className="block">
-            <span className="text-xs uppercase tracking-[0.16em] text-stone-500">
-              Amount
-            </span>
-            <input
-              type="number"
-              min="0"
-              step="any"
-              value={amountStr}
-              onChange={(e) => setAmountStr(e.target.value)}
-              disabled={state.isDead || busy}
-              className="mt-2 block w-40 border border-white/15 bg-ink-950/60 px-3 py-2 font-mono text-sm text-stone-100 outline-none focus:border-life/50"
-            />
-          </label>
-          <button
-            type="button"
-            disabled={state.isDead || busy}
-            onClick={() => void submitTrade("buy")}
-            className="border border-life/40 bg-life/10 px-5 py-2.5 text-sm font-medium text-life transition hover:bg-life/20 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            Buy (spend T)
-          </button>
-          <button
-            type="button"
-            disabled={state.isDead || busy || held <= 0}
-            onClick={() => void submitTrade("sell")}
-            className="border border-white/15 px-5 py-2.5 text-sm font-medium text-stone-300 transition hover:border-life/40 hover:text-life disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            Sell (gain T)
-          </button>
+        <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_auto]">
+          <div className="flex flex-wrap items-end gap-4">
+            <label className="block">
+              <span className="text-[11px] uppercase tracking-[0.16em] text-[color:var(--muted)]">
+                {t("investAmount")}
+              </span>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={amountStr}
+                onChange={(e) => {
+                  setAmountStr(e.target.value);
+                  setPending(null);
+                }}
+                disabled={life.isDead || busy}
+                className="mt-2 block w-44 border border-[color:var(--line)] bg-[color:var(--surface-strong)] px-3 py-3 font-mono text-sm text-[color:var(--ink)] outline-none focus:border-[color:var(--accent)]"
+              />
+            </label>
+            <div className="space-y-1 font-mono text-xs text-[color:var(--muted)]">
+              <p>
+                {t("investCost")}:{" "}
+                <span className="text-[color:var(--ink)]">{estCost} T</span>
+              </p>
+              <p>
+                {t("investProceeds")}:{" "}
+                <span className="text-[color:var(--ink)]">{estProceeds} T</span>
+              </p>
+              <p>
+                {t("investHeld")}:{" "}
+                <span className="text-[color:var(--ink)]">
+                  {formatPrice(held)}
+                </span>
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-3 self-end">
+            <button
+              type="button"
+              disabled={life.isDead || busy}
+              onClick={() => requestTrade("buy")}
+              className="min-w-[9rem] border border-[color:var(--accent)] bg-[color:var(--accent)] px-5 py-3 text-sm font-semibold text-[color:var(--death-ink)] transition hover:bg-[color:var(--accent-deep)] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {t("investBuy")}
+            </button>
+            <button
+              type="button"
+              disabled={life.isDead || busy || held <= 0}
+              onClick={() => requestTrade("sell")}
+              className="min-w-[9rem] border border-[color:var(--ink)]/30 bg-[color:var(--surface)] px-5 py-3 text-sm font-semibold text-[color:var(--ink)] transition hover:border-[color:var(--accent)] hover:text-[color:var(--accent)] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {t("investSell")}
+            </button>
+          </div>
         </div>
 
+        <AnimatePresence>
+          {pending ? (
+            <motion.div
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              className="mt-6 flex flex-wrap items-center gap-3 border border-[color:var(--accent)]/40 bg-[color:var(--accent)]/8 px-4 py-4"
+            >
+              <p className="text-sm text-[color:var(--ink)]">
+                {pending.side === "buy" ? t("investConfirmBuy") : t("investConfirmSell")}
+                <span className="ml-2 font-mono text-[color:var(--accent)]">
+                  {pending.amount} × {formatPrice(price)} →{" "}
+                  {pending.side === "buy" ? "−" : "+"}
+                  {pending.costOrProceeds} T
+                </span>
+              </p>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void confirmTrade()}
+                className="border border-[color:var(--accent)] bg-[color:var(--accent)] px-4 py-2 text-sm font-semibold text-[color:var(--death-ink)] disabled:opacity-50"
+              >
+                {busy
+                  ? "…"
+                  : pending.side === "buy"
+                    ? t("investConfirmBuy")
+                    : t("investConfirmSell")}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setPending(null)}
+                className="px-3 py-2 text-sm text-[color:var(--muted)] hover:text-[color:var(--ink)]"
+              >
+                {t("investCancel")}
+              </button>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+
         {flash ? (
-          <p className="mt-4 font-mono text-sm text-emerald-400/90" role="status">
+          <p
+            className="mt-4 font-mono text-sm text-[color:var(--gain)]"
+            role="status"
+          >
             {flash}
           </p>
         ) : null}
         {tradeError ? (
-          <p className="mt-4 text-sm text-red-400" role="alert">
+          <p className="mt-4 text-sm text-[color:var(--danger)]" role="alert">
             {tradeError}
           </p>
         ) : null}
+        <p className="mt-4 max-w-xl text-xs leading-relaxed text-[color:var(--muted)]">
+          {state.tradeNote}
+        </p>
       </section>
 
-      <section className="border-t border-white/10 pt-10">
-        <p className="text-xs uppercase tracking-[0.2em] text-stone-500">
-          Holdings
+      <section className="border-t border-[color:var(--line)] pt-10">
+        <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
+          {t("investHoldings")}
         </p>
         <dl className="mt-4 grid gap-3 sm:grid-cols-3">
           {ASSET_IDS.map((id) => (
-            <div key={id} className="border-l border-white/10 pl-4">
-              <dt className="text-xs uppercase tracking-[0.16em] text-stone-500">
-                {id.replace("_", " ")}
+            <div
+              key={id}
+              className="border border-[color:var(--line)] bg-[color:var(--surface)] px-4 py-4"
+            >
+              <dt className="text-[11px] uppercase tracking-[0.16em] text-[color:var(--muted)]">
+                {t(assetLabelKey(id))}
               </dt>
-              <dd className="mt-1 font-mono text-xl tabular-nums text-stone-200">
-                {formatPrice(state.holdings[id] ?? 0)}
+              <dd className="mt-2 font-mono text-2xl tabular-nums text-[color:var(--ink)]">
+                {formatPrice(life.holdings[id] ?? 0)}
               </dd>
             </div>
           ))}
         </dl>
       </section>
 
-      <section className="border-t border-white/10 pt-10">
-        <p className="text-xs uppercase tracking-[0.2em] text-stone-500">
-          Asset rankings
-          {state.mode === "mock" ? " · mock" : " · top 10"}
+      <section className="border-t border-[color:var(--line)] pt-10">
+        <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
+          {t("investRankings")}
+          {state.mode === "mock" ? ` · ${t("modeMock")}` : ""}
         </p>
         <div className="mt-4">
           <RankingsList

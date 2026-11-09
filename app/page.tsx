@@ -1,49 +1,84 @@
+"use client";
+
 import Link from "next/link";
-import { LifeTimerGate } from "@/components/LifeTimerGate";
+import { motion } from "framer-motion";
+import { useI18n } from "@/components/I18nProvider";
+import { formatLifeMs, useLife } from "@/components/LifeProvider";
 
 export default function HomePage() {
+  const { t } = useI18n();
+  const life = useLife();
+
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-4.5rem)] max-w-5xl flex-col justify-center px-6 py-16">
-      <section className="max-w-2xl">
-        <p className="font-display text-5xl leading-none tracking-tight text-life sm:text-7xl">
-          TIME LEAK
+    <div className="relative mx-auto flex min-h-[calc(100vh-5.5rem)] max-w-6xl flex-col justify-center overflow-hidden px-6 py-16">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-y-8 right-[-10%] hidden w-[55%] bg-[radial-gradient(circle_at_center,rgba(180,20,42,0.18),transparent_62%)] sm:block"
+      />
+
+      <motion.section
+        initial={{ opacity: 0, y: 18 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+        className="relative max-w-2xl"
+      >
+        <p className="font-display text-6xl leading-[0.9] tracking-[0.04em] text-[color:var(--ink)] sm:text-8xl">
+          {t("brand")}
         </p>
-        <h1 className="mt-6 text-xl font-medium text-stone-200 sm:text-2xl">
-          Your life is the currency.
+        <h1 className="mt-7 text-xl font-medium tracking-tight text-[color:var(--ink)] sm:text-2xl">
+          {t("homeHeadline")}
         </h1>
-        <p className="mt-3 max-w-lg text-base leading-relaxed text-stone-400">
-          Remaining seconds drain in real time. Invest them, or stake them in a
-          duel — when the clock hits zero, you are gone.
+        <p className="mt-3 max-w-lg text-base leading-relaxed text-[color:var(--muted)]">
+          {t("homeLead")}
         </p>
-      </section>
+      </motion.section>
 
-      <section className="mt-14 border-t border-white/10 pt-10">
-        <p className="text-xs uppercase tracking-[0.2em] text-stone-500">
-          Remaining life
+      <motion.section
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.12, duration: 0.5 }}
+        className="relative mt-12 border-t border-[color:var(--line)] pt-8"
+      >
+        <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
+          {t("homeRemainingLabel")}
         </p>
-        <div className="mt-4 text-life">
-          <LifeTimerGate />
-        </div>
-        <p className="mt-4 max-w-md text-sm text-stone-500">
-          Demo syncs via <code className="text-stone-400">/api/life/sync</code>.
-          Without Supabase env vars you get a mock 24h balance.
+        <p
+          className={`mt-3 font-mono text-4xl tabular-nums tracking-tight sm:text-5xl ${
+            life.isDead
+              ? "text-[color:var(--danger)]"
+              : "text-[color:var(--accent)]"
+          }`}
+        >
+          {!life.ready
+            ? t("lifeSyncing")
+            : life.isDead
+              ? t("lifeTimeUp")
+              : formatLifeMs(life.displayMs, true)}
         </p>
-      </section>
+        <p className="mt-3 max-w-md text-sm text-[color:var(--muted)]">
+          {t("homeSyncHint")}
+        </p>
+      </motion.section>
 
-      <nav className="mt-14 flex flex-wrap gap-4">
+      <motion.nav
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.22, duration: 0.45 }}
+        className="relative mt-12 flex flex-wrap gap-3"
+      >
         <Link
           href="/invest"
-          className="border border-life/40 bg-life/10 px-5 py-3 text-sm font-medium text-life transition hover:bg-life/20"
+          className="border border-[color:var(--accent)] bg-[color:var(--accent)] px-6 py-3 text-sm font-semibold tracking-wide text-[color:var(--death-ink)] transition hover:bg-[color:var(--accent-deep)]"
         >
-          Invest
+          {t("homeCtaInvest")}
         </Link>
         <Link
           href="/snatch"
-          className="border border-white/15 px-5 py-3 text-sm font-medium text-stone-300 transition hover:border-life/40 hover:text-life"
+          className="border border-[color:var(--ink)]/30 bg-[color:var(--surface)] px-6 py-3 text-sm font-semibold tracking-wide text-[color:var(--ink)] transition hover:border-[color:var(--accent)] hover:text-[color:var(--accent)]"
         >
-          Time Snatch
+          {t("homeCtaSnatch")}
         </Link>
-      </nav>
+      </motion.nav>
     </div>
   );
 }

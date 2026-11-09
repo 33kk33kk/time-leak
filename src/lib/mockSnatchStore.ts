@@ -105,6 +105,15 @@ export function setMockBalance(
   balances.set(userId, { remainingTimeT, isDead });
 }
 
+/** Align in-process mock life with the durable client deadline (header). */
+export function syncDemoBalanceFromClient(
+  remainingTimeT: number | null | undefined
+): void {
+  if (remainingTimeT == null || !Number.isFinite(remainingTimeT)) return;
+  const t = Math.max(0, Math.floor(remainingTimeT));
+  setMockBalance(MOCK_DEMO_USER_ID, t, t <= 0);
+}
+
 export function toSnatchMatchRow(m: MockSnatchMatch): SnatchMatchRow {
   return {
     id: m.id,

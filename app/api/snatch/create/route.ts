@@ -11,8 +11,10 @@ import {
   getMockBalance,
   lockBothMockStakes,
   simulateMockOpponent,
+  syncDemoBalanceFromClient,
   toSnatchMatchRow,
 } from "@/lib/mockSnatchStore";
+import { readMockLifeHeader } from "@/lib/mockLifeHeader";
 import {
   createUserClient,
   resolveAccessToken,
@@ -53,6 +55,7 @@ export async function POST(req: NextRequest) {
 
   if (!supabaseEnvPresent()) {
     try {
+      syncDemoBalanceFromClient(readMockLifeHeader(req.headers));
       let match = createMockMatch(SNATCH_DEMO_USER_ID);
       if (simulateOpponent) {
         simulateMockOpponent(match.id);

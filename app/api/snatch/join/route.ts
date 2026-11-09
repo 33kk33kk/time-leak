@@ -12,8 +12,10 @@ import {
   getMockMatchByRoom,
   joinMockMatch,
   lockBothMockStakes,
+  syncDemoBalanceFromClient,
   toSnatchMatchRow,
 } from "@/lib/mockSnatchStore";
+import { readMockLifeHeader } from "@/lib/mockLifeHeader";
 import {
   createUserClient,
   resolveAccessToken,
@@ -61,6 +63,7 @@ export async function POST(req: NextRequest) {
 
   if (!supabaseEnvPresent()) {
     try {
+      syncDemoBalanceFromClient(readMockLifeHeader(req.headers));
       // In single-browser mock, joining your own room seats you as a second
       // local identity is awkward — treat join as "attach bot + lock" when
       // the room is still waiting and the caller is the demo host.

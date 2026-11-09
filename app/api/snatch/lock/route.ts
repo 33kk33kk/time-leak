@@ -11,8 +11,10 @@ import {
   getMockMatch,
   lockBothMockStakes,
   lockMockStake,
+  syncDemoBalanceFromClient,
   toSnatchMatchRow,
 } from "@/lib/mockSnatchStore";
+import { readMockLifeHeader } from "@/lib/mockLifeHeader";
 import {
   createUserClient,
   resolveAccessToken,
@@ -54,6 +56,7 @@ export async function POST(req: NextRequest) {
 
   if (!supabaseEnvPresent()) {
     try {
+      syncDemoBalanceFromClient(readMockLifeHeader(req.headers));
       const existing = getMockMatch(matchId);
       if (!existing) {
         return NextResponse.json({ error: "match not found" }, { status: 404 });

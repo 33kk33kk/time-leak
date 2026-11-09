@@ -10,8 +10,10 @@ import { SNATCH_DEMO_USER_ID } from "@/lib/snatchApi";
 import {
   getMockBalance,
   queueMockMatch,
+  syncDemoBalanceFromClient,
   toSnatchMatchRow,
 } from "@/lib/mockSnatchStore";
+import { readMockLifeHeader } from "@/lib/mockLifeHeader";
 import {
   createUserClient,
   resolveAccessToken,
@@ -45,6 +47,7 @@ function rowFromDb(row: Record<string, unknown>) {
 export async function POST(req: NextRequest) {
   if (!supabaseEnvPresent()) {
     try {
+      syncDemoBalanceFromClient(readMockLifeHeader(req.headers));
       const { match, seat } = queueMockMatch(SNATCH_DEMO_USER_ID);
       const bal = getMockBalance(SNATCH_DEMO_USER_ID);
       return NextResponse.json({

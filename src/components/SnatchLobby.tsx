@@ -1,8 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { TimeSnatchArena } from "@/components/TimeSnatchArena";
+import { useI18n } from "@/components/I18nProvider";
+import { formatLifeSeconds, useLife } from "@/components/LifeProvider";
 import { createMockSnatchClient } from "@/lib/mockSnatchClient";
+import { mockLifeHeaders } from "@/lib/mockLifeHeader";
 import type {
   SnatchMatchResponse,
   SnatchMatchRow,
@@ -61,16 +65,14 @@ type Phase =
       remainingTimeT: number;
     };
 
-function formatLife(seconds: number): string {
-  const s = Math.max(0, Math.floor(seconds));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = s % 60;
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
-}
-
-function authHeaders(accessToken?: string): HeadersInit {
-  const headers: HeadersInit = { "Content-Type": "application/json" };
+function authHeaders(
+  remainingTimeT: number,
+  accessToken?: string
+): Record<string, string> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(mockLifeHeaders(remainingTimeT) as Record<string, string>),
+  };
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
   return headers;
 }
@@ -97,6 +99,8 @@ function matchToSeed(
 }
 
 export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
+  const { t } = useI18n();
+  const life = useLife();
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [roomCode, setRoomCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -106,7 +110,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
     setPhase({ kind: "loading" });
     try {
       const res = await fetch("/api/snatch/session", {
-        headers: authHeaders(accessToken),
+        headers: authHeaders(life.remainingTimeT, accessToken),
       });
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as {
@@ -119,21 +123,48 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         return;
       }
       const session = (await res.json()) as SnatchSessionResponse;
-      setPhase({ kind: "lobby", session });
+      // Prefer durable client life for mock eligibility.
+      const remainingTimeT =
+        session.mode === "mock"
+          ? Math.floor(life.remainingTimeT)
+          : session.remainingTimeT;
+      const isDead = session.mode === "mock" ? life.isDead : session.isDead;
+      setPhase({
+        kind: "lobby",
+        session: {
+          ...session,
+          remainingTimeT,
+          isDead,
+          canAffordStake: !isDead && remainingTimeT >= SNATCH_STAKE_T,
+        },
+      });
     } catch (err) {
       setPhase({
         kind: "error",
         message: err instanceof Error ? err.message : "session failed",
       });
     }
-  }, [accessToken]);
+  }, [accessToken, life.remainingTimeT, life.isDead]);
 
   useEffect(() => {
+    if (!life.ready) return;
     void loadSession();
-  }, [loadSession]);
+  }, [life.ready, loadSession]);
 
   const enterFromMatch = useCallback(
     (data: SnatchMatchResponse, session: SnatchSessionResponse) => {
+      const local = Math.floor(life.remainingTimeT);
+      const delta = data.remainingTimeT - local;
+      // Instant chip update when create/queue auto-locks stake (or live sync drift).
+      if (delta !== 0) {
+        life.adjustLifeSeconds(delta);
+      } else if (data.mode === "live") {
+        life.syncFromServer({
+          remainingTimeT: data.remainingTimeT,
+          mode: "live",
+        });
+      }
+
       const nextSession: SnatchSessionResponse = {
         ...session,
         mode: data.mode,
@@ -173,7 +204,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         userId: data.userId,
       });
     },
-    []
+    [life]
   );
 
   const postMatch = useCallback(
@@ -183,7 +214,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
       try {
         const res = await fetch(path, {
           method: "POST",
-          headers: authHeaders(accessToken),
+          headers: authHeaders(life.remainingTimeT, accessToken),
           body: JSON.stringify(body),
         });
         const json = (await res.json()) as SnatchMatchResponse & {
@@ -201,7 +232,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         setBusy(false);
       }
     },
-    [accessToken]
+    [accessToken, life.remainingTimeT]
   );
 
   const onCreate = async (simulateOpponent: boolean) => {
@@ -220,7 +251,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
     if (phase.kind !== "lobby") return;
     const code = roomCode.trim();
     if (!code) {
-      setFlash("Enter a room code");
+      setFlash(t("snatchEnterCode"));
       return;
     }
     const data = await postMatch("/api/snatch/join", { roomCode: code });
@@ -229,10 +260,23 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
 
   const onLock = async () => {
     if (phase.kind !== "staking" && phase.kind !== "waiting") return;
+    const before = Math.floor(life.remainingTimeT);
     const data = await postMatch("/api/snatch/lock", {
       matchId: phase.match.id,
     });
     if (!data) return;
+
+    // Stake deducts immediately from durable life.
+    const delta = data.remainingTimeT - before;
+    if (delta !== 0) life.adjustLifeSeconds(delta);
+    else if (data.match.stakeLockedA || data.match.stakeLockedB) {
+      // Fallback: if server already deducted before response, sync absolute.
+      life.syncFromServer({
+        remainingTimeT: data.remainingTimeT,
+        mode: data.mode,
+      });
+    }
+
     if (data.readyForArena || data.match.status === "active") {
       setPhase({
         kind: "arena",
@@ -259,12 +303,11 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
       seat: data.seat,
       userId: data.userId,
     });
-    setFlash("Stake locked — waiting for opponent to lock…");
+    setFlash("Stake locked — waiting…");
   };
 
   const onSimulateFromWaiting = async () => {
     if (phase.kind !== "waiting") return;
-    // Mock: recreate path with simulate; live has no bot — noop message.
     if (phase.session.mode === "mock") {
       const data = await postMatch("/api/snatch/create", {
         simulateOpponent: true,
@@ -283,23 +326,30 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
     }) => {
       setPhase((prev) => {
         if (prev.kind !== "arena") return prev;
-        // session.remainingTimeT is post-lock (stake already deducted).
         const postLock = prev.session.remainingTimeT;
         let outcome: "win" | "lose" | "draw" = "draw";
-        let deltaT = 0; // net vs pre-match
+        let deltaT = 0;
         let remainingTimeT = postLock;
+        let chipDelta = 0;
         if (info.outcome === "draw" || info.outcome == null) {
           outcome = "draw";
           deltaT = 0;
-          remainingTimeT = postLock + SNATCH_STAKE_T; // refund
+          remainingTimeT = postLock + SNATCH_STAKE_T;
+          chipDelta = SNATCH_STAKE_T; // refund
         } else if (info.outcome === prev.seat) {
           outcome = "win";
           deltaT = SNATCH_STAKE_T;
-          remainingTimeT = postLock + SNATCH_STAKE_T * 2; // pot
+          remainingTimeT = postLock + SNATCH_STAKE_T * 2;
+          chipDelta = SNATCH_STAKE_T * 2;
         } else {
           outcome = "lose";
           deltaT = -SNATCH_STAKE_T;
-          remainingTimeT = postLock; // stake stays in pot
+          remainingTimeT = postLock;
+          chipDelta = 0;
+        }
+        // Apply pot/refund to durable deadline immediately.
+        if (chipDelta !== 0) {
+          queueMicrotask(() => life.adjustLifeSeconds(chipDelta));
         }
         return {
           kind: "result",
@@ -310,7 +360,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         };
       });
     },
-    []
+    [life]
   );
 
   const arenaClient: SupabaseClientLike | null = useMemo(() => {
@@ -328,10 +378,10 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
     return client ? asSnatchClient(client) : null;
   }, [phase, accessToken]);
 
-  if (phase.kind === "loading") {
+  if (!life.ready || phase.kind === "loading") {
     return (
-      <p className="font-mono text-sm tracking-wide text-stone-500">
-        Checking stake eligibility…
+      <p className="font-mono text-sm tracking-wide text-[color:var(--muted)]">
+        {t("snatchChecking")}
       </p>
     );
   }
@@ -339,15 +389,15 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
   if (phase.kind === "error") {
     return (
       <div className="space-y-4">
-        <p className="text-sm text-red-400" role="alert">
+        <p className="text-sm text-[color:var(--danger)]" role="alert">
           {phase.message}
         </p>
         <button
           type="button"
           onClick={() => void loadSession()}
-          className="border border-white/15 px-4 py-2 text-sm text-stone-300 transition hover:border-life/40 hover:text-life"
+          className="border border-[color:var(--line)] px-4 py-2 text-sm text-[color:var(--ink)] transition hover:border-[color:var(--accent)] hover:text-[color:var(--accent)]"
         >
-          Retry
+          {t("snatchRetry")}
         </button>
       </div>
     );
@@ -356,37 +406,49 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
   if (phase.kind === "result") {
     const label =
       phase.outcome === "win"
-        ? `You won +${SNATCH_STAKE_T}T net`
+        ? t("snatchWin", { stake: SNATCH_STAKE_T })
         : phase.outcome === "lose"
-          ? `You lost ${SNATCH_STAKE_T}T`
-          : "Draw — stake refunded";
+          ? t("snatchLose", { stake: SNATCH_STAKE_T })
+          : t("snatchDraw");
     return (
-      <div className="mx-auto max-w-lg border border-life/30 bg-gradient-to-b from-ink-900/80 to-ink-950/90 px-6 py-10 text-center">
-        <p className="font-display text-4xl text-life">Result</p>
-        <p className="mt-4 text-lg text-stone-100">{label}</p>
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className={`mx-auto max-w-lg border px-6 py-12 text-center ${
+          phase.outcome === "win"
+            ? "border-[color:var(--gain)] bg-[color:var(--gain)]/10"
+            : phase.outcome === "lose"
+              ? "border-[color:var(--danger)] bg-[color:var(--danger)]/10"
+              : "border-[color:var(--line)] bg-[color:var(--surface)]"
+        }`}
+      >
+        <p className="font-display text-5xl tracking-[0.04em] text-[color:var(--ink)]">
+          {t("snatchResult")}
+        </p>
+        <p className="mt-5 text-lg text-[color:var(--ink)]">{label}</p>
         <p
-          className={`mt-2 font-mono text-2xl tabular-nums ${
+          className={`mt-3 font-mono text-3xl tabular-nums ${
             phase.deltaT > 0
-              ? "text-life"
+              ? "text-[color:var(--gain)]"
               : phase.deltaT < 0
-                ? "text-red-400"
-                : "text-stone-400"
+                ? "text-[color:var(--danger)]"
+                : "text-[color:var(--muted)]"
           }`}
         >
           {phase.deltaT > 0 ? "+" : ""}
           {phase.deltaT}T
         </p>
-        <p className="mt-4 text-sm text-stone-500">
-          Life now {formatLife(phase.remainingTimeT)}
+        <p className="mt-4 text-sm text-[color:var(--muted)]">
+          {t("snatchLifeNow")} {formatLifeSeconds(phase.remainingTimeT)}
         </p>
         <button
           type="button"
           onClick={() => void loadSession()}
-          className="mt-8 border border-life/40 bg-life/10 px-5 py-3 text-sm font-medium text-life transition hover:bg-life/20"
+          className="mt-8 border border-[color:var(--accent)] bg-[color:var(--accent)] px-6 py-3 text-sm font-semibold text-[color:var(--death-ink)] transition hover:bg-[color:var(--accent-deep)]"
         >
-          Return to lobby
+          {t("snatchReturnLobby")}
         </button>
-      </div>
+      </motion.div>
     );
   }
 
@@ -408,21 +470,21 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
   if (phase.kind === "waiting" || phase.kind === "staking") {
     return (
       <div className="mx-auto max-w-lg space-y-6">
-        <div className="border border-white/10 bg-ink-900/50 px-5 py-6">
-          <p className="text-xs uppercase tracking-[0.2em] text-stone-500">
-            {phase.kind === "waiting" ? "Waiting room" : "Lock stakes"}
+        <div className="border border-[color:var(--line)] bg-[color:var(--surface)] px-5 py-7">
+          <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
+            {phase.kind === "waiting"
+              ? t("snatchWaiting")
+              : t("snatchLockStakes")}
           </p>
-          <p className="mt-3 font-display text-3xl text-life">
-            Room {phase.match.roomCode}
+          <p className="mt-3 font-display text-4xl tracking-[0.04em] text-[color:var(--accent)]">
+            {phase.match.roomCode}
           </p>
-          <p className="mt-2 font-mono text-xs text-stone-500">
-            {phase.match.id}
-          </p>
-          <p className="mt-4 text-sm text-stone-400">
-            Seat {phase.seat.toUpperCase()} · status {phase.match.status}
+          <p className="mt-4 text-sm text-[color:var(--muted)]">
+            {t("snatchSeat")} {phase.seat.toUpperCase()} · {t("snatchStatus")}{" "}
+            {phase.match.status}
             {phase.match.playerB
-              ? " · opponent seated"
-              : " · waiting for opponent"}
+              ? ` · ${t("snatchOpponentSeated")}`
+              : ` · ${t("snatchWaitingOpponent")}`}
           </p>
         </div>
 
@@ -431,11 +493,11 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
             type="button"
             disabled={busy}
             onClick={() => void onSimulateFromWaiting()}
-            className="w-full border border-white/15 px-4 py-3 text-sm text-stone-300 transition hover:border-life/40 hover:text-life disabled:opacity-50"
+            className="w-full border border-[color:var(--line)] px-4 py-4 text-sm font-semibold text-[color:var(--ink)] transition hover:border-[color:var(--accent)] hover:text-[color:var(--accent)] disabled:opacity-50"
           >
             {phase.session.mode === "mock"
-              ? "Simulate opponent + lock"
-              : "Still waiting…"}
+              ? t("snatchSimulate")
+              : t("snatchStillWaiting")}
           </button>
         )}
 
@@ -444,81 +506,92 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
             type="button"
             disabled={busy}
             onClick={() => void onLock()}
-            className="w-full border border-life/40 bg-life/10 px-4 py-3 text-sm font-medium text-life transition hover:bg-life/20 disabled:opacity-50"
+            className="w-full border border-[color:var(--accent)] bg-[color:var(--accent)] px-4 py-4 text-sm font-semibold text-[color:var(--death-ink)] transition hover:bg-[color:var(--accent-deep)] disabled:opacity-50"
           >
-            {busy ? "Locking…" : `Lock stake ${SNATCH_STAKE_T}T`}
+            {busy
+              ? t("snatchLocking")
+              : t("snatchLock", { stake: SNATCH_STAKE_T })}
           </button>
         )}
 
         {flash && (
-          <p className="text-center text-sm text-amber-200/90">{flash}</p>
+          <p className="text-center text-sm text-[color:var(--accent)]">
+            {flash}
+          </p>
         )}
 
         <button
           type="button"
           onClick={() => void loadSession()}
-          className="text-sm text-stone-500 underline-offset-4 hover:text-life hover:underline"
+          className="text-sm text-[color:var(--muted)] underline-offset-4 hover:text-[color:var(--accent)] hover:underline"
         >
-          Cancel → lobby
+          {t("snatchCancelLobby")}
         </button>
       </div>
     );
   }
 
-  // lobby
   const { session } = phase;
   const blocked = session.isDead || !session.canAffordStake;
 
   return (
     <div className="mx-auto max-w-lg space-y-8">
-      <section className="border border-white/10 bg-gradient-to-br from-ink-900/70 to-transparent px-5 py-6">
-        <p className="text-xs uppercase tracking-[0.2em] text-stone-500">
-          Stake cost
+      <motion.section
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="relative overflow-hidden border border-[color:var(--accent)]/35 bg-[linear-gradient(145deg,rgba(180,20,42,0.14),rgba(255,252,246,0.65))] px-6 py-8"
+      >
+        <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
+          {t("snatchStake")}
         </p>
-        <p className="mt-2 font-display text-5xl text-life">
+        <p className="mt-2 font-display text-6xl tracking-[0.03em] text-[color:var(--accent)]">
           {session.stakeT.toLocaleString()}T
         </p>
-        <p className="mt-3 text-sm text-stone-400">
-          Winner takes the pot ({session.stakeT * 2}T). Draw refunds both.
+        <p className="mt-3 text-sm text-[color:var(--muted)]">
+          {t("snatchPot")}: {(session.stakeT * 2).toLocaleString()}T
         </p>
-      </section>
+      </motion.section>
 
       <section className="space-y-3">
-        <p className="text-xs uppercase tracking-[0.2em] text-stone-500">
-          Requirements
+        <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
+          {t("snatchRequirements")}
         </p>
-        <ul className="space-y-2 text-sm">
-          <li className="flex items-center justify-between border-b border-white/5 py-2">
-            <span className="text-stone-400">Remaining life</span>
+        <ul className="space-y-2 border border-[color:var(--line)] bg-[color:var(--surface)] px-4 text-sm">
+          <li className="flex items-center justify-between border-b border-[color:var(--line)] py-3">
+            <span className="text-[color:var(--muted)]">
+              {t("snatchRemaining")}
+            </span>
             <span
               className={`font-mono ${
-                session.canAffordStake ? "text-life" : "text-red-400"
+                session.canAffordStake
+                  ? "text-[color:var(--accent)]"
+                  : "text-[color:var(--danger)]"
               }`}
             >
-              {formatLife(session.remainingTimeT)}
-              {session.canAffordStake ? " ≥ stake" : " — too low"}
+              {formatLifeSeconds(session.remainingTimeT)}
+              {session.canAffordStake
+                ? ` ${t("snatchAffordOk")}`
+                : ` — ${t("snatchTooLow")}`}
             </span>
           </li>
-          <li className="flex items-center justify-between border-b border-white/5 py-2">
-            <span className="text-stone-400">Alive</span>
-            <span className={session.isDead ? "text-red-400" : "text-life"}>
-              {session.isDead ? "TIME UP — cannot duel" : "OK"}
-            </span>
-          </li>
-          <li className="flex items-center justify-between py-2 text-stone-500">
-            <span>Mode</span>
-            <span className="font-mono text-xs uppercase tracking-wider text-stone-400">
-              {session.mode}
+          <li className="flex items-center justify-between py-3">
+            <span className="text-[color:var(--muted)]">{t("snatchAlive")}</span>
+            <span
+              className={
+                session.isDead
+                  ? "text-[color:var(--danger)]"
+                  : "text-[color:var(--gain)]"
+              }
+            >
+              {session.isDead ? t("snatchAliveDead") : t("snatchAliveOk")}
             </span>
           </li>
         </ul>
-        <p className="text-xs leading-relaxed text-stone-600">{session.note}</p>
       </section>
 
       {blocked ? (
-        <p className="border border-red-900/50 bg-red-950/30 px-4 py-3 text-sm text-red-300">
-          You need at least {SNATCH_STAKE_T}T remaining and must not be dead to
-          enter Time Snatch.
+        <p className="border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 px-4 py-3 text-sm text-[color:var(--danger)]">
+          {t("snatchBlocked", { stake: SNATCH_STAKE_T })}
         </p>
       ) : (
         <div className="space-y-3">
@@ -526,45 +599,52 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
             type="button"
             disabled={busy}
             onClick={() => void onQueue()}
-            className="w-full border border-life/40 bg-life/10 px-4 py-3 text-sm font-medium text-life transition hover:bg-life/20 disabled:opacity-50"
+            className="w-full border border-[color:var(--accent)] bg-[color:var(--accent)] px-4 py-4 text-sm font-semibold tracking-wide text-[color:var(--death-ink)] transition hover:bg-[color:var(--accent-deep)] disabled:opacity-50"
           >
-            {busy ? "Matching…" : "Open queue"}
+            {busy ? t("snatchMatching") : t("snatchQueue")}
           </button>
           <button
             type="button"
             disabled={busy}
             onClick={() => void onCreate(session.mode === "mock")}
-            className="w-full border border-white/15 px-4 py-3 text-sm text-stone-300 transition hover:border-life/40 hover:text-life disabled:opacity-50"
+            className="w-full border border-[color:var(--ink)]/25 bg-[color:var(--surface-strong)] px-4 py-4 text-sm font-semibold text-[color:var(--ink)] transition hover:border-[color:var(--accent)] hover:text-[color:var(--accent)] disabled:opacity-50"
           >
-            Create match
-            {session.mode === "mock" ? " (bot opponent)" : ""}
+            {session.mode === "mock" ? t("snatchCreateBot") : t("snatchCreate")}
           </button>
 
           <div className="flex gap-2 pt-2">
             <input
               value={roomCode}
               onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
-              placeholder="Room code"
+              placeholder={t("snatchRoomCode")}
               maxLength={8}
-              className="min-w-0 flex-1 border border-white/10 bg-ink-950/80 px-3 py-3 font-mono text-sm uppercase tracking-widest text-stone-200 placeholder:text-stone-600 focus:border-life/40 focus:outline-none"
+              className="min-w-0 flex-1 border border-[color:var(--line)] bg-[color:var(--surface-strong)] px-3 py-3 font-mono text-sm uppercase tracking-widest text-[color:var(--ink)] placeholder:text-[color:var(--muted)] focus:border-[color:var(--accent)] focus:outline-none"
             />
             <button
               type="button"
               disabled={busy}
               onClick={() => void onJoin()}
-              className="shrink-0 border border-white/15 px-4 py-3 text-sm text-stone-300 transition hover:border-life/40 hover:text-life disabled:opacity-50"
+              className="shrink-0 border border-[color:var(--ink)]/25 px-5 py-3 text-sm font-semibold text-[color:var(--ink)] transition hover:border-[color:var(--accent)] hover:text-[color:var(--accent)] disabled:opacity-50"
             >
-              Join
+              {t("snatchJoin")}
             </button>
           </div>
         </div>
       )}
 
-      {flash && (
-        <p className="text-center text-sm text-red-400" role="alert">
-          {flash}
-        </p>
-      )}
+      <AnimatePresence>
+        {flash ? (
+          <motion.p
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="text-center text-sm text-[color:var(--danger)]"
+            role="alert"
+          >
+            {flash}
+          </motion.p>
+        ) : null}
+      </AnimatePresence>
     </div>
   );
 }

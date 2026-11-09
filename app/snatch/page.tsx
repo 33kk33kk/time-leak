@@ -1,34 +1,41 @@
+"use client";
+
 import Link from "next/link";
+import { motion } from "framer-motion";
 import { SnatchLobby } from "@/components/SnatchLobby";
+import { useI18n } from "@/components/I18nProvider";
 
 export default function SnatchPage() {
-  return (
-    <div className="mx-auto max-w-5xl px-6 py-14">
-      <div className="max-w-2xl">
-        <p className="font-display text-4xl tracking-tight text-life sm:text-5xl">
-          Time Snatch
-        </p>
-        <h1 className="mt-4 text-lg font-medium text-stone-200 sm:text-xl">
-          Stake 1,800T. Forty-five seconds. One of you walks away richer.
-        </h1>
-        <p className="mt-3 max-w-lg text-sm leading-relaxed text-stone-500">
-          SNATCH, GUARD, CHARGE — simultaneous RPS with match lives. Without
-          Supabase env you duel a local bot; live mode uses{" "}
-          <code className="text-stone-400">create_time_snatch_match</code> /{" "}
-          <code className="text-stone-400">join_time_snatch_match</code> and the
-          arena Realtime channel.
-        </p>
-      </div>
+  const { t } = useI18n();
 
-      <div className="mt-12">
+  return (
+    <div className="mx-auto max-w-6xl px-6 py-12">
+      <motion.div
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.45 }}
+        className="max-w-2xl"
+      >
+        <p className="font-display text-5xl tracking-[0.04em] text-[color:var(--ink)] sm:text-6xl">
+          {t("snatchTitle")}
+        </p>
+        <h1 className="mt-4 text-lg font-medium text-[color:var(--ink)] sm:text-xl">
+          {t("snatchHeadline")}
+        </h1>
+        <p className="mt-3 max-w-lg text-sm leading-relaxed text-[color:var(--muted)]">
+          {t("snatchLead")}
+        </p>
+      </motion.div>
+
+      <div className="mt-10">
         <SnatchLobby />
       </div>
 
       <Link
         href="/"
-        className="mt-14 inline-block text-sm text-life underline-offset-4 hover:underline"
+        className="mt-14 inline-block text-sm text-[color:var(--accent)] underline-offset-4 hover:underline"
       >
-        ← Back to life
+        {t("backHome")}
       </Link>
     </div>
   );

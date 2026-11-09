@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { motion } from "framer-motion";
+import { useI18n } from "@/components/I18nProvider";
 import {
   type ArenaSyncState,
   type PlayerSeat,
@@ -20,22 +22,18 @@ import {
 } from "@/lib/timeSnatchRules";
 
 export type TimeSnatchArenaProps = {
-  /** Browser Supabase client (`createClient` from @supabase/supabase-js). */
   supabase: SupabaseClientLike;
   matchId: string;
   userId: string;
   seat: PlayerSeat;
   channelName?: string;
-  /** Seed from create/join RPC so both lives + opponent id render immediately. */
   initialState?: Partial<ArenaSyncState>;
   className?: string;
-  /** Fired once when the duel reaches settled (after channel + optional RPC). */
   onSettled?: (info: {
     outcome: "a" | "b" | "draw" | null;
     seat: PlayerSeat;
     winnerId: string | null;
   }) => void;
-  /** Optional CTA under the result panel. */
   onReturnToLobby?: () => void;
 };
 
@@ -49,7 +47,7 @@ function formatTimer(ms: number): string {
 function LifePips({ life, label }: { life: number; label: string }) {
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-xs uppercase tracking-widest text-stone-400">
+      <span className="text-[11px] uppercase tracking-[0.18em] text-[color:var(--muted)]">
         {label}
       </span>
       <div className="flex items-center gap-2">
@@ -57,13 +55,15 @@ function LifePips({ life, label }: { life: number; label: string }) {
           {Array.from({ length: 3 }).map((_, i) => (
             <span
               key={i}
-              className={`h-3 w-3 rounded-sm ${
-                i < life ? "bg-amber-400" : "bg-stone-700"
+              className={`h-3.5 w-3.5 ${
+                i < life
+                  ? "bg-[color:var(--accent)]"
+                  : "bg-[color:var(--ink)]/15"
               }`}
             />
           ))}
         </div>
-        <span className="font-mono text-lg text-stone-100">{life}</span>
+        <span className="font-mono text-lg text-[color:var(--ink)]">{life}</span>
       </div>
     </div>
   );
@@ -80,12 +80,14 @@ export function TimeSnatchArena({
   onSettled,
   onReturnToLobby,
 }: TimeSnatchArenaProps) {
+  const { t } = useI18n();
   const roomRef = useRef<TimeSnatchRoom | null>(null);
   const [state, setState] = useState<ArenaSyncState | null>(null);
   const [timerMs, setTimerMs] = useState<number>(MATCH_DURATION_MS);
   const [error, setError] = useState<string | null>(null);
   const [locking, setLocking] = useState(false);
   const [myCommand, setMyCommand] = useState<SnatchCommand | null>(null);
+  const [pulseRound, setPulseRound] = useState(0);
   const settledRef = useRef(false);
   const notifiedSettledRef = useRef(false);
   const seedRef = useRef(initialState);
@@ -105,7 +107,12 @@ export function TimeSnatchArena({
       seed: seedRef.current,
       handlers: {
         onState: (next) => {
-          setState(next);
+          setState((prev) => {
+            if (prev && next.roundNumber !== prev.roundNumber) {
+              setPulseRound(next.roundNumber);
+            }
+            return next;
+          });
           if (next.pendingCommandA == null && next.pendingCommandB == null) {
             setMyCommand(null);
           }
@@ -122,12 +129,9 @@ export function TimeSnatchArena({
     };
   }, [supabase, matchId, userId, seat, channelName]);
 
-  // Local 45s countdown mirrored from endsAtMs.
   useEffect(() => {
     if (!state || state.status !== "active" || state.endsAtMs == null) {
-      setTimerMs(
-        state?.status === "settled" ? 0 : MATCH_DURATION_MS
-      );
+      setTimerMs(state?.status === "settled" ? 0 : MATCH_DURATION_MS);
       return;
     }
 
@@ -149,7 +153,6 @@ export function TimeSnatchArena({
           const room = roomRef.current;
           if (!room) return;
           const snap = room.getState();
-          // Host settles on timeout from server-persisted match state only.
           const { data, error: rpcErr } = await rpcSettleMatch(
             supabase,
             matchId
@@ -188,7 +191,6 @@ export function TimeSnatchArena({
     return () => window.clearInterval(id);
   }, [state, seat, supabase, matchId]);
 
-  // KO / remote settle: seat A runs idempotent RPC, then notify parent once.
   useEffect(() => {
     if (!state || state.status !== "settled" || notifiedSettledRef.current) {
       return;
@@ -209,7 +211,6 @@ export function TimeSnatchArena({
 
       if (cancelled || notifiedSettledRef.current) return;
       notifiedSettledRef.current = true;
-      // Brief beat so the in-arena result can paint before lobby swap.
       window.setTimeout(() => {
         if (cancelled) return;
         onSettledRef.current?.({
@@ -217,7 +218,7 @@ export function TimeSnatchArena({
           seat,
           winnerId: state.winnerId,
         });
-      }, 600);
+      }, 700);
     })();
 
     return () => {
@@ -270,21 +271,18 @@ export function TimeSnatchArena({
     } finally {
       setLocking(false);
     }
-  }, [supabase, matchId, userId]);
+  }, [supabase, matchId]);
 
-  const onCommand = useCallback(
-    async (command: SnatchCommand) => {
-      setMyCommand(command);
-      setError(null);
-      await roomRef.current?.submitCommand(command);
-    },
-    []
-  );
+  const onCommand = useCallback(async (command: SnatchCommand) => {
+    setMyCommand(command);
+    setError(null);
+    await roomRef.current?.submitCommand(command);
+  }, []);
 
   if (!state) {
     return (
-      <div className={`p-6 text-stone-400 ${className}`}>
-        Connecting to Time Snatch…
+      <div className={`p-6 text-[color:var(--muted)] ${className}`}>
+        {t("snatchConnecting")}
       </div>
     );
   }
@@ -294,35 +292,35 @@ export function TimeSnatchArena({
     (seat === "b" && state.pendingCommandB);
   const outcomeLabel =
     state.outcome === "draw"
-      ? "Draw — stakes refunded"
+      ? t("snatchDrawRefund")
       : state.outcome === seat
-        ? `You win +${SNATCH_STAKE_T * 2}T`
+        ? t("snatchWinPot", { pot: SNATCH_STAKE_T * 2 })
         : state.outcome
-          ? "You lose the stake"
+          ? t("snatchLoseStake")
           : null;
 
   return (
     <div
-      className={`mx-auto flex w-full max-w-lg flex-col gap-6 bg-gradient-to-b from-stone-950 via-stone-900 to-black p-6 text-stone-100 ${className}`}
+      className={`mx-auto flex w-full max-w-lg flex-col gap-6 border border-[color:var(--line)] bg-[color:var(--surface-strong)] p-6 text-[color:var(--ink)] ${className}`}
     >
-      <header className="flex items-end justify-between border-b border-stone-800 pb-4">
+      <header className="flex items-end justify-between border-b border-[color:var(--line)] pb-4">
         <div>
-          <p className="font-serif text-3xl tracking-tight text-amber-300">
-            Time Snatch
+          <p className="font-display text-3xl tracking-[0.04em] text-[color:var(--accent)]">
+            {t("snatchTitle")}
           </p>
-          <p className="mt-1 text-sm text-stone-400">
-            Stake {SNATCH_STAKE_T}T · 45s duel · seat {seat.toUpperCase()}
+          <p className="mt-1 text-sm text-[color:var(--muted)]">
+            {SNATCH_STAKE_T}T · 45s · {t("snatchSeat")} {seat.toUpperCase()}
           </p>
         </div>
         <div className="text-right">
-          <p className="text-xs uppercase tracking-widest text-stone-500">
-            Match clock
+          <p className="text-[11px] uppercase tracking-[0.18em] text-[color:var(--muted)]">
+            {t("snatchMatchClock")}
           </p>
           <p
             className={`font-mono text-3xl tabular-nums ${
               timerMs <= 5_000 && state.status === "active"
-                ? "text-red-400"
-                : "text-amber-200"
+                ? "text-[color:var(--danger)]"
+                : "text-[color:var(--ink)]"
             }`}
           >
             {formatTimer(timerMs)}
@@ -333,32 +331,48 @@ export function TimeSnatchArena({
       <section className="grid grid-cols-2 gap-6">
         <LifePips
           life={state.matchLifeA}
-          label={seat === "a" ? "You" : "Opponent A"}
+          label={seat === "a" ? t("snatchYou") : t("snatchOppA")}
         />
         <LifePips
           life={state.matchLifeB}
-          label={seat === "b" ? "You" : "Opponent B"}
+          label={seat === "b" ? t("snatchYou") : t("snatchOppB")}
         />
       </section>
 
-      <section className="flex justify-between text-xs text-stone-500">
-        <span>Dmg dealt A: {state.damageDealtA}</span>
-        <span>Round {Math.max(1, state.roundNumber)}</span>
-        <span>Dmg dealt B: {state.damageDealtB}</span>
+      <section className="flex justify-between font-mono text-[11px] text-[color:var(--muted)]">
+        <span>
+          {t("snatchDmgA")}: {state.damageDealtA}
+        </span>
+        <motion.span
+          key={pulseRound}
+          initial={{ scale: 1.15, color: "var(--accent)" }}
+          animate={{ scale: 1 }}
+          className="tracking-wide"
+        >
+          {t("snatchRound")} {Math.max(1, state.roundNumber)}
+        </motion.span>
+        <span>
+          {t("snatchDmgB")}: {state.damageDealtB}
+        </span>
       </section>
 
       {state.lastResolution && (
-        <p className="rounded border border-stone-800 bg-stone-950/60 px-3 py-2 text-center text-sm text-stone-300">
-          Last: {state.lastResolution.result.replace("_", " ")}
+        <motion.p
+          key={`${state.roundNumber}-${state.lastResolution.result}`}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="border border-[color:var(--line)] bg-[color:var(--surface)] px-3 py-2 text-center text-sm text-[color:var(--ink)]"
+        >
+          {t("snatchLast")}: {state.lastResolution.result.replace("_", " ")}
           {state.lastResolution.winnerCommand
             ? ` (${state.lastResolution.winnerCommand})`
             : ""}
-        </p>
+        </motion.p>
       )}
 
       {state.status === "waiting" && (
-        <p className="text-center text-stone-400">
-          Waiting for opponent to join…
+        <p className="text-center text-[color:var(--muted)]">
+          {t("snatchWaitingOpponent")}
         </p>
       )}
 
@@ -368,9 +382,11 @@ export function TimeSnatchArena({
             type="button"
             disabled={locking}
             onClick={() => void onLockStake()}
-            className="rounded bg-amber-500 px-4 py-3 font-medium text-stone-950 transition hover:bg-amber-400 disabled:opacity-50"
+            className="border border-[color:var(--accent)] bg-[color:var(--accent)] px-4 py-4 font-semibold text-[color:var(--death-ink)] transition hover:bg-[color:var(--accent-deep)] disabled:opacity-50"
           >
-            {locking ? "Locking…" : `Lock stake ${SNATCH_STAKE_T}T`}
+            {locking
+              ? t("snatchLocking")
+              : t("snatchLock", { stake: SNATCH_STAKE_T })}
           </button>
         )}
 
@@ -379,55 +395,67 @@ export function TimeSnatchArena({
           {SNATCH_COMMANDS.map((cmd) => {
             const selected = myCommand === cmd;
             return (
-              <button
+              <motion.button
                 key={cmd}
                 type="button"
                 disabled={Boolean(iAmWaiting)}
+                whileTap={{ scale: 0.94 }}
                 onClick={() => void onCommand(cmd)}
-                className={`rounded border px-2 py-4 text-sm font-semibold tracking-wide transition ${
+                className={`border px-2 py-5 text-sm font-bold tracking-[0.12em] transition ${
                   selected
-                    ? "border-amber-400 bg-amber-500/20 text-amber-200"
-                    : "border-stone-700 bg-stone-900 text-stone-200 hover:border-amber-600"
+                    ? "border-[color:var(--accent)] bg-[color:var(--accent)] text-[color:var(--death-ink)]"
+                    : "border-[color:var(--ink)]/20 bg-[color:var(--surface)] text-[color:var(--ink)] hover:border-[color:var(--accent)]"
                 } disabled:cursor-not-allowed disabled:opacity-40`}
               >
                 {cmd}
-              </button>
+              </motion.button>
             );
           })}
         </div>
       )}
 
       {state.status === "active" && iAmWaiting && (
-        <p className="text-center text-sm text-stone-400">
-          Command locked — waiting for opponent…
+        <p className="text-center text-sm text-[color:var(--muted)]">
+          {t("snatchCmdLocked")}
         </p>
       )}
 
       {state.status === "settled" && outcomeLabel && (
-        <div className="border border-life/40 bg-life/5 px-4 py-6 text-center">
-          <p className="font-display text-2xl text-life">Result</p>
-          <p className="mt-2 text-lg text-stone-100">{outcomeLabel}</p>
+        <motion.div
+          initial={{ opacity: 0, scale: 0.96 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className={`border px-4 py-7 text-center ${
+            state.outcome === seat
+              ? "border-[color:var(--gain)] bg-[color:var(--gain)]/10"
+              : state.outcome === "draw"
+                ? "border-[color:var(--line)] bg-[color:var(--surface)]"
+                : "border-[color:var(--danger)] bg-[color:var(--danger)]/10"
+          }`}
+        >
+          <p className="font-display text-3xl tracking-[0.04em]">
+            {t("snatchResult")}
+          </p>
+          <p className="mt-2 text-lg">{outcomeLabel}</p>
           {onReturnToLobby && (
             <button
               type="button"
               onClick={onReturnToLobby}
-              className="mt-5 border border-life/40 bg-life/10 px-4 py-2 text-sm font-medium text-life transition hover:bg-life/20"
+              className="mt-5 border border-[color:var(--accent)] bg-[color:var(--accent)] px-4 py-2 text-sm font-semibold text-[color:var(--death-ink)] transition hover:bg-[color:var(--accent-deep)]"
             >
-              Return to lobby
+              {t("snatchReturnLobby")}
             </button>
           )}
-        </div>
+        </motion.div>
       )}
 
       {error && (
-        <p className="text-center text-sm text-red-400" role="alert">
+        <p className="text-center text-sm text-[color:var(--danger)]" role="alert">
           {error}
         </p>
       )}
 
-      {/* RPS legend for players */}
-      <footer className="border-t border-stone-800 pt-3 text-[11px] leading-relaxed text-stone-500">
-        SNATCH &gt; CHARGE &gt; GUARD &gt; SNATCH · same command = tie
+      <footer className="border-t border-[color:var(--line)] pt-3 text-[11px] leading-relaxed text-[color:var(--muted)]">
+        {t("snatchLegend")}
       </footer>
     </div>
   );

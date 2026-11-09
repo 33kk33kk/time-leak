@@ -1,12 +1,19 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Mono, Instrument_Serif } from "next/font/google";
-import Link from "next/link";
+import { IBM_Plex_Mono, Noto_Sans_JP, Oswald } from "next/font/google";
+import { Providers } from "@/components/Providers";
 import "./globals.css";
 
-const display = Instrument_Serif({
+const display = Oswald({
   subsets: ["latin"],
-  weight: "400",
+  weight: ["500", "600", "700"],
   variable: "--font-display",
+  display: "swap",
+});
+
+const body = Noto_Sans_JP({
+  subsets: ["latin"],
+  weight: ["400", "500", "700"],
+  variable: "--font-body",
   display: "swap",
 });
 
@@ -28,30 +35,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${display.variable} ${mono.variable}`}>
-      <body className="min-h-screen antialiased">
-        <header className="border-b border-white/10">
-          <div className="mx-auto flex max-w-5xl items-center justify-between gap-6 px-6 py-4">
-            <Link
-              href="/"
-              className="font-display text-2xl tracking-tight text-life"
-            >
-              TIME LEAK
-            </Link>
-            <nav className="flex items-center gap-5 text-sm text-stone-400">
-              <Link href="/" className="transition hover:text-life">
-                Life
-              </Link>
-              <Link href="/invest" className="transition hover:text-life">
-                Invest
-              </Link>
-              <Link href="/snatch" className="transition hover:text-life">
-                Snatch
-              </Link>
-            </nav>
-          </div>
-        </header>
-        <main>{children}</main>
+    <html
+      lang="ja"
+      className={`${display.variable} ${body.variable} ${mono.variable}`}
+    >
+      <body className="font-body min-h-screen antialiased">
+        <Providers>{children}</Providers>
       </body>
     </html>
   );
