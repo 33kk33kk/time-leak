@@ -229,6 +229,8 @@ export function PrestigeShop({ onChange }: PrestigeShopProps) {
           <button
             type="button"
             disabled={!snap.hasVipPass}
+            aria-pressed={snap.vipPref && snap.hasVipPass}
+            aria-label={t("prestigeVipToggle")}
             onClick={() => {
               writeVipPref(!snap.vipPref);
               refresh();

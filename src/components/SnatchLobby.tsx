@@ -645,7 +645,9 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
 
   const { session } = phase;
   const blocked = session.isDead || !session.canAffordStake;
-  const shortfall = Math.max(0, SNATCH_STAKE_T - session.remainingTimeT);
+  const entryNeed =
+    SNATCH_STAKE_T + (vipPrefOn ? VIP_ENTRY_FEE_T : 0);
+  const shortfall = Math.max(0, entryNeed - session.remainingTimeT);
 
   return (
     <div className="mx-auto max-w-lg space-y-8">
