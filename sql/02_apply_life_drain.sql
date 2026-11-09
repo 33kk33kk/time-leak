@@ -1,8 +1,11 @@
 -- TIME LEAK — atomic life drain (preferred server path)
 -- Call on every authenticated access before reading remaining_time_t.
--- Matches docs/time-leak-step2/lib/applyLifeDrain.ts
+-- Identity comes from auth.uid() — never pass a client-chosen user id.
 
-create or replace function public.apply_life_drain(p_user_id uuid)
+-- Drop legacy signature that trusted p_user_id.
+drop function if exists public.apply_life_drain(uuid);
+
+create or replace function public.apply_life_drain()
 returns table (
   remaining_time_t bigint,
   is_dead boolean,
@@ -13,21 +16,27 @@ security definer
 set search_path = public
 as $$
 declare
+  v_user_id uuid := auth.uid();
   v_now timestamptz := now();
   v_remaining bigint;
   v_last timestamptz;
   v_dead boolean;
   v_elapsed bigint;
 begin
+  if v_user_id is null then
+    raise exception 'not authenticated'
+      using errcode = '28000';
+  end if;
+
   -- Lock the profile row so concurrent syncs cannot double-drain.
   select p.remaining_time_t, p.last_calculated_at, p.is_dead
     into v_remaining, v_last, v_dead
   from public.profiles p
-  where p.id = p_user_id
+  where p.id = v_user_id
   for update;
 
   if not found then
-    raise exception 'profile not found for user %', p_user_id
+    raise exception 'profile not found for user %', v_user_id
       using errcode = 'P0002';
   end if;
 
@@ -36,7 +45,7 @@ begin
     set remaining_time_t = 0,
         last_calculated_at = v_now,
         is_dead = true
-    where id = p_user_id;
+    where id = v_user_id;
 
     return query
       select 0::bigint, true, v_now;
@@ -47,7 +56,7 @@ begin
     -- First access: stamp clock without draining.
     update public.profiles
     set last_calculated_at = v_now
-    where id = p_user_id;
+    where id = v_user_id;
 
     return query
       select greatest(v_remaining, 0)::bigint, false, v_now;
@@ -69,17 +78,15 @@ begin
   set remaining_time_t = v_remaining,
       last_calculated_at = v_now,
       is_dead = v_dead
-  where id = p_user_id;
+  where id = v_user_id;
 
   return query
     select v_remaining, v_dead, v_now;
 end;
 $$;
 
-comment on function public.apply_life_drain(uuid) is
-  'Atomically drain remaining_time_t by seconds since last_calculated_at; mark is_dead when depleted.';
+comment on function public.apply_life_drain() is
+  'Atomically drain remaining_time_t for auth.uid() by seconds since last_calculated_at.';
 
--- Optional: allow authenticated callers to drain only themselves via RPC.
--- grant execute on function public.apply_life_drain(uuid) to authenticated;
--- Revoke public execute if using service-role-only from the API route:
--- revoke all on function public.apply_life_drain(uuid) from public;
+revoke all on function public.apply_life_drain() from public;
+grant execute on function public.apply_life_drain() to authenticated;

@@ -377,48 +377,75 @@ export function activateMatchClock(
  */
 export async function rpcCreateMatch(
   supabase: SupabaseClientLike,
-  playerId: string,
   channelName?: string
 ) {
   if (!supabase.rpc) throw new Error("supabase.rpc unavailable");
   return supabase.rpc("create_time_snatch_match", {
-    p_player_id: playerId,
     p_channel_name: channelName ?? null,
   });
 }
 
 export async function rpcJoinMatch(
   supabase: SupabaseClientLike,
-  matchId: string,
-  playerId: string
+  matchId: string
 ) {
   if (!supabase.rpc) throw new Error("supabase.rpc unavailable");
   return supabase.rpc("join_time_snatch_match", {
     p_match_id: matchId,
-    p_player_id: playerId,
   });
 }
 
 export async function rpcLockStake(
   supabase: SupabaseClientLike,
-  matchId: string,
-  playerId: string
+  matchId: string
 ) {
   if (!supabase.rpc) throw new Error("supabase.rpc unavailable");
   return supabase.rpc("lock_time_snatch_stake", {
     p_match_id: matchId,
-    p_player_id: playerId,
   });
 }
 
+export type SettleCombatSnapshot = {
+  matchLifeA: number;
+  matchLifeB: number;
+  damageDealtA: number;
+  damageDealtB: number;
+  roundNumber: number;
+};
+
+/**
+ * Settle via RPC. Pass combat so the server can sync match state and derive
+ * the winner — never send a client-chosen winner id.
+ */
 export async function rpcSettleMatch(
   supabase: SupabaseClientLike,
   matchId: string,
-  winnerId?: string | null
+  combat?: SettleCombatSnapshot
 ) {
   if (!supabase.rpc) throw new Error("supabase.rpc unavailable");
+
+  if (combat) {
+    const sync = await supabase.rpc("sync_time_snatch_combat", {
+      p_match_id: matchId,
+      p_match_life_a: combat.matchLifeA,
+      p_match_life_b: combat.matchLifeB,
+      p_damage_dealt_a: combat.damageDealtA,
+      p_damage_dealt_b: combat.damageDealtB,
+      p_round_number: combat.roundNumber,
+    });
+    if (sync.error) {
+      // Mock client has no sync RPC — fold combat into the settle API call.
+      if (/unsupported/i.test(sync.error.message ?? "")) {
+        return supabase.rpc("settle_time_snatch_match", {
+          p_match_id: matchId,
+          p_combat: combat,
+        });
+      }
+      return sync;
+    }
+  }
+
   return supabase.rpc("settle_time_snatch_match", {
     p_match_id: matchId,
-    p_winner_id: winnerId ?? null,
   });
 }

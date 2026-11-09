@@ -17,7 +17,6 @@ import {
   type TradeState,
 } from "@/lib/tradeAssets";
 import {
-  createServiceClient,
   createUserClient,
   resolveAccessToken,
   supabaseEnvPresent,
@@ -124,12 +123,10 @@ async function liveTrade(
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  const service = createServiceClient();
-  const rpcClient = service ?? userClient;
   const rpcName = body.side === "buy" ? "buy_asset" : "sell_asset";
 
-  const { data: rpcData, error: rpcError } = await rpcClient.rpc(rpcName, {
-    p_user_id: user.id,
+  // Identity from auth.uid() inside the RPC — call with the user JWT.
+  const { data: rpcData, error: rpcError } = await userClient.rpc(rpcName, {
     p_asset_id: body.assetId,
     p_amount: body.amount,
   });
@@ -143,7 +140,7 @@ async function liveTrade(
     return NextResponse.json({ error: "empty RPC result" }, { status: 500 });
   }
 
-  const { data: holdingRows } = await (service ?? userClient)
+  const { data: holdingRows } = await userClient
     .from("user_assets")
     .select("asset_id, amount")
     .eq("user_id", user.id);

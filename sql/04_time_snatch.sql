@@ -1,8 +1,8 @@
 -- TIME LEAK — Step 4: Time Snatch (タイム・スナッチ)
--- Compatible with docs/time-leak-step1/schema.sql profiles.remaining_time_t
+-- Compatible with profiles.remaining_time_t.
 -- Stake / settle RPCs lock rows with FOR UPDATE so concurrent drains cannot
--- double-spend T. Realtime command sync lives on client channels; these tables
--- persist match identity, stakes, and settlement.
+-- double-spend T. Identity always comes from auth.uid() — never from client
+-- user-id arguments. Winners are derived from persisted match state only.
 
 -- ---------------------------------------------------------------------------
 -- Matches
@@ -73,11 +73,18 @@ create table if not exists public.time_snatch_rounds (
 create index if not exists time_snatch_rounds_match_id_idx
   on public.time_snatch_rounds (match_id);
 
+-- Drop legacy overloads that trusted client-supplied user / winner ids.
+drop function if exists public.create_time_snatch_match(uuid, text);
+drop function if exists public.join_time_snatch_match(uuid, uuid);
+drop function if exists public.lock_time_snatch_stake(uuid, uuid);
+drop function if exists public.settle_time_snatch_match(uuid, uuid);
+drop function if exists public.settle_time_snatch_match(uuid);
+drop function if exists public.record_time_snatch_round(uuid, int, text, text, text, int, int);
+
 -- ---------------------------------------------------------------------------
--- create_time_snatch_match — host opens a waiting room
+-- create_time_snatch_match — host opens a waiting room (caller = auth.uid())
 -- ---------------------------------------------------------------------------
 create or replace function public.create_time_snatch_match(
-  p_player_id uuid,
   p_channel_name text default null
 )
 returns public.time_snatch_matches
@@ -86,19 +93,24 @@ security definer
 set search_path = public
 as $$
 declare
+  v_player_id uuid := auth.uid();
   v_match public.time_snatch_matches;
   v_channel text;
   v_remaining bigint;
   v_dead boolean;
 begin
+  if v_player_id is null then
+    raise exception 'not authenticated' using errcode = '28000';
+  end if;
+
   select remaining_time_t, is_dead
     into v_remaining, v_dead
   from public.profiles
-  where id = p_player_id
+  where id = v_player_id
   for update;
 
   if not found then
-    raise exception 'profile not found for user %', p_player_id
+    raise exception 'profile not found for user %', v_player_id
       using errcode = 'P0002';
   end if;
 
@@ -116,22 +128,21 @@ begin
   insert into public.time_snatch_matches (
     channel_name, status, player_a, stake_t
   )
-  values (v_channel, 'waiting', p_player_id, 1800)
+  values (v_channel, 'waiting', v_player_id, 1800)
   returning * into v_match;
 
   return v_match;
 end;
 $$;
 
-comment on function public.create_time_snatch_match(uuid, text) is
-  'Host creates a Time Snatch waiting room; requires ≥1800 remaining_time_t.';
+comment on function public.create_time_snatch_match(text) is
+  'Host (auth.uid()) creates a Time Snatch waiting room; requires ≥1800 remaining_time_t.';
 
 -- ---------------------------------------------------------------------------
 -- join_time_snatch_match — opponent seats; moves to staking
 -- ---------------------------------------------------------------------------
 create or replace function public.join_time_snatch_match(
-  p_match_id uuid,
-  p_player_id uuid
+  p_match_id uuid
 )
 returns public.time_snatch_matches
 language plpgsql
@@ -139,10 +150,15 @@ security definer
 set search_path = public
 as $$
 declare
+  v_player_id uuid := auth.uid();
   v_match public.time_snatch_matches;
   v_remaining bigint;
   v_dead boolean;
 begin
+  if v_player_id is null then
+    raise exception 'not authenticated' using errcode = '28000';
+  end if;
+
   select * into v_match
   from public.time_snatch_matches
   where id = p_match_id
@@ -158,18 +174,18 @@ begin
       using errcode = 'P0001';
   end if;
 
-  if v_match.player_a = p_player_id then
+  if v_match.player_a = v_player_id then
     raise exception 'host cannot join as opponent' using errcode = 'P0001';
   end if;
 
   select remaining_time_t, is_dead
     into v_remaining, v_dead
   from public.profiles
-  where id = p_player_id
+  where id = v_player_id
   for update;
 
   if not found then
-    raise exception 'profile not found for user %', p_player_id
+    raise exception 'profile not found for user %', v_player_id
       using errcode = 'P0002';
   end if;
 
@@ -180,7 +196,7 @@ begin
   end if;
 
   update public.time_snatch_matches
-  set player_b = p_player_id,
+  set player_b = v_player_id,
       status = 'staking'
   where id = p_match_id
   returning * into v_match;
@@ -189,16 +205,14 @@ begin
 end;
 $$;
 
-comment on function public.join_time_snatch_match(uuid, uuid) is
-  'Seat player_b on a waiting match; status → staking.';
+comment on function public.join_time_snatch_match(uuid) is
+  'Seat auth.uid() as player_b on a waiting match; status → staking.';
 
 -- ---------------------------------------------------------------------------
--- lock_time_snatch_stake — deduct 1800T from caller into the match pot
--- When both locked → status active, start 45s timer.
+-- lock_time_snatch_stake — deduct stake from caller into the match pot
 -- ---------------------------------------------------------------------------
 create or replace function public.lock_time_snatch_stake(
-  p_match_id uuid,
-  p_player_id uuid
+  p_match_id uuid
 )
 returns public.time_snatch_matches
 language plpgsql
@@ -206,6 +220,7 @@ security definer
 set search_path = public
 as $$
 declare
+  v_player_id uuid := auth.uid();
   v_match public.time_snatch_matches;
   v_remaining bigint;
   v_dead boolean;
@@ -213,6 +228,10 @@ declare
   v_is_b boolean;
   v_now timestamptz := now();
 begin
+  if v_player_id is null then
+    raise exception 'not authenticated' using errcode = '28000';
+  end if;
+
   select * into v_match
   from public.time_snatch_matches
   where id = p_match_id
@@ -228,12 +247,12 @@ begin
       using errcode = 'P0001';
   end if;
 
-  v_is_a := v_match.player_a = p_player_id;
-  v_is_b := v_match.player_b = p_player_id;
+  v_is_a := v_match.player_a = v_player_id;
+  v_is_b := v_match.player_b = v_player_id;
 
   if not v_is_a and not v_is_b then
     raise exception 'user % is not a player in match %',
-      p_player_id, p_match_id
+      v_player_id, p_match_id
       using errcode = 'P0001';
   end if;
 
@@ -245,11 +264,11 @@ begin
   select remaining_time_t, is_dead
     into v_remaining, v_dead
   from public.profiles
-  where id = p_player_id
+  where id = v_player_id
   for update;
 
   if not found then
-    raise exception 'profile not found for user %', p_player_id
+    raise exception 'profile not found for user %', v_player_id
       using errcode = 'P0002';
   end if;
 
@@ -262,7 +281,7 @@ begin
   update public.profiles
   set remaining_time_t = remaining_time_t - v_match.stake_t,
       last_calculated_at = coalesce(last_calculated_at, v_now)
-  where id = p_player_id;
+  where id = v_player_id;
 
   if v_is_a then
     update public.time_snatch_matches
@@ -295,15 +314,14 @@ begin
 end;
 $$;
 
-comment on function public.lock_time_snatch_stake(uuid, uuid) is
-  'Deduct stake_t from profiles.remaining_time_t; when both locked, start 45s duel.';
+comment on function public.lock_time_snatch_stake(uuid) is
+  'Deduct stake_t from auth.uid() profile; when both locked, start 45s duel.';
 
 -- ---------------------------------------------------------------------------
--- settle_time_snatch_match — pay pot (2 × stake) to winner; refund on cancel
+-- settle_time_snatch_match — pay pot from match state (no client winner id)
 -- ---------------------------------------------------------------------------
 create or replace function public.settle_time_snatch_match(
-  p_match_id uuid,
-  p_winner_id uuid default null
+  p_match_id uuid
 )
 returns public.time_snatch_matches
 language plpgsql
@@ -311,11 +329,16 @@ security definer
 set search_path = public
 as $$
 declare
+  v_caller uuid := auth.uid();
   v_match public.time_snatch_matches;
   v_winner uuid;
   v_pot bigint;
   v_now timestamptz := now();
 begin
+  if v_caller is null then
+    raise exception 'not authenticated' using errcode = '28000';
+  end if;
+
   select * into v_match
   from public.time_snatch_matches
   where id = p_match_id
@@ -323,6 +346,13 @@ begin
 
   if not found then
     raise exception 'match % not found', p_match_id using errcode = 'P0002';
+  end if;
+
+  if v_caller is distinct from v_match.player_a
+     and v_caller is distinct from v_match.player_b then
+    raise exception 'user % is not a participant in match %',
+      v_caller, p_match_id
+      using errcode = '42501';
   end if;
 
   if v_match.status = 'settled' then
@@ -365,35 +395,22 @@ begin
     raise exception 'match % stakes incomplete' using errcode = 'P0001';
   end if;
 
-  -- Explicit winner, else HP knockout, else damage race, else null (draw refund).
-  v_winner := p_winner_id;
-
-  if v_winner is null then
-    if v_match.match_life_a <= 0 and v_match.match_life_b > 0 then
-      v_winner := v_match.player_b;
-    elsif v_match.match_life_b <= 0 and v_match.match_life_a > 0 then
-      v_winner := v_match.player_a;
-    elsif v_match.damage_dealt_a > v_match.damage_dealt_b then
-      v_winner := v_match.player_a;
-    elsif v_match.damage_dealt_b > v_match.damage_dealt_a then
-      v_winner := v_match.player_b;
-    else
-      v_winner := null; -- true draw → refund both
-    end if;
-  end if;
-
-  if v_winner is not null
-     and v_winner <> v_match.player_a
-     and v_winner is distinct from v_match.player_b then
-    raise exception 'winner % is not a player in match %',
-      v_winner, p_match_id
-      using errcode = 'P0001';
+  -- Winner derived only from persisted match HP / damage (never client input).
+  if v_match.match_life_a <= 0 and v_match.match_life_b > 0 then
+    v_winner := v_match.player_b;
+  elsif v_match.match_life_b <= 0 and v_match.match_life_a > 0 then
+    v_winner := v_match.player_a;
+  elsif v_match.damage_dealt_a > v_match.damage_dealt_b then
+    v_winner := v_match.player_a;
+  elsif v_match.damage_dealt_b > v_match.damage_dealt_a then
+    v_winner := v_match.player_b;
+  else
+    v_winner := null; -- true draw → refund both
   end if;
 
   v_pot := v_match.stake_t * 2;
 
   if v_winner is null then
-    -- Draw: refund each locked stake.
     update public.profiles
     set remaining_time_t = remaining_time_t + v_match.stake_t,
         is_dead = false,
@@ -406,7 +423,6 @@ begin
         last_calculated_at = coalesce(last_calculated_at, v_now)
     where id = v_match.player_b;
   else
-    -- Winner receives the full pot immediately.
     update public.profiles
     set remaining_time_t = remaining_time_t + v_pot,
         is_dead = false,
@@ -426,8 +442,83 @@ begin
 end;
 $$;
 
-comment on function public.settle_time_snatch_match(uuid, uuid) is
-  'Transfer pot (2×stake) to winner, or refund both on draw/cancel.';
+comment on function public.settle_time_snatch_match(uuid) is
+  'Participant-only settle. Winner from match HP/damage; pot 2×stake or draw refund.';
+
+-- ---------------------------------------------------------------------------
+-- sync_time_snatch_combat — participant writes absolute HP/damage snapshot
+-- Used before settle so the winner can be derived from match state (not a
+-- client-chosen winner id). Prefer record_time_snatch_round when available.
+-- ---------------------------------------------------------------------------
+drop function if exists public.sync_time_snatch_combat(uuid, int, int, int, int, int);
+
+create or replace function public.sync_time_snatch_combat(
+  p_match_id uuid,
+  p_match_life_a int,
+  p_match_life_b int,
+  p_damage_dealt_a int,
+  p_damage_dealt_b int,
+  p_round_number int
+)
+returns public.time_snatch_matches
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_caller uuid := auth.uid();
+  v_match public.time_snatch_matches;
+begin
+  if v_caller is null then
+    raise exception 'not authenticated' using errcode = '28000';
+  end if;
+
+  select * into v_match
+  from public.time_snatch_matches
+  where id = p_match_id
+  for update;
+
+  if not found then
+    raise exception 'match % not found', p_match_id using errcode = 'P0002';
+  end if;
+
+  if v_caller is distinct from v_match.player_a
+     and v_caller is distinct from v_match.player_b then
+    raise exception 'user % is not a participant in match %',
+      v_caller, p_match_id
+      using errcode = '42501';
+  end if;
+
+  if v_match.status <> 'active' then
+    raise exception 'match % is not active' using errcode = 'P0001';
+  end if;
+
+  if p_match_life_a is null or p_match_life_a < 0
+     or p_match_life_b is null or p_match_life_b < 0
+     or p_damage_dealt_a is null or p_damage_dealt_a < 0
+     or p_damage_dealt_b is null or p_damage_dealt_b < 0
+     or p_round_number is null or p_round_number < 0 then
+    raise exception 'invalid combat snapshot' using errcode = '22023';
+  end if;
+
+  update public.time_snatch_matches
+  set match_life_a = p_match_life_a,
+      match_life_b = p_match_life_b,
+      damage_dealt_a = p_damage_dealt_a,
+      damage_dealt_b = p_damage_dealt_b,
+      round_number = p_round_number
+  where id = p_match_id
+  returning * into v_match;
+
+  return v_match;
+end;
+$$;
+
+comment on function public.sync_time_snatch_combat(uuid, int, int, int, int, int) is
+  'Participant-only absolute combat sync so settle can derive the winner from match state.';
+
+revoke all on function public.sync_time_snatch_combat(uuid, int, int, int, int, int) from public;
+grant execute on function public.sync_time_snatch_combat(uuid, int, int, int, int, int) to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- record_time_snatch_round — persist resolved commands + update match HP
@@ -447,9 +538,14 @@ security definer
 set search_path = public
 as $$
 declare
+  v_caller uuid := auth.uid();
   v_match public.time_snatch_matches;
   v_now timestamptz := now();
 begin
+  if v_caller is null then
+    raise exception 'not authenticated' using errcode = '28000';
+  end if;
+
   select * into v_match
   from public.time_snatch_matches
   where id = p_match_id
@@ -457,6 +553,13 @@ begin
 
   if not found then
     raise exception 'match % not found', p_match_id using errcode = 'P0002';
+  end if;
+
+  if v_caller is distinct from v_match.player_a
+     and v_caller is distinct from v_match.player_b then
+    raise exception 'user % is not a participant in match %',
+      v_caller, p_match_id
+      using errcode = '42501';
   end if;
 
   if v_match.status <> 'active' then
@@ -493,13 +596,45 @@ end;
 $$;
 
 comment on function public.record_time_snatch_round(uuid, int, text, text, text, int, int) is
-  'Persist a resolved round and apply damage to match-local HP.';
+  'Participant-only: persist a resolved round and apply damage to match-local HP.';
 
--- RLS stubs — enable and add policies before production
--- alter table public.time_snatch_matches enable row level security;
--- alter table public.time_snatch_rounds enable row level security;
--- grant execute on function public.create_time_snatch_match(uuid, text) to authenticated;
--- grant execute on function public.join_time_snatch_match(uuid, uuid) to authenticated;
--- grant execute on function public.lock_time_snatch_stake(uuid, uuid) to authenticated;
--- grant execute on function public.settle_time_snatch_match(uuid, uuid) to authenticated;
--- grant execute on function public.record_time_snatch_round(uuid, int, text, text, text, int, int) to authenticated;
+-- ---------------------------------------------------------------------------
+-- Row Level Security (participant-scoped snatch tables)
+-- ---------------------------------------------------------------------------
+alter table public.time_snatch_matches enable row level security;
+alter table public.time_snatch_rounds enable row level security;
+
+drop policy if exists time_snatch_matches_select on public.time_snatch_matches;
+create policy time_snatch_matches_select on public.time_snatch_matches
+  for select to authenticated
+  using (
+    status = 'waiting'
+    or auth.uid() = player_a
+    or auth.uid() = player_b
+  );
+
+drop policy if exists time_snatch_rounds_select on public.time_snatch_rounds;
+create policy time_snatch_rounds_select on public.time_snatch_rounds
+  for select to authenticated
+  using (
+    exists (
+      select 1
+      from public.time_snatch_matches m
+      where m.id = match_id
+        and (auth.uid() = m.player_a or auth.uid() = m.player_b)
+    )
+  );
+
+-- Writes go through SECURITY DEFINER RPCs (no direct insert/update policies).
+
+revoke all on function public.create_time_snatch_match(text) from public;
+revoke all on function public.join_time_snatch_match(uuid) from public;
+revoke all on function public.lock_time_snatch_stake(uuid) from public;
+revoke all on function public.settle_time_snatch_match(uuid) from public;
+revoke all on function public.record_time_snatch_round(uuid, int, text, text, text, int, int) from public;
+
+grant execute on function public.create_time_snatch_match(text) to authenticated;
+grant execute on function public.join_time_snatch_match(uuid) to authenticated;
+grant execute on function public.lock_time_snatch_stake(uuid) to authenticated;
+grant execute on function public.settle_time_snatch_match(uuid) to authenticated;
+grant execute on function public.record_time_snatch_round(uuid, int, text, text, text, int, int) to authenticated;

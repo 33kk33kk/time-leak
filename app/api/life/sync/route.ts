@@ -2,7 +2,7 @@
  * Next.js App Router Route Handler — POST/GET /api/life/sync
  *
  * Auth user → load (or RPC-drain) profile → write back → JSON for LifeTimer.
- * Prefer calling Postgres `apply_life_drain(p_user_id)` when available;
+ * Prefer calling Postgres `apply_life_drain()` (uses auth.uid()) when available;
  * falls back to the pure TS helper + update when the RPC is missing.
  *
  * Mock-safe: if Supabase env vars are absent, returns a deterministic demo payload.
@@ -45,7 +45,7 @@ function envPresent(): boolean {
 
 /**
  * User-scoped client (RLS applies). Use for auth.getUser() and for RPCs
- * granted to `authenticated` that enforce auth.uid() = p_user_id.
+ * granted to `authenticated` that read identity from auth.uid().
  */
 function createUserClient(accessToken: string): SupabaseClient {
   // USER CLIENT — anon key + caller's JWT. Subject to RLS.
@@ -58,22 +58,6 @@ function createUserClient(accessToken: string): SupabaseClient {
       },
     }
   );
-}
-
-/**
- * Service-role client — bypasses RLS. Only use server-side for:
- * - calling apply_life_drain when EXECUTE is revoked from authenticated, or
- * - writing profiles when users must not self-update remaining_time_t.
- * Never expose SUPABASE_SERVICE_ROLE_KEY to the browser.
- */
-function createServiceClient(): SupabaseClient | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return null;
-  // SERVICE ROLE — privileged; keep on the server only.
-  return createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
 }
 
 function mockSyncResponse(): LifeSyncResponse {
@@ -98,13 +82,9 @@ async function syncLifeForUser(
   userClient: SupabaseClient,
   userId: string
 ): Promise<LifeSyncResponse> {
-  const service = createServiceClient();
-  // Prefer the atomic SQL function when a privileged (or granted) client exists.
-  const rpcClient = service ?? userClient;
-
-  const { data: rpcData, error: rpcError } = await rpcClient.rpc(
-    "apply_life_drain",
-    { p_user_id: userId }
+  // Identity RPCs must run with the user JWT so auth.uid() is set.
+  const { data: rpcData, error: rpcError } = await userClient.rpc(
+    "apply_life_drain"
   );
 
   if (!rpcError && rpcData != null) {
@@ -119,9 +99,8 @@ async function syncLifeForUser(
   }
 
   // Fallback: pure TS drain + update (race-prone under concurrency;
-  // use the SQL function in production).
-  const reader = service ?? userClient;
-  const { data: profile, error: loadError } = await reader
+  // use the SQL function in production). RLS limits this to the caller's row.
+  const { data: profile, error: loadError } = await userClient
     .from("profiles")
     .select("id, remaining_time_t, last_calculated_at, is_dead")
     .eq("id", userId)
@@ -140,8 +119,7 @@ async function syncLifeForUser(
     new Date()
   );
 
-  const writer = service ?? userClient;
-  const { error: writeError } = await writer
+  const { error: writeError } = await userClient
     .from("profiles")
     .update({
       remaining_time_t: drained.remainingTimeT,

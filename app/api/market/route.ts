@@ -14,7 +14,6 @@ import {
 } from "@/lib/mockMarket";
 import { ASSET_IDS, type AssetId } from "@/lib/tradeAssets";
 import {
-  createServiceClient,
   createUserClient,
   resolveAccessToken,
   supabaseEnvPresent,
@@ -61,13 +60,10 @@ async function liveMarket(
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  const service = createServiceClient();
-  const reader = service ?? userClient;
+  // Identity RPCs + RLS reads use the user JWT (auth.uid()).
+  await userClient.rpc("apply_life_drain");
 
-  // Prefer atomic drain so remaining T matches life sync.
-  await reader.rpc("apply_life_drain", { p_user_id: user.id });
-
-  const { data: profile, error: profileError } = await reader
+  const { data: profile, error: profileError } = await userClient
     .from("profiles")
     .select("remaining_time_t, is_dead, last_calculated_at")
     .eq("id", user.id)
@@ -80,7 +76,7 @@ async function liveMarket(
     );
   }
 
-  const { data: priceRows, error: priceError } = await reader
+  const { data: priceRows, error: priceError } = await userClient
     .from("market_prices")
     .select("asset_id, price_in_t, updated_at");
 
@@ -88,7 +84,7 @@ async function liveMarket(
     return NextResponse.json({ error: priceError.message }, { status: 500 });
   }
 
-  const { data: holdingRows, error: holdingError } = await reader
+  const { data: holdingRows, error: holdingError } = await userClient
     .from("user_assets")
     .select("asset_id, amount")
     .eq("user_id", user.id);
@@ -97,7 +93,7 @@ async function liveMarket(
     return NextResponse.json({ error: holdingError.message }, { status: 500 });
   }
 
-  const { data: rankingRows, error: rankingError } = await reader
+  const { data: rankingRows, error: rankingError } = await userClient
     .from("asset_rankings")
     .select("rank, user_id, total_assets_t, rank_change")
     .order("rank", { ascending: true })

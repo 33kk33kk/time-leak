@@ -1,6 +1,11 @@
 -- TIME LEAK — schedule update-asset-rankings every 30 minutes
 -- Requires: pg_cron + pg_net (Supabase: enable both extensions in Dashboard).
 -- Replace placeholders before running. Do NOT commit real project refs or secrets.
+--
+-- SERVICE-ROLE-ONLY PATH: the Edge Function must call Supabase with the
+-- service role key. RLS on market_prices / asset_rankings allows authenticated
+-- SELECT only — price ticks and ranking rewrites bypass RLS via service role.
+-- Never expose that key to the browser or grant authenticated INSERT/UPDATE.
 
 -- Extensions (once per project)
 create extension if not exists pg_cron with schema extensions;

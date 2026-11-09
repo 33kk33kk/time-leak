@@ -1,6 +1,6 @@
 /**
  * Pure life-drain calculation for TIME LEAK.
- * Mirrors the Postgres function `apply_life_drain(p_user_id uuid)`.
+ * Mirrors the Postgres function `apply_life_drain()` (identity via auth.uid()).
  * Unit-testable: pass profile fields + `now`; no I/O, no secrets.
  */
 

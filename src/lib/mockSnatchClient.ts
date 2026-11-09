@@ -178,12 +178,21 @@ export function createMockSnatchClient(
       }
 
       if (fn === "settle_time_snatch_match") {
+        const combat = args?.p_combat as
+          | {
+              matchLifeA?: number;
+              matchLifeB?: number;
+              damageDealtA?: number;
+              damageDealtB?: number;
+              roundNumber?: number;
+            }
+          | undefined;
         const res = await fetch("/api/snatch/settle", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             matchId: args?.p_match_id ?? opts.matchId,
-            winnerId: args?.p_winner_id ?? null,
+            combat: combat ?? undefined,
           }),
         });
         const json = (await res.json()) as {

@@ -149,12 +149,14 @@ export function TimeSnatchArena({
           const room = roomRef.current;
           if (!room) return;
           const snap = room.getState();
-          // Host settles on timeout via RPC + broadcasts outcome.
-          const { data, error: rpcErr } = await rpcSettleMatch(
-            supabase,
-            matchId,
-            null
-          );
+          // Host settles on timeout; winner derived from synced combat state.
+          const { data, error: rpcErr } = await rpcSettleMatch(supabase, matchId, {
+            matchLifeA: snap.matchLifeA,
+            matchLifeB: snap.matchLifeB,
+            damageDealtA: snap.damageDealtA,
+            damageDealtB: snap.damageDealtB,
+            roundNumber: snap.roundNumber,
+          });
           if (rpcErr) {
             setError(rpcErr.message);
             settledRef.current = false;
@@ -197,11 +199,13 @@ export function TimeSnatchArena({
     void (async () => {
       if (seat === "a" && !settledRef.current) {
         settledRef.current = true;
-        const { error: rpcErr } = await rpcSettleMatch(
-          supabase,
-          matchId,
-          state.winnerId
-        );
+        const { error: rpcErr } = await rpcSettleMatch(supabase, matchId, {
+          matchLifeA: state.matchLifeA,
+          matchLifeB: state.matchLifeB,
+          damageDealtA: state.damageDealtA,
+          damageDealtB: state.damageDealtB,
+          roundNumber: state.roundNumber,
+        });
         if (rpcErr) {
           setError(rpcErr.message);
           settledRef.current = false;
@@ -231,11 +235,7 @@ export function TimeSnatchArena({
     setLocking(true);
     setError(null);
     try {
-      const { data, error: rpcErr } = await rpcLockStake(
-        supabase,
-        matchId,
-        userId
-      );
+      const { data, error: rpcErr } = await rpcLockStake(supabase, matchId);
       if (rpcErr) {
         setError(rpcErr.message);
         return;

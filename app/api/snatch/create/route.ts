@@ -14,7 +14,6 @@ import {
   toSnatchMatchRow,
 } from "@/lib/mockSnatchStore";
 import {
-  createServiceClient,
   createUserClient,
   resolveAccessToken,
   supabaseEnvPresent,
@@ -97,10 +96,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  const service = createServiceClient();
-  const rpc = service ?? userClient;
-  const { data, error } = await rpc.rpc("create_time_snatch_match", {
-    p_player_id: user.id,
+  const { data, error } = await userClient.rpc("create_time_snatch_match", {
     p_channel_name: null,
   });
 
@@ -114,7 +110,7 @@ export async function POST(req: NextRequest) {
   const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown>;
   const match = rowFromDb(row);
 
-  const { data: profile } = await rpc
+  const { data: profile } = await userClient
     .from("profiles")
     .select("remaining_time_t")
     .eq("id", user.id)

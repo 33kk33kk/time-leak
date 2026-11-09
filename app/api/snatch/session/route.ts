@@ -7,7 +7,6 @@ import { SNATCH_STAKE_T, canAffordStake } from "@/lib/timeSnatchRules";
 import type { SnatchSessionResponse } from "@/lib/snatchApi";
 import { getMockBalance } from "@/lib/mockSnatchStore";
 import {
-  createServiceClient,
   createUserClient,
   resolveAccessToken,
   supabaseEnvPresent,
@@ -47,11 +46,9 @@ async function liveSession(
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  const service = createServiceClient();
-  const reader = service ?? userClient;
-  await reader.rpc("apply_life_drain", { p_user_id: user.id });
+  await userClient.rpc("apply_life_drain");
 
-  const { data: profile, error } = await reader
+  const { data: profile, error } = await userClient
     .from("profiles")
     .select("remaining_time_t, is_dead")
     .eq("id", user.id)

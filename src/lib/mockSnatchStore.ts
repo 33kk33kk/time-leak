@@ -42,14 +42,34 @@ export type MockSnatchMatch = {
   isBotB: boolean;
 };
 
-/** Demo life balances keyed by user id (mutated by lock/settle). */
-const balances = new Map<string, { remainingTimeT: number; isDead: boolean }>([
-  [MOCK_DEMO_USER_ID, { remainingTimeT: 86_400, isDead: false }],
-  [MOCK_BOT_USER_ID, { remainingTimeT: 86_400, isDead: false }],
-]);
+/**
+ * Process-wide mock state. Next.js may evaluate this module once per route
+ * chunk; keep Maps on globalThis so queue/settle/lock share the same store.
+ */
+type MockSnatchGlobals = {
+  balances: Map<string, { remainingTimeT: number; isDead: boolean }>;
+  matches: Map<string, MockSnatchMatch>;
+  roomIndex: Map<string, string>;
+};
 
-const matches = new Map<string, MockSnatchMatch>();
-const roomIndex = new Map<string, string>(); // roomCode → matchId
+const g = globalThis as typeof globalThis & {
+  __timeLeakMockSnatch?: MockSnatchGlobals;
+};
+
+if (!g.__timeLeakMockSnatch) {
+  g.__timeLeakMockSnatch = {
+    balances: new Map<string, { remainingTimeT: number; isDead: boolean }>([
+      [MOCK_DEMO_USER_ID, { remainingTimeT: 86_400, isDead: false }],
+      [MOCK_BOT_USER_ID, { remainingTimeT: 86_400, isDead: false }],
+    ]),
+    matches: new Map<string, MockSnatchMatch>(),
+    roomIndex: new Map<string, string>(),
+  };
+}
+
+const balances = g.__timeLeakMockSnatch.balances;
+const matches = g.__timeLeakMockSnatch.matches;
+const roomIndex = g.__timeLeakMockSnatch.roomIndex; // roomCode → matchId
 
 function newId(): string {
   return crypto.randomUUID();
@@ -244,8 +264,7 @@ export function lockBothMockStakes(matchId: string): MockSnatchMatch {
 }
 
 export function settleMockMatch(
-  matchId: string,
-  winnerId: string | null = null
+  matchId: string
 ): { match: MockSnatchMatch; outcome: MatchOutcome; deltaTFor: (userId: string) => number } {
   const match = getMockMatch(matchId);
   if (!match) throw new Error("match not found");
@@ -273,14 +292,13 @@ export function settleMockMatch(
     throw new Error(`match cannot settle (status=${match.status})`);
   }
 
-  let winner = winnerId;
-  if (winner == null) {
-    if (match.matchLifeA <= 0 && match.matchLifeB > 0) winner = match.playerB;
-    else if (match.matchLifeB <= 0 && match.matchLifeA > 0) winner = match.playerA;
-    else if (match.damageDealtA > match.damageDealtB) winner = match.playerA;
-    else if (match.damageDealtB > match.damageDealtA) winner = match.playerB;
-    else winner = null;
-  }
+  // Winner derived only from persisted mock match HP / damage.
+  let winner: string | null = null;
+  if (match.matchLifeA <= 0 && match.matchLifeB > 0) winner = match.playerB;
+  else if (match.matchLifeB <= 0 && match.matchLifeA > 0) winner = match.playerA;
+  else if (match.damageDealtA > match.damageDealtB) winner = match.playerA;
+  else if (match.damageDealtB > match.damageDealtA) winner = match.playerB;
+  else winner = null;
 
   const outcome: MatchOutcome =
     winner === match.playerA ? "a" : winner === match.playerB ? "b" : "draw";

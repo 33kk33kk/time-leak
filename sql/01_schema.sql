@@ -1,9 +1,11 @@
 -- TIME LEAK — Step 1 schema (Supabase / PostgreSQL)
 -- Aligns with Supabase Auth via auth.users.
--- Enable RLS on all tables before production use.
+-- RLS is enabled below. Ranking / market batch writes use the service role
+-- (see sql/03_cron_update_asset_rankings.sql and the update-asset-rankings
+-- Edge Function) — those paths bypass RLS by design.
 
 -- profiles: one row per authenticated user
-create table public.profiles (
+create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   display_name text,
   remaining_time_t bigint not null default 0
@@ -13,11 +15,11 @@ create table public.profiles (
   created_at timestamptz not null default now()
 );
 
-create index profiles_is_dead_idx on public.profiles (is_dead)
+create index if not exists profiles_is_dead_idx on public.profiles (is_dead)
   where is_dead = false;
 
 -- market_prices: current T valuation for tradeable asset classes
-create table public.market_prices (
+create table if not exists public.market_prices (
   asset_id text primary key
     check (asset_id in ('STOCKS', 'CRYPTO', 'REAL_ESTATE')),
   price_in_t numeric not null
@@ -26,7 +28,7 @@ create table public.market_prices (
 );
 
 -- user_assets: holdings per user per asset class
-create table public.user_assets (
+create table if not exists public.user_assets (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.profiles (id) on delete cascade,
   asset_id text not null
@@ -36,10 +38,10 @@ create table public.user_assets (
   unique (user_id, asset_id)
 );
 
-create index user_assets_user_id_idx on public.user_assets (user_id);
+create index if not exists user_assets_user_id_idx on public.user_assets (user_id);
 
 -- asset_rankings: leaderboard snapshot (rank is the primary key)
-create table public.asset_rankings (
+create table if not exists public.asset_rankings (
   rank int primary key check (rank >= 1),
   user_id uuid not null references public.profiles (id) on delete cascade,
   total_assets_t bigint not null default 0
@@ -48,8 +50,8 @@ create table public.asset_rankings (
   updated_at timestamptz not null default now()
 );
 
-create index asset_rankings_user_id_idx on public.asset_rankings (user_id);
-create index asset_rankings_total_assets_t_idx on public.asset_rankings (total_assets_t desc);
+create index if not exists asset_rankings_user_id_idx on public.asset_rankings (user_id);
+create index if not exists asset_rankings_total_assets_t_idx on public.asset_rankings (total_assets_t desc);
 
 -- Seed canonical market assets (idempotent)
 insert into public.market_prices (asset_id, price_in_t, updated_at)
@@ -59,14 +61,54 @@ values
   ('REAL_ESTATE', 1, now())
 on conflict (asset_id) do nothing;
 
--- RLS stubs — enable and add policies before production
--- alter table public.profiles enable row level security;
--- alter table public.market_prices enable row level security;
--- alter table public.user_assets enable row level security;
--- alter table public.asset_rankings enable row level security;
---
--- Example (profiles: users read/update their own row):
--- create policy "profiles_select_own" on public.profiles
---   for select using (auth.uid() = id);
--- create policy "profiles_update_own" on public.profiles
---   for update using (auth.uid() = id);
+-- ---------------------------------------------------------------------------
+-- Row Level Security
+-- ---------------------------------------------------------------------------
+alter table public.profiles enable row level security;
+alter table public.market_prices enable row level security;
+alter table public.user_assets enable row level security;
+alter table public.asset_rankings enable row level security;
+
+drop policy if exists profiles_select_own on public.profiles;
+create policy profiles_select_own on public.profiles
+  for select to authenticated
+  using (auth.uid() = id);
+
+drop policy if exists profiles_update_own on public.profiles;
+create policy profiles_update_own on public.profiles
+  for update to authenticated
+  using (auth.uid() = id)
+  with check (auth.uid() = id);
+
+drop policy if exists user_assets_select_own on public.user_assets;
+create policy user_assets_select_own on public.user_assets
+  for select to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists user_assets_insert_own on public.user_assets;
+create policy user_assets_insert_own on public.user_assets
+  for insert to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists user_assets_update_own on public.user_assets;
+create policy user_assets_update_own on public.user_assets
+  for update to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists market_prices_select_authenticated on public.market_prices;
+create policy market_prices_select_authenticated on public.market_prices
+  for select to authenticated
+  using (true);
+
+drop policy if exists asset_rankings_select_authenticated on public.asset_rankings;
+create policy asset_rankings_select_authenticated on public.asset_rankings
+  for select to authenticated
+  using (true);
+
+-- market_prices / asset_rankings writes: service role only (Edge Function /
+-- pg_cron). No insert/update/delete policies for authenticated.
+comment on table public.asset_rankings is
+  'Leaderboard snapshot. Readable by authenticated; rewritten only by service-role ranking batch.';
+comment on table public.market_prices is
+  'Asset prices. Readable by authenticated; updated only by service-role ranking batch.';

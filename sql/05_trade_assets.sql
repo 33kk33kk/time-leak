@@ -1,7 +1,6 @@
 -- TIME LEAK — atomic buy / sell RPCs
 -- Spend or gain remaining_time_t by trading amount × market_prices.price_in_t.
--- Real client trades MUST go through these RPCs (or an API that calls them);
--- the Next.js mock path only simulates the same math in-process.
+-- Identity comes from auth.uid() — never pass a client-chosen user id.
 --
 -- Cost / proceeds are integer T (bigint), matching profiles.remaining_time_t:
 --   buy  cost     = ceil(amount × price_in_t)
@@ -9,8 +8,12 @@
 -- Life is drained (apply_life_drain) before the trade so elapsed seconds
 -- cannot be spent twice.
 
+drop function if exists public.buy_asset(uuid, text, numeric);
+drop function if exists public.sell_asset(uuid, text, numeric);
+drop function if exists public.buy_asset(text, numeric);
+drop function if exists public.sell_asset(text, numeric);
+
 create or replace function public.buy_asset(
-  p_user_id uuid,
   p_asset_id text,
   p_amount numeric
 )
@@ -27,12 +30,18 @@ security definer
 set search_path = public
 as $$
 declare
+  v_user_id uuid := auth.uid();
   v_remaining bigint;
   v_dead boolean;
   v_price numeric;
   v_cost bigint;
   v_new_amount numeric;
 begin
+  if v_user_id is null then
+    raise exception 'not authenticated'
+      using errcode = '28000';
+  end if;
+
   if p_amount is null or p_amount <= 0 then
     raise exception 'amount must be > 0'
       using errcode = '22023';
@@ -44,16 +53,16 @@ begin
   end if;
 
   -- Drain life first so the balance checked below is current.
-  perform public.apply_life_drain(p_user_id);
+  perform public.apply_life_drain();
 
   select p.remaining_time_t, p.is_dead
     into v_remaining, v_dead
   from public.profiles p
-  where p.id = p_user_id
+  where p.id = v_user_id
   for update;
 
   if not found then
-    raise exception 'profile not found for user %', p_user_id
+    raise exception 'profile not found for user %', v_user_id
       using errcode = 'P0002';
   end if;
 
@@ -90,10 +99,10 @@ begin
   set remaining_time_t = v_remaining,
       is_dead = (v_remaining <= 0),
       last_calculated_at = coalesce(last_calculated_at, now())
-  where id = p_user_id;
+  where id = v_user_id;
 
   insert into public.user_assets (user_id, asset_id, amount)
-  values (p_user_id, p_asset_id, p_amount)
+  values (v_user_id, p_asset_id, p_amount)
   on conflict (user_id, asset_id) do update
     set amount = public.user_assets.amount + excluded.amount
   returning public.user_assets.amount into v_new_amount;
@@ -109,11 +118,10 @@ begin
 end;
 $$;
 
-comment on function public.buy_asset(uuid, text, numeric) is
-  'Atomically spend remaining_time_t (ceil amount×price) to increase a holding.';
+comment on function public.buy_asset(text, numeric) is
+  'Atomically spend remaining_time_t for auth.uid() (ceil amount×price).';
 
 create or replace function public.sell_asset(
-  p_user_id uuid,
   p_asset_id text,
   p_amount numeric
 )
@@ -130,6 +138,7 @@ security definer
 set search_path = public
 as $$
 declare
+  v_user_id uuid := auth.uid();
   v_remaining bigint;
   v_dead boolean;
   v_price numeric;
@@ -137,6 +146,11 @@ declare
   v_held numeric;
   v_new_amount numeric;
 begin
+  if v_user_id is null then
+    raise exception 'not authenticated'
+      using errcode = '28000';
+  end if;
+
   if p_amount is null or p_amount <= 0 then
     raise exception 'amount must be > 0'
       using errcode = '22023';
@@ -147,16 +161,16 @@ begin
       using errcode = '22023';
   end if;
 
-  perform public.apply_life_drain(p_user_id);
+  perform public.apply_life_drain();
 
   select p.remaining_time_t, p.is_dead
     into v_remaining, v_dead
   from public.profiles p
-  where p.id = p_user_id
+  where p.id = v_user_id
   for update;
 
   if not found then
-    raise exception 'profile not found for user %', p_user_id
+    raise exception 'profile not found for user %', v_user_id
       using errcode = 'P0002';
   end if;
 
@@ -179,7 +193,7 @@ begin
   select ua.amount
     into v_held
   from public.user_assets ua
-  where ua.user_id = p_user_id
+  where ua.user_id = v_user_id
     and ua.asset_id = p_asset_id
   for update;
 
@@ -201,11 +215,11 @@ begin
   set remaining_time_t = v_remaining,
       is_dead = false,
       last_calculated_at = coalesce(last_calculated_at, now())
-  where id = p_user_id;
+  where id = v_user_id;
 
   update public.user_assets
   set amount = v_new_amount
-  where user_id = p_user_id
+  where user_id = v_user_id
     and asset_id = p_asset_id;
 
   return query
@@ -219,11 +233,10 @@ begin
 end;
 $$;
 
-comment on function public.sell_asset(uuid, text, numeric) is
-  'Atomically sell holdings for floor(amount×price) remaining_time_t.';
+comment on function public.sell_asset(text, numeric) is
+  'Atomically sell holdings for auth.uid() for floor(amount×price) T.';
 
--- Optional grants (mirror apply_life_drain):
--- grant execute on function public.buy_asset(uuid, text, numeric) to authenticated;
--- grant execute on function public.sell_asset(uuid, text, numeric) to authenticated;
--- revoke all on function public.buy_asset(uuid, text, numeric) from public;
--- revoke all on function public.sell_asset(uuid, text, numeric) from public;
+revoke all on function public.buy_asset(text, numeric) from public;
+revoke all on function public.sell_asset(text, numeric) from public;
+grant execute on function public.buy_asset(text, numeric) to authenticated;
+grant execute on function public.sell_asset(text, numeric) to authenticated;

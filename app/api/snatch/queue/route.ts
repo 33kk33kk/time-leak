@@ -13,7 +13,6 @@ import {
   toSnatchMatchRow,
 } from "@/lib/mockSnatchStore";
 import {
-  createServiceClient,
   createUserClient,
   resolveAccessToken,
   supabaseEnvPresent,
@@ -79,10 +78,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  const service = createServiceClient();
-  const rpc = service ?? userClient;
-
-  const { data: waitingRows } = await rpc
+  const { data: waitingRows } = await userClient
     .from("time_snatch_matches")
     .select("*")
     .eq("status", "waiting")
@@ -94,9 +90,8 @@ export async function POST(req: NextRequest) {
   const waiting = waitingRows?.[0] as Record<string, unknown> | undefined;
 
   if (waiting) {
-    const { data, error } = await rpc.rpc("join_time_snatch_match", {
+    const { data, error } = await userClient.rpc("join_time_snatch_match", {
       p_match_id: waiting.id,
-      p_player_id: user.id,
     });
     if (error || !data) {
       return NextResponse.json(
@@ -106,7 +101,7 @@ export async function POST(req: NextRequest) {
     }
     const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown>;
     const match = rowFromDb(row);
-    const { data: profile } = await rpc
+    const { data: profile } = await userClient
       .from("profiles")
       .select("remaining_time_t")
       .eq("id", user.id)
@@ -122,8 +117,7 @@ export async function POST(req: NextRequest) {
     } satisfies SnatchMatchResponse);
   }
 
-  const { data, error } = await rpc.rpc("create_time_snatch_match", {
-    p_player_id: user.id,
+  const { data, error } = await userClient.rpc("create_time_snatch_match", {
     p_channel_name: null,
   });
   if (error || !data) {
@@ -134,7 +128,7 @@ export async function POST(req: NextRequest) {
   }
   const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown>;
   const match = rowFromDb(row);
-  const { data: profile } = await rpc
+  const { data: profile } = await userClient
     .from("profiles")
     .select("remaining_time_t")
     .eq("id", user.id)

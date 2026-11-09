@@ -26,9 +26,16 @@ npm run build && npm start
 |------|--------|--------|
 | `NEXT_PUBLIC_SUPABASE_URL` | Client + API | Required for live life / market / trade / snatch |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Client + API | Required for live mode |
-| `SUPABASE_SERVICE_ROLE_KEY` | Server only | Optional; preferred for RPCs that bypass RLS |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server only | **Service-role-only** ranking / market batch (Edge Function + cron). Not used for player identity RPCs. |
 
 No real secrets in the repo. Missing URL/anon key → mock mode (see below).
+
+### Auth & RLS (live Supabase)
+
+- Player RPCs (`apply_life_drain`, `buy_asset` / `sell_asset`, Time Snatch create/join/lock/settle) take identity from **`auth.uid()`** — never from client-supplied user ids.
+- `settle_time_snatch_match` requires the caller to be a match participant and **derives the winner from match HP/damage** (optional combat sync first). It does not accept a client-chosen winner id.
+- RLS is enabled on `profiles`, `user_assets`, `market_prices`, `asset_rankings`, and snatch tables (own-row / readable / participant-scoped as documented in `sql/01_schema.sql` + `sql/04_time_snatch.sql`).
+- **Service-role-only path:** `update-asset-rankings` Edge Function + `sql/03_cron_update_asset_rankings.sql` rewrite `market_prices` / `asset_rankings` (no authenticated write policies).
 
 ## Mock vs live
 
