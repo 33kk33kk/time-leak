@@ -2,32 +2,46 @@
  * Shared Time Snatch matchmaking API shapes.
  */
 
-import type { ArenaSyncState, PlayerSeat } from "@/lib/timeSnatchChannel";
-import type { MatchOutcome } from "@/lib/timeSnatchRules";
+import type { PlayerSeat } from "@/lib/timeSnatchChannel";
+import type { MatchOutcome, RoundResult } from "@/lib/timeSnatchRules";
 
 /** Demo human seat in mock mode (same id as market demo). */
 export const SNATCH_DEMO_USER_ID = "00000000-0000-4000-8000-000000000001";
 /** Simulated opponent for local 2nd-player mock. */
 export const SNATCH_BOT_USER_ID = "00000000-0000-4000-8000-0000000000b2";
 
+export type SnatchMatchStatus =
+  | "waiting"
+  | "staking"
+  | "active"
+  | "settled";
+
 export type SnatchMatchRow = {
   id: string;
   roomCode: string;
   channelName: string;
-  status: ArenaSyncState["status"];
+  status: SnatchMatchStatus;
   playerA: string;
   playerB: string | null;
   stakeT: number;
   stakeLockedA: boolean;
   stakeLockedB: boolean;
-  matchLifeA: number;
-  matchLifeB: number;
-  damageDealtA: number;
-  damageDealtB: number;
+  /** Round wins (first to 3). */
+  winsA: number;
+  winsB: number;
+  /** Remaining duel bank (starts at 100). */
+  bankA: number;
+  bankB: number;
   roundNumber: number;
+  lastCommitA: number | null;
+  lastCommitB: number | null;
+  lastResult: RoundResult | null;
   startedAt: string | null;
   endsAt: string | null;
   winnerId: string | null;
+  /** True while a seat has locked a commit this round (pre-reveal). */
+  pendingCommitA: boolean;
+  pendingCommitB: boolean;
 };
 
 export type SnatchSessionResponse = {
@@ -50,18 +64,34 @@ export type SnatchMatchResponse = {
   note?: string;
 };
 
+export type SnatchCommandResponse = {
+  mode: "mock" | "live";
+  match: SnatchMatchRow;
+  /** Present when both commits just resolved. */
+  revealed?: {
+    commitA: number;
+    commitB: number;
+    result: RoundResult;
+    matchOver: boolean;
+    outcome: MatchOutcome | null;
+  };
+};
+
 export type SnatchSettleResponse = {
   mode: "mock" | "live";
   match: SnatchMatchRow;
   outcome: MatchOutcome;
   deltaT: number;
   remainingTimeT: number;
+  efficiency?: number;
+  multiplier?: number;
+  burned?: number;
 };
 
 export type SnatchCreateBody = {
   accessToken?: string;
-  /** Mock-only: simulate a second player after create. Default true for queue-like create. */
   simulateOpponent?: boolean;
+  stakeT?: number;
 };
 
 export type SnatchJoinBody = {
@@ -72,6 +102,7 @@ export type SnatchJoinBody = {
 
 export type SnatchQueueBody = {
   accessToken?: string;
+  stakeT?: number;
 };
 
 export type SnatchLockBody = {

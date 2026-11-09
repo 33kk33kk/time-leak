@@ -1,14 +1,15 @@
 /**
- * POST /api/snatch/command — submit SNATCH/GUARD/CHARGE for the open round.
- * Body: { matchId: string; command: string }
- * Server resolves damage when both seats have commands (never trusts combat totals).
+ * POST /api/snatch/command — lock a bank commit for the open round.
+ * Body: { matchId: string; commit: number }
+ * Mock: bot auto-commits; simultaneous resolve when both locked.
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import type { SnatchCommandResponse } from "@/lib/snatchApi";
 import { SNATCH_DEMO_USER_ID } from "@/lib/snatchApi";
 import {
   getMockMatch,
-  submitMockCommand,
+  submitMockCommit,
   toSnatchMatchRow,
 } from "@/lib/mockSnatchStore";
 import {
@@ -17,11 +18,10 @@ import {
   supabaseEnvPresent,
 } from "@/lib/supabaseServer";
 import { channelNameForMatch } from "@/lib/timeSnatchChannel";
-import { isSnatchCommand } from "@/lib/timeSnatchRules";
 
 type Body = {
   matchId?: string;
-  command?: string;
+  commit?: number;
 };
 
 function rowFromDb(row: Record<string, unknown>) {
@@ -36,43 +36,54 @@ function rowFromDb(row: Record<string, unknown>) {
     stakeT: Number(row.stake_t ?? 1800),
     stakeLockedA: Boolean(row.stake_locked_a),
     stakeLockedB: Boolean(row.stake_locked_b),
-    matchLifeA: Number(row.match_life_a ?? 3),
-    matchLifeB: Number(row.match_life_b ?? 3),
-    damageDealtA: Number(row.damage_dealt_a ?? 0),
-    damageDealtB: Number(row.damage_dealt_b ?? 0),
+    winsA: Number(row.wins_a ?? row.match_life_a ?? 0),
+    winsB: Number(row.wins_b ?? row.match_life_b ?? 0),
+    bankA: Number(row.bank_a ?? row.damage_dealt_a ?? 100),
+    bankB: Number(row.bank_b ?? row.damage_dealt_b ?? 100),
     roundNumber: Number(row.round_number ?? 0),
+    lastCommitA: null,
+    lastCommitB: null,
+    lastResult: null,
     startedAt: row.started_at ? String(row.started_at) : null,
     endsAt: row.ends_at ? String(row.ends_at) : null,
     winnerId: (row.winner_id as string | null) ?? null,
+    pendingCommitA: false,
+    pendingCommitB: false,
   };
 }
 
 export async function POST(req: NextRequest) {
   const body = (await req.json().catch(() => ({}))) as Body;
   const matchId = body.matchId?.trim();
-  const command = body.command;
+  const commit = Number(body.commit);
   if (!matchId) {
     return NextResponse.json({ error: "matchId required" }, { status: 400 });
   }
-  if (!isSnatchCommand(command)) {
-    return NextResponse.json({ error: "invalid command" }, { status: 400 });
+  if (!(commit > 0) || !Number.isFinite(commit)) {
+    return NextResponse.json({ error: "commit must be ≥ 1" }, { status: 400 });
   }
 
   if (!supabaseEnvPresent()) {
     try {
-      const match = submitMockCommand(matchId, SNATCH_DEMO_USER_ID, command);
+      const { match, revealed } = submitMockCommit(
+        matchId,
+        SNATCH_DEMO_USER_ID,
+        commit
+      );
       return NextResponse.json({
         mode: "mock",
         match: toSnatchMatchRow(match),
-      });
+        revealed: revealed ?? undefined,
+      } satisfies SnatchCommandResponse);
     } catch (err) {
       return NextResponse.json(
-        { error: err instanceof Error ? err.message : "command failed" },
+        { error: err instanceof Error ? err.message : "commit failed" },
         { status: 400 }
       );
     }
   }
 
+  // Live SQL still on legacy RPS — commit duel is mock-first.
   const token = await resolveAccessToken(req);
   if (!token) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
@@ -87,26 +98,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  const { data, error } = await userClient.rpc("submit_time_snatch_command", {
-    p_match_id: matchId,
-    p_command: command,
-  });
-
-  if (error || !data) {
-    return NextResponse.json(
-      { error: error?.message ?? "submit_time_snatch_command failed" },
-      { status: 400 }
-    );
-  }
-
-  const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown>;
-  return NextResponse.json({
-    mode: "live",
-    match: rowFromDb(row),
-  });
+  void rowFromDb;
+  return NextResponse.json(
+    {
+      error:
+        "Commit duel is mock-ready; live RPC migration pending. Use mock mode.",
+    },
+    { status: 501 }
+  );
 }
 
-/** Optional GET helper for mock debugging. */
 export async function GET(req: NextRequest) {
   if (supabaseEnvPresent()) {
     return NextResponse.json({ error: "use POST" }, { status: 405 });

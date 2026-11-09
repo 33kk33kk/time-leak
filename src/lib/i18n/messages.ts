@@ -178,9 +178,9 @@ const ja = {
   prestigeKindPass: "パス",
 
   snatchTitle: "Time Snatch",
-  snatchHeadline: "寿命を賭けろ。45秒で奪い合え。",
+  snatchHeadline: "寿命を賭け、ポイントを投じろ。",
   snatchLead:
-    "SNATCH / GUARD / CHARGE。同時出しの生死ゲーム。勝者はポットを持ち帰る。",
+    "各自100ポイントのバンクからコミット。高い方がラウンド勝ち。先に3勝で決着。残りバンク％で寿命報酬が伸びる。",
   snatchStake: "賭け金",
   snatchStakePick: "ステークを選ぶ",
   snatchStakePreset10: "10分",
@@ -240,7 +240,22 @@ const ja = {
   snatchWinPot: "勝利 +{pot}",
   snatchLoseStake: "ステークを失った",
   snatchDrawRefund: "引き分け — 返却",
-  snatchLegend: "SNATCH > CHARGE > GUARD > SNATCH · 同コマンドは引き分け",
+  snatchLegend:
+    "同時コミット → 高い方が勝ち。同点は消費のみ（ラウンド勝ちなし）。先に3勝。報酬＝賭け金×(1+勝者残りバンク%)。",
+  snatchBankYou: "あなたのバンク",
+  snatchBankOpp: "相手のバンク",
+  snatchChooseCommit: "コミット量を選べ",
+  snatchCommitAmount: "コミット",
+  snatchCommitLocked: "コミット確定 — 公開待ち…",
+  snatchLockCommit: "コミット確定 {n}",
+  snatchReveal: "REVEAL",
+  snatchRoundWin: "ラウンド勝ち",
+  snatchRoundLose: "ラウンド負け",
+  snatchRoundTie: "同点 — 消費のみ",
+  snatchPayoutFormula:
+    "寿命報酬 = 賭け金 × (1 + 勝者残りバンク%)。100残しでポット全額、0残しでステーク回収のみ。例: いま勝つと約 {example}",
+  snatchPayoutResult:
+    "効率 ×{mult}（残り {pct}%）→ 寿命 +{life}",
   snatchDmgA: "与ダメ A",
   snatchDmgB: "与ダメ B",
 
@@ -438,9 +453,9 @@ const en: Record<MessageKey, string> = {
   prestigeKindPass: "Pass",
 
   snatchTitle: "Time Snatch",
-  snatchHeadline: "Stake your life. Forty-five seconds.",
+  snatchHeadline: "Stake life. Commit points.",
   snatchLead:
-    "SNATCH / GUARD / CHARGE — simultaneous RPS with match lives. Winner takes the pot.",
+    "Each player has a 100-point bank. Higher secret commit wins the round. First to 3. Leftover bank % scales the life payout.",
   snatchStake: "Stake",
   snatchStakePick: "Choose stake",
   snatchStakePreset10: "10 min",
@@ -501,7 +516,22 @@ const en: Record<MessageKey, string> = {
   snatchWinPot: "You win +{pot}",
   snatchLoseStake: "You lose the stake",
   snatchDrawRefund: "Draw — stakes refunded",
-  snatchLegend: "SNATCH > CHARGE > GUARD > SNATCH · same command = tie",
+  snatchLegend:
+    "Simultaneous commits — higher wins. Ties spend with no round win. First to 3. Payout = stake × (1 + winner bank %).",
+  snatchBankYou: "Your bank",
+  snatchBankOpp: "Foe bank",
+  snatchChooseCommit: "Choose your commit",
+  snatchCommitAmount: "Commit",
+  snatchCommitLocked: "Commit locked — awaiting reveal…",
+  snatchLockCommit: "Lock commit {n}",
+  snatchReveal: "REVEAL",
+  snatchRoundWin: "ROUND WIN",
+  snatchRoundLose: "ROUND LOSS",
+  snatchRoundTie: "TIE — spend only",
+  snatchPayoutFormula:
+    "Life payout = stake × (1 + winner bank %). Full pot at 100 left; stake-back only at 0. If you won now ≈ {example}",
+  snatchPayoutResult:
+    "Efficiency ×{mult} ({pct}% left) → life +{life}",
   snatchDmgA: "Dmg A",
   snatchDmgB: "Dmg B",
 

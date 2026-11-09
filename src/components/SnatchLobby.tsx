@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { TimeSnatchArena } from "@/components/TimeSnatchArena";
 import { useI18n } from "@/components/I18nProvider";
 import { useLife } from "@/components/LifeProvider";
@@ -8,28 +8,20 @@ import {
   formatDeltaSeconds,
   formatDurationSeconds,
 } from "@/lib/formatDuration";
-import { createMockSnatchClient } from "@/lib/mockSnatchClient";
 import { mockLifeHeaders } from "@/lib/mockLifeHeader";
 import type {
   SnatchMatchResponse,
   SnatchMatchRow,
   SnatchSessionResponse,
 } from "@/lib/snatchApi";
-import {
-  asSnatchClient,
-  createBrowserSupabase,
-  supabaseBrowserEnvPresent,
-} from "@/lib/supabaseBrowser";
-import type {
-  ArenaSyncState,
-  PlayerSeat,
-  SupabaseClientLike,
-} from "@/lib/timeSnatchChannel";
+import type { PlayerSeat } from "@/lib/timeSnatchChannel";
 import {
   SNATCH_STAKE_PRESETS_T,
   SNATCH_STAKE_T,
   canAffordStake,
+  lifePayoutT,
   normalizeStakeT,
+  type MatchOutcome,
 } from "@/lib/timeSnatchRules";
 import { recordSnatchOutcome } from "@/lib/playerStats";
 import {
@@ -96,27 +88,6 @@ function authHeaders(
   };
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
   return headers;
-}
-
-function matchToSeed(
-  match: SnatchMatchRow,
-  _seat: PlayerSeat
-): Partial<ArenaSyncState> {
-  return {
-    status: match.status,
-    playerA: match.playerA,
-    playerB: match.playerB,
-    matchLifeA: match.matchLifeA,
-    matchLifeB: match.matchLifeB,
-    damageDealtA: match.damageDealtA,
-    damageDealtB: match.damageDealtB,
-    roundNumber: match.roundNumber,
-    startedAtMs: match.startedAt ? Date.parse(match.startedAt) : null,
-    endsAtMs: match.endsAt ? Date.parse(match.endsAt) : null,
-    channelName: match.channelName,
-    outcome: null,
-    winnerId: match.winnerId,
-  };
 }
 
 export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
@@ -526,66 +497,55 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
 
   const onSettled = useCallback(
     (info: {
-      outcome: "a" | "b" | "draw" | null;
+      outcome: MatchOutcome | null;
       seat: PlayerSeat;
       winnerId: string | null;
+      bankA: number;
+      bankB: number;
+      efficiency: number;
+      multiplier: number;
+      lifeWon: number;
     }) => {
       setPhase((prev) => {
         if (prev.kind !== "arena") return prev;
         const stake = prev.match.stakeT;
         const postLock = prev.session.remainingTimeT;
+        const matchOutcome: MatchOutcome =
+          info.outcome === "a" || info.outcome === "b" || info.outcome === "draw"
+            ? info.outcome
+            : "draw";
+        const payout = lifePayoutT(
+          matchOutcome,
+          stake,
+          info.bankA,
+          info.bankB
+        );
+        const chipDelta =
+          prev.seat === "a" ? payout.toA : prev.seat === "b" ? payout.toB : 0;
+        // Net vs pre-match (stake already deducted at lock):
+        // lifeWon is absolute return from pot; net = lifeWon - stake.
+        const netDelta = chipDelta - stake;
         let outcome: "win" | "lose" | "draw" = "draw";
-        let deltaT = 0;
-        let remainingTimeT = postLock;
-        let chipDelta = 0;
-        if (info.outcome === "draw" || info.outcome == null) {
-          outcome = "draw";
-          deltaT = 0;
-          remainingTimeT = postLock + stake;
-          chipDelta = stake; // refund
-        } else if (info.outcome === prev.seat) {
-          outcome = "win";
-          deltaT = stake;
-          remainingTimeT = postLock + stake * 2;
-          chipDelta = stake * 2;
-        } else {
-          outcome = "lose";
-          deltaT = -stake;
-          remainingTimeT = postLock;
-          chipDelta = 0;
-        }
-        // Apply pot/refund to durable deadline immediately.
+        if (matchOutcome === "draw") outcome = "draw";
+        else if (matchOutcome === prev.seat) outcome = "win";
+        else outcome = "lose";
+
+        const remainingTimeT = postLock + chipDelta;
         if (chipDelta !== 0) {
           queueMicrotask(() => life.adjustLifeSeconds(chipDelta));
         }
-        // Durable Home achievements (winnings / wins / win rate).
-        recordSnatchOutcome(outcome, deltaT);
+        recordSnatchOutcome(outcome, netDelta);
         return {
           kind: "result",
           session: prev.session,
           outcome,
-          deltaT,
+          deltaT: netDelta,
           remainingTimeT,
         };
       });
     },
     [life]
   );
-
-  const arenaClient: SupabaseClientLike | null = useMemo(() => {
-    if (phase.kind !== "arena") return null;
-    if (phase.mode === "mock" || !supabaseBrowserEnvPresent()) {
-      return createMockSnatchClient({
-        matchId: phase.match.id,
-        userId: phase.userId,
-        seat: phase.seat,
-        channelName: phase.match.channelName,
-        seed: matchToSeed(phase.match, phase.seat),
-      });
-    }
-    const client = createBrowserSupabase(accessToken);
-    return client ? asSnatchClient(client) : null;
-  }, [phase, accessToken]);
 
   if (!life.ready || phase.kind === "loading") {
     return (
@@ -655,16 +615,13 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
     );
   }
 
-  if (phase.kind === "arena" && arenaClient) {
+  if (phase.kind === "arena") {
     return (
       <TimeSnatchArena
-        supabase={arenaClient}
-        matchId={phase.match.id}
+        match={phase.match}
         userId={phase.userId}
         seat={phase.seat}
-        channelName={phase.match.channelName}
         stakeT={phase.match.stakeT}
-        initialState={matchToSeed(phase.match, phase.seat)}
         onSettled={onSettled}
         onReturnToLobby={() => void loadSession()}
       />

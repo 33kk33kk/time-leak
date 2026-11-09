@@ -35,14 +35,19 @@ function rowFromDb(row: Record<string, unknown>) {
     stakeT: Number(row.stake_t ?? 1800),
     stakeLockedA: Boolean(row.stake_locked_a),
     stakeLockedB: Boolean(row.stake_locked_b),
-    matchLifeA: Number(row.match_life_a ?? 3),
-    matchLifeB: Number(row.match_life_b ?? 3),
-    damageDealtA: Number(row.damage_dealt_a ?? 0),
-    damageDealtB: Number(row.damage_dealt_b ?? 0),
+    winsA: Number(row.wins_a ?? row.match_life_a ?? 0),
+    winsB: Number(row.wins_b ?? row.match_life_b ?? 0),
+    bankA: Number(row.bank_a ?? 100),
+    bankB: Number(row.bank_b ?? 100),
     roundNumber: Number(row.round_number ?? 0),
+    lastCommitA: null,
+    lastCommitB: null,
+    lastResult: null,
     startedAt: row.started_at ? String(row.started_at) : null,
     endsAt: row.ends_at ? String(row.ends_at) : null,
     winnerId: (row.winner_id as string | null) ?? null,
+    pendingCommitA: false,
+    pendingCommitB: false,
   };
 }
 

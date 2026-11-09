@@ -1,122 +1,113 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 import { useBgmOptional } from "@/components/BgmProvider";
+import type { PlayerSeat } from "@/lib/timeSnatchChannel";
+import type { SnatchCommandResponse, SnatchMatchRow } from "@/lib/snatchApi";
 import {
-  type ArenaSyncState,
-  type PlayerSeat,
-  type SupabaseClientLike,
-  activateMatchClock,
-  connectTimeSnatchRoom,
-  rpcLockStake,
-  rpcSettleMatch,
-  type TimeSnatchRoom,
-} from "@/lib/timeSnatchChannel";
-import {
-  MATCH_DURATION_MS,
-  SNATCH_COMMANDS,
+  BANK_START,
+  ROUNDS_TO_WIN,
   SNATCH_STAKE_T,
-  type SnatchCommand,
-  matchTimeRemainingMs,
+  bankPct,
+  lifePayoutT,
+  type MatchOutcome,
+  type RoundResult,
 } from "@/lib/timeSnatchRules";
 import { formatDurationSeconds } from "@/lib/formatDuration";
 import { springSoft, stampIn } from "@/lib/motion";
 
 export type TimeSnatchArenaProps = {
-  supabase: SupabaseClientLike;
-  matchId: string;
+  match: SnatchMatchRow;
   userId: string;
   seat: PlayerSeat;
-  channelName?: string;
-  /** Match stake in life-seconds (defaults to 30 min). */
+  /** Life stake in seconds. */
   stakeT?: number;
-  initialState?: Partial<ArenaSyncState>;
   className?: string;
   onSettled?: (info: {
-    outcome: "a" | "b" | "draw" | null;
+    outcome: MatchOutcome | null;
     seat: PlayerSeat;
     winnerId: string | null;
+    bankA: number;
+    bankB: number;
+    efficiency: number;
+    multiplier: number;
+    lifeWon: number;
   }) => void;
   onReturnToLobby?: () => void;
 };
 
-function formatTimer(ms: number): string {
-  const clamped = Math.max(0, Math.ceil(ms / 1000));
-  const mm = String(Math.floor(clamped / 60)).padStart(2, "0");
-  const ss = String(clamped % 60).padStart(2, "0");
-  return `${mm}:${ss}`;
-}
+type RevealPhase = "idle" | "locked" | "slam" | "compare" | "verdict";
 
-const CMD_META: Record<
-  SnatchCommand,
-  { accent: string; glyph: string; nameKey: "snatchCmdSnatch" | "snatchCmdGuard" | "snatchCmdCharge" }
-> = {
-  SNATCH: { accent: "#c41e3a", glyph: "奪", nameKey: "snatchCmdSnatch" },
-  GUARD: { accent: "#1a4a72", glyph: "守", nameKey: "snatchCmdGuard" },
-  CHARGE: { accent: "#6e5a14", glyph: "蓄", nameKey: "snatchCmdCharge" },
+type RevealPayload = {
+  commitA: number;
+  commitB: number;
+  result: RoundResult;
+  matchOver: boolean;
+  outcome: MatchOutcome | null;
+  after: SnatchMatchRow;
 };
 
-function HpBar({
-  life,
-  max = 3,
-  label,
-  mirror = false,
-  you = false,
-}: {
-  life: number;
-  max?: number;
-  label: string;
-  mirror?: boolean;
-  you?: boolean;
-}) {
-  const pct = Math.max(0, Math.min(1, life / max)) * 100;
+function WinPips({ wins, label, you }: { wins: number; label: string; you?: boolean }) {
   return (
-    <div className={`flex flex-col gap-1.5 ${mirror ? "items-end text-right" : "items-start"}`}>
-      <div className={`flex items-center gap-2 ${mirror ? "flex-row-reverse" : ""}`}>
-        <span
-          className={`font-prestige text-[11px] font-semibold tracking-wide ${
-            you ? "text-[color:var(--accent)]" : "text-[color:var(--muted)]"
-          }`}
-        >
-          {label}
-        </span>
-        <span className="font-mono text-sm tabular-nums text-[color:var(--ink)]">
-          {life}/{max}
-        </span>
-      </div>
-      <div className="h-3 w-full max-w-[9.5rem] overflow-hidden border border-[color:var(--ink)]/20 bg-[color:var(--ink)]/10">
-        <motion.div
-          className="h-full origin-left bg-[color:var(--accent)]"
-          style={mirror ? { marginLeft: "auto" } : undefined}
-          initial={false}
-          animate={{ width: `${pct}%` }}
-          transition={{ type: "spring", stiffness: 260, damping: 24 }}
-        />
-      </div>
-      <div className={`flex gap-1 ${mirror ? "flex-row-reverse" : ""}`}>
-        {Array.from({ length: max }).map((_, i) => (
+    <div className={`flex flex-col gap-1.5 ${you ? "" : "items-end text-right"}`}>
+      <span
+        className={`font-prestige text-[11px] font-semibold tracking-wide ${
+          you ? "text-[color:var(--accent)]" : "text-white/55"
+        }`}
+      >
+        {label}
+      </span>
+      <div className={`flex gap-1.5 ${you ? "" : "flex-row-reverse"}`}>
+        {Array.from({ length: ROUNDS_TO_WIN }).map((_, i) => (
           <span
             key={i}
-            className={`h-2 w-2 ${
-              i < life ? "bg-[color:var(--accent)]" : "bg-[color:var(--ink)]/15"
+            className={`h-3 w-3 border ${
+              i < wins
+                ? "border-[color:var(--accent)] bg-[color:var(--accent)]"
+                : "border-white/25 bg-transparent"
             }`}
           />
         ))}
+      </div>
+      <span className="font-mono text-xs tabular-nums text-white/70">
+        {wins}/{ROUNDS_TO_WIN}
+      </span>
+    </div>
+  );
+}
+
+function BankMeter({ bank, label }: { bank: number; label: string }) {
+  const pct = Math.max(0, Math.min(100, (bank / BANK_START) * 100));
+  return (
+    <div className="space-y-1">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/45">
+          {label}
+        </span>
+        <span className="font-mono text-lg font-semibold tabular-nums text-white">
+          {bank}
+          <span className="text-white/40">/{BANK_START}</span>
+        </span>
+      </div>
+      <div className="h-2 overflow-hidden bg-black/40">
+        <motion.div
+          className="h-full bg-[color:var(--accent)]"
+          initial={false}
+          animate={{ width: `${pct}%` }}
+          transition={{ type: "spring", stiffness: 220, damping: 22 }}
+        />
       </div>
     </div>
   );
 }
 
 export function TimeSnatchArena({
-  supabase,
-  matchId,
+  match: initialMatch,
   userId,
   seat,
-  channelName,
   stakeT = SNATCH_STAKE_T,
-  initialState,
   className = "",
   onSettled,
   onReturnToLobby,
@@ -125,268 +116,194 @@ export function TimeSnatchArena({
   const bgm = useBgmOptional();
   const stakeLabel = formatDurationSeconds(stakeT, locale);
   const potLabel = formatDurationSeconds(stakeT * 2, locale);
-  const roomRef = useRef<TimeSnatchRoom | null>(null);
-  const [state, setState] = useState<ArenaSyncState | null>(null);
-  const [timerMs, setTimerMs] = useState<number>(MATCH_DURATION_MS);
+
+  const [match, setMatch] = useState(initialMatch);
+  const [commitStr, setCommitStr] = useState("10");
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [locking, setLocking] = useState(false);
-  const [myCommand, setMyCommand] = useState<SnatchCommand | null>(null);
-  const [pulseRound, setPulseRound] = useState(0);
-  const [impactKey, setImpactKey] = useState(0);
-  const [showRoundBanner, setShowRoundBanner] = useState(false);
+  const [phase, setPhase] = useState<RevealPhase>("idle");
+  const [reveal, setReveal] = useState<RevealPayload | null>(null);
+  const [displayYou, setDisplayYou] = useState<number | null>(null);
+  const [displayOpp, setDisplayOpp] = useState<number | null>(null);
+  const [settledOverlay, setSettledOverlay] = useState(false);
+  const [payoutPreview, setPayoutPreview] = useState<{
+    efficiency: number;
+    multiplier: number;
+    lifeWon: number;
+  } | null>(null);
+
   const settledRef = useRef(false);
-  const notifiedSettledRef = useRef(false);
-  const seedRef = useRef(initialState);
-  seedRef.current = initialState;
   const onSettledRef = useRef(onSettled);
   onSettledRef.current = onSettled;
 
-  useEffect(() => {
-    settledRef.current = false;
-    notifiedSettledRef.current = false;
-    const room = connectTimeSnatchRoom({
-      supabase,
-      matchId,
-      userId,
-      seat,
-      channelName,
-      seed: seedRef.current,
-      handlers: {
-        onState: (next) => {
-          setState((prev) => {
-            if (prev && next.roundNumber !== prev.roundNumber) {
-              setPulseRound(next.roundNumber);
-              setShowRoundBanner(true);
-              setImpactKey((k) => k + 1);
-            }
-            if (
-              prev &&
-              next.lastResolution &&
-              next.lastResolution !== prev.lastResolution
-            ) {
-              setImpactKey((k) => k + 1);
-            }
-            return next;
-          });
-          if (next.pendingCommandA == null && next.pendingCommandB == null) {
-            setMyCommand(null);
-          }
-        },
-        onError: (message) => setError(message),
-      },
-    });
-    roomRef.current = room;
-    setState(room.getState());
+  const myBank = seat === "a" ? match.bankA : match.bankB;
+  const oppBank = seat === "a" ? match.bankB : match.bankA;
+  const myWins = seat === "a" ? match.winsA : match.winsB;
+  const oppWins = seat === "a" ? match.winsB : match.winsA;
+  const myPending = seat === "a" ? match.pendingCommitA : match.pendingCommitB;
 
-    return () => {
-      void room.leave();
-      roomRef.current = null;
-    };
-  }, [supabase, matchId, userId, seat, channelName]);
+  const commitMax = myBank;
+  const commitVal = useMemo(() => {
+    const n = Math.floor(Number(commitStr));
+    if (!Number.isFinite(n)) return 1;
+    return Math.min(Math.max(n, 1), Math.max(1, commitMax));
+  }, [commitStr, commitMax]);
 
-  useEffect(() => {
-    if (!showRoundBanner) return;
-    const id = window.setTimeout(() => setShowRoundBanner(false), 900);
-    return () => window.clearTimeout(id);
-  }, [showRoundBanner, pulseRound]);
-
-  // Duck BGM during active duel / climax moments.
   useEffect(() => {
     if (!bgm) return;
-    if (!state) {
-      bgm.setIntensity("soft");
-      return;
-    }
-    if (state.status === "active") {
-      bgm.setIntensity(timerMs <= 8_000 ? "climax" : "normal");
-    } else if (state.status === "settled") {
+    if (phase === "slam" || phase === "compare" || phase === "verdict") {
       bgm.setIntensity("climax");
+    } else if (match.status === "active") {
+      bgm.setIntensity("normal");
     } else {
       bgm.setIntensity("soft");
     }
     return () => bgm.setIntensity("soft");
-  }, [bgm, state, timerMs]);
+  }, [bgm, phase, match.status]);
 
   useEffect(() => {
-    if (!state || state.status !== "active" || state.endsAtMs == null) {
-      setTimerMs(state?.status === "settled" ? 0 : MATCH_DURATION_MS);
-      return;
+    if (myBank >= 1 && Number(commitStr) > myBank) {
+      setCommitStr(String(myBank));
     }
+  }, [myBank, commitStr]);
 
-    const tick = () => {
-      const left = matchTimeRemainingMs({
-        matchLifeA: state.matchLifeA,
-        matchLifeB: state.matchLifeB,
-        damageDealtA: state.damageDealtA,
-        damageDealtB: state.damageDealtB,
-        startedAtMs: state.startedAtMs,
-        endsAtMs: state.endsAtMs,
-        nowMs: Date.now(),
-      });
-      setTimerMs(left);
+  const runRevealCinema = useCallback(async (payload: RevealPayload) => {
+    setReveal(payload);
+    setDisplayYou(null);
+    setDisplayOpp(null);
+    setPhase("locked");
+    await new Promise((r) => setTimeout(r, 480));
+    setPhase("slam");
+    // Stagger number slam
+    await new Promise((r) => setTimeout(r, 220));
+    setDisplayYou(seat === "a" ? payload.commitA : payload.commitB);
+    await new Promise((r) => setTimeout(r, 280));
+    setDisplayOpp(seat === "a" ? payload.commitB : payload.commitA);
+    await new Promise((r) => setTimeout(r, 520));
+    setPhase("compare");
+    await new Promise((r) => setTimeout(r, 700));
+    setPhase("verdict");
+    setMatch(payload.after);
+    await new Promise((r) => setTimeout(r, 900));
+    setPhase("idle");
+    setReveal(null);
+    setDisplayYou(null);
+    setDisplayOpp(null);
 
-      if (left <= 0 && seat === "a" && !settledRef.current) {
-        settledRef.current = true;
-        void (async () => {
-          const room = roomRef.current;
-          if (!room) return;
-          const snap = room.getState();
-          const { data, error: rpcErr } = await rpcSettleMatch(
-            supabase,
-            matchId
-          );
-          if (rpcErr) {
-            setError(rpcErr.message);
-            settledRef.current = false;
-            return;
-          }
-          const row = data as {
-            winner_id?: string | null;
-            player_a?: string;
-            player_b?: string | null;
-          } | null;
-          const winnerId = row?.winner_id ?? null;
-          const playerA = String(row?.player_a ?? snap.playerA);
-          const playerB =
-            (row?.player_b as string | null | undefined) ?? snap.playerB;
-          const outcome =
-            winnerId === playerA
-              ? "a"
-              : winnerId === playerB
-                ? "b"
-                : "draw";
-          await room.publishState({
-            status: "settled",
-            outcome,
-            winnerId,
-          });
-        })();
-      }
-    };
-
-    tick();
-    const id = window.setInterval(tick, 200);
-    return () => window.clearInterval(id);
-  }, [state, seat, supabase, matchId]);
-
-  useEffect(() => {
-    if (!state || state.status !== "settled" || notifiedSettledRef.current) {
-      return;
-    }
-
-    let cancelled = false;
-
-    void (async () => {
-      if (seat === "a" && !settledRef.current) {
-        settledRef.current = true;
-        const { error: rpcErr } = await rpcSettleMatch(supabase, matchId);
-        if (rpcErr) {
-          setError(rpcErr.message);
-          settledRef.current = false;
-          return;
-        }
-      }
-
-      if (cancelled || notifiedSettledRef.current) return;
-      notifiedSettledRef.current = true;
-      window.setTimeout(() => {
-        if (cancelled) return;
-        onSettledRef.current?.({
-          outcome: state.outcome,
-          seat,
-          winnerId: state.winnerId,
+    if (payload.matchOver) {
+      // Settle life pot after spectacle.
+      try {
+        const res = await fetch("/api/snatch/settle", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ matchId: payload.after.id }),
+          cache: "no-store",
         });
-      }, 1200);
-    })();
+        const json = (await res.json().catch(() => null)) as {
+          match?: SnatchMatchRow;
+          outcome?: MatchOutcome;
+          efficiency?: number;
+          multiplier?: number;
+          deltaT?: number;
+          error?: string;
+        } | null;
+        if (res.ok && json?.match) {
+          setMatch(json.match);
+          const outcome = json.outcome ?? payload.outcome ?? "draw";
+          const payout = lifePayoutT(
+            outcome,
+            stakeT,
+            json.match.bankA,
+            json.match.bankB
+          );
+          const lifeWon =
+            seat === "a" ? payout.toA : seat === "b" ? payout.toB : 0;
+          setPayoutPreview({
+            efficiency: json.efficiency ?? payout.efficiency,
+            multiplier: json.multiplier ?? payout.multiplier,
+            lifeWon,
+          });
+          setSettledOverlay(true);
+          if (!settledRef.current) {
+            settledRef.current = true;
+            window.setTimeout(() => {
+              onSettledRef.current?.({
+                outcome,
+                seat,
+                winnerId: json.match!.winnerId,
+                bankA: json.match!.bankA,
+                bankB: json.match!.bankB,
+                efficiency: json.efficiency ?? payout.efficiency,
+                multiplier: json.multiplier ?? payout.multiplier,
+                lifeWon,
+              });
+            }, 1400);
+          }
+        }
+      } catch {
+        setError("settle failed");
+      }
+    }
+  }, [seat, stakeT]);
 
-    return () => {
-      cancelled = true;
-    };
-  }, [state, seat, supabase, matchId]);
-
-  const onLockStake = useCallback(async () => {
-    setLocking(true);
+  const onCommit = useCallback(async () => {
+    if (busy || myPending || myBank < 1 || phase !== "idle") return;
+    setBusy(true);
     setError(null);
     try {
-      const { data, error: rpcErr } = await rpcLockStake(supabase, matchId);
-      if (rpcErr) {
-        setError(rpcErr.message);
+      const res = await fetch("/api/snatch/command", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ matchId: match.id, commit: commitVal }),
+        cache: "no-store",
+      });
+      const json = (await res.json().catch(() => null)) as
+        | (SnatchCommandResponse & { error?: string })
+        | null;
+      if (!res.ok || !json?.match) {
+        setError(json?.error ?? "commit failed");
         return;
       }
-      const row = data as {
-        status?: string;
-        started_at?: string | null;
-        ends_at?: string | null;
-        stake_locked_a?: boolean;
-        stake_locked_b?: boolean;
-        player_a?: string;
-        player_b?: string | null;
-      } | null;
-
-      const room = roomRef.current;
-      if (!room || !row) return;
-
-      if (row.status === "active") {
-        const startedAtMs = row.started_at
-          ? Date.parse(row.started_at)
-          : Date.now();
-        const endsAtMs = row.ends_at
-          ? Date.parse(row.ends_at)
-          : startedAtMs + MATCH_DURATION_MS;
-        await activateMatchClock(room, {
-          playerA: row.player_a ?? room.getState().playerA,
-          playerB: row.player_b ?? room.getState().playerB,
-          startedAtMs,
-          endsAtMs,
+      if (json.revealed) {
+        await runRevealCinema({
+          ...json.revealed,
+          after: json.match,
         });
       } else {
-        await room.publishState({
-          status: "staking",
-          playerA: row.player_a ?? room.getState().playerA,
-          playerB: row.player_b ?? room.getState().playerB,
-        });
+        setMatch(json.match);
       }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "commit failed");
     } finally {
-      setLocking(false);
+      setBusy(false);
     }
-  }, [supabase, matchId]);
+  }, [busy, myPending, myBank, phase, match.id, commitVal, runRevealCinema]);
 
-  const onCommand = useCallback(async (command: SnatchCommand) => {
-    setMyCommand(command);
-    setError(null);
-    setImpactKey((k) => k + 1);
-    await roomRef.current?.submitCommand(command);
-  }, []);
+  const won =
+    match.status === "settled" &&
+    ((seat === "a" && match.winnerId === match.playerA) ||
+      (seat === "b" && match.winnerId === match.playerB));
+  const drew = match.status === "settled" && match.winnerId == null;
+  const lost = match.status === "settled" && !won && !drew;
 
-  if (!state) {
-    return (
-      <div className={`p-6 text-[color:var(--muted)] ${className}`}>
-        {t("snatchConnecting")}
-      </div>
-    );
-  }
+  const previewPayout = lifePayoutT(
+    "a",
+    stakeT,
+    seat === "a" ? myBank : oppBank,
+    seat === "a" ? oppBank : myBank
+  );
 
-  const iAmWaiting =
-    (seat === "a" && state.pendingCommandA) ||
-    (seat === "b" && state.pendingCommandB);
-  const myLife = seat === "a" ? state.matchLifeA : state.matchLifeB;
-  const oppLife = seat === "a" ? state.matchLifeB : state.matchLifeA;
-  const won = state.outcome === seat;
-  const drew = state.outcome === "draw";
-  const lost = Boolean(state.outcome && !won && !drew);
+  void userId;
 
   return (
     <div
-      className={`relative mx-auto flex w-full max-w-md flex-col overflow-hidden border border-[color:var(--ink)]/20 bg-[color:var(--steel)] text-[color:var(--death-ink)] ${className}`}
+      className={`relative mx-auto flex w-full flex-col overflow-hidden border border-[color:var(--ink)]/20 bg-[color:var(--steel)] text-[color:var(--death-ink)] ${className}`}
     >
-      {/* Arena stage backdrop */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_20%,rgba(196,30,58,0.35),transparent_55%),linear-gradient(180deg,#1a151c_0%,#2a323c_48%,#12151a_100%)]"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_18%,rgba(196,30,58,0.42),transparent_55%),linear-gradient(180deg,#141018_0%,#2a323c_50%,#0e1014_100%)]"
       />
-      <div aria-hidden className="pointer-events-none absolute inset-0 scanline opacity-40" />
 
-      {/* HUD */}
       <header className="relative z-[1] flex items-start justify-between gap-3 px-3 pb-2 pt-3">
         <div>
           <p className="font-display text-2xl tracking-[0.08em] text-[color:var(--accent)]">
@@ -398,167 +315,227 @@ export function TimeSnatchArena({
         </div>
         <div className="text-right">
           <p className="text-[9px] font-semibold uppercase tracking-[0.18em] text-white/45">
-            {t("snatchMatchClock")}
+            {t("snatchRound")}
           </p>
-          <p
-            className={`font-mono text-3xl tabular-nums ${
-              timerMs <= 5_000 && state.status === "active"
-                ? "text-[color:var(--accent)]"
-                : "text-white"
-            }`}
-          >
-            {formatTimer(timerMs)}
+          <p className="font-mono text-3xl tabular-nums text-white">
+            {Math.max(1, match.roundNumber)}
           </p>
         </div>
       </header>
 
-      {/* Fighters / HP */}
       <section className="relative z-[1] grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 py-3">
-        <HpBar life={myLife} label={t("snatchYou")} you />
+        <WinPips wins={myWins} label={t("snatchYou")} you />
         <motion.div
-          key={pulseRound}
+          key={match.roundNumber}
           initial={{ scale: 0.7, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           className="flex h-12 w-12 items-center justify-center border border-[color:var(--accent)]/50 bg-[color:var(--accent)]/20 font-display text-xl tracking-widest text-[color:var(--accent)]"
         >
           VS
         </motion.div>
-        <HpBar
-          life={oppLife}
+        <WinPips
+          wins={oppWins}
           label={seat === "a" ? t("snatchOppB") : t("snatchOppA")}
-          mirror
         />
       </section>
 
-      {/* Round cinema banner */}
-      <AnimatePresence>
-        {showRoundBanner && state.status === "active" ? (
-          <motion.div
-            key={`round-${pulseRound}`}
-            initial={{ opacity: 0, scale: 1.2, y: -8 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
-            className="relative z-[2] mx-3 mb-2 border border-[color:var(--accent)] bg-[color:var(--accent)] px-3 py-2 text-center"
-          >
-            <p className="font-display text-2xl tracking-[0.14em] text-[color:var(--death-ink)]">
-              {t("snatchRound")} {Math.max(1, state.roundNumber)}
-            </p>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
+      <section className="relative z-[1] space-y-3 px-3 pb-2">
+        <BankMeter bank={myBank} label={t("snatchBankYou")} />
+        <BankMeter bank={oppBank} label={t("snatchBankOpp")} />
+      </section>
 
-      {/* Resolution flash */}
-      <AnimatePresence>
-        {state.lastResolution && state.status === "active" ? (
-          <motion.p
-            key={`res-${impactKey}`}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            className="relative z-[1] mx-3 mb-2 border border-white/15 bg-black/35 px-3 py-2 text-center font-prestige text-sm text-white/90"
-          >
-            {t("snatchLast")}: {state.lastResolution.result.replaceAll("_", " ")}
-            {state.lastResolution.winnerCommand
-              ? ` · ${state.lastResolution.winnerCommand}`
-              : ""}
-          </motion.p>
-        ) : null}
-      </AnimatePresence>
+      <p className="relative z-[1] px-3 pb-2 text-[10px] leading-relaxed text-white/45">
+        {t("snatchPayoutFormula", {
+          example: formatDurationSeconds(
+            Math.floor(stakeT * previewPayout.multiplier),
+            locale
+          ),
+        })}
+      </p>
 
       <div className="relative z-[1] flex flex-1 flex-col gap-3 px-3 pb-4">
-        {state.status === "waiting" && (
-          <p className="py-6 text-center font-prestige text-sm text-white/70">
-            {t("snatchWaitingOpponent")}
-          </p>
-        )}
-
-        {(state.status === "staking" || state.status === "waiting") &&
-          state.playerB && (
-            <motion.button
-              type="button"
-              disabled={locking}
-              whileTap={{ scale: 0.97 }}
-              onClick={() => void onLockStake()}
-              className="btn-primary min-h-14 w-full text-base tracking-wide"
-            >
-              {locking
-                ? t("snatchLocking")
-                : t("snatchLock", { stake: stakeLabel })}
-            </motion.button>
-          )}
-
-        {state.status === "active" && (
+        {match.status === "active" && phase === "idle" ? (
           <>
             <p className="text-center text-[10px] font-semibold uppercase tracking-[0.2em] text-white/45">
-              {iAmWaiting ? t("snatchCmdLocked") : t("snatchChooseCommand")}
+              {myPending ? t("snatchCommitLocked") : t("snatchChooseCommit")}
             </p>
-            <div className="grid grid-cols-3 gap-2">
-              {SNATCH_COMMANDS.map((cmd) => {
-                const meta = CMD_META[cmd];
-                const selected = myCommand === cmd;
-                return (
-                  <motion.button
-                    key={cmd}
+            <label className="block">
+              <span className="text-[10px] uppercase tracking-[0.14em] text-white/50">
+                {t("snatchCommitAmount")} (1–{commitMax})
+              </span>
+              <div className="mt-1.5 flex gap-2">
+                <input
+                  type="range"
+                  min={1}
+                  max={Math.max(1, commitMax)}
+                  step={1}
+                  value={commitVal}
+                  disabled={busy || myPending || commitMax < 1}
+                  onChange={(e) => setCommitStr(e.target.value)}
+                  className="min-w-0 flex-1 accent-[color:var(--accent)]"
+                />
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={commitMax}
+                  value={commitStr}
+                  disabled={busy || myPending || commitMax < 1}
+                  onChange={(e) => setCommitStr(e.target.value)}
+                  className="w-16 border border-white/20 bg-black/40 px-2 py-2 font-mono text-sm text-white outline-none focus:border-[color:var(--accent)]"
+                />
+              </div>
+            </label>
+            <div className="grid grid-cols-4 gap-1.5">
+              {[1, 5, 10, 25]
+                .filter((n) => n <= commitMax)
+                .map((n) => (
+                  <button
+                    key={n}
                     type="button"
-                    disabled={Boolean(iAmWaiting)}
-                    whileTap={{ scale: 0.9 }}
-                    onClick={() => void onCommand(cmd)}
-                    className="relative min-h-[5.5rem] overflow-hidden border px-1 py-3 disabled:cursor-not-allowed disabled:opacity-40"
-                    style={{
-                      borderColor: selected ? meta.accent : "rgba(255,255,255,0.2)",
-                      background: selected
-                        ? meta.accent
-                        : "rgba(18,21,26,0.55)",
-                      color: selected ? "var(--death-ink)" : "#f3f0ea",
-                    }}
+                    disabled={busy || myPending}
+                    onClick={() => setCommitStr(String(n))}
+                    className="min-h-9 border border-white/15 bg-black/30 font-mono text-xs text-white/80 disabled:opacity-40"
                   >
-                    <AnimatePresence>
-                      {selected ? (
-                        <motion.span
-                          key={`fx-${cmd}-${impactKey}`}
-                          initial={{ opacity: 0.7, scale: 0.6 }}
-                          animate={{ opacity: 0, scale: 1.6 }}
-                          exit={{ opacity: 0 }}
-                          transition={{ duration: 0.45 }}
-                          className="pointer-events-none absolute inset-0"
-                          style={{ background: meta.accent }}
-                        />
-                      ) : null}
-                    </AnimatePresence>
-                    <span className="relative font-display text-3xl leading-none tracking-wide">
-                      {meta.glyph}
-                    </span>
-                    <span className="relative mt-2 block text-[11px] font-bold tracking-[0.14em]">
-                      {cmd}
-                    </span>
-                    <span className="relative mt-0.5 block font-prestige text-[10px] opacity-80">
-                      {t(meta.nameKey)}
-                    </span>
-                  </motion.button>
-                );
-              })}
+                    {n}
+                  </button>
+                ))}
+              <button
+                type="button"
+                disabled={busy || myPending || commitMax < 1}
+                onClick={() => setCommitStr(String(commitMax))}
+                className="col-span-4 min-h-10 border border-[color:var(--accent)]/50 bg-[color:var(--accent)]/20 font-mono text-xs font-bold tracking-[0.14em] text-[color:var(--accent)] disabled:opacity-40"
+              >
+                MAX {commitMax}
+              </button>
             </div>
+            <motion.button
+              type="button"
+              disabled={busy || myPending || commitMax < 1}
+              whileTap={{ scale: 0.97 }}
+              onClick={() => void onCommit()}
+              className="btn-primary min-h-14 w-full text-base tracking-wide"
+            >
+              {busy
+                ? "…"
+                : myPending
+                  ? t("snatchCommitLocked")
+                  : t("snatchLockCommit", { n: commitVal })}
+            </motion.button>
           </>
-        )}
+        ) : null}
 
-        {error && (
+        {error ? (
           <p className="text-center text-sm text-[color:var(--accent)]" role="alert">
             {error}
           </p>
-        )}
+        ) : null}
 
         <p className="text-center text-[10px] leading-relaxed text-white/40">
           {t("snatchLegend")}
         </p>
       </div>
 
-      {/* Win / lose spectacle */}
+      {/* —— Cinematic reveal —— */}
       <AnimatePresence>
-        {state.status === "settled" ? (
+        {phase !== "idle" && reveal ? (
+          <motion.div
+            key="reveal-scrim"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-black/80 px-4"
+          >
+            {phase === "locked" ? (
+              <motion.p
+                {...stampIn}
+                transition={springSoft}
+                className="font-display text-4xl tracking-[0.2em] text-white"
+              >
+                {t("snatchReveal")}
+              </motion.p>
+            ) : null}
+
+            {(phase === "slam" || phase === "compare" || phase === "verdict") && (
+              <div className="grid w-full grid-cols-3 items-center gap-2">
+                <motion.div
+                  key={`you-${displayYou ?? "q"}`}
+                  initial={{ scale: 1.8, y: -40, opacity: 0 }}
+                  animate={{ scale: 1, y: 0, opacity: 1 }}
+                  transition={{ type: "spring", stiffness: 380, damping: 16 }}
+                  className="border border-white/20 bg-[color:var(--accent)]/25 py-6 text-center"
+                >
+                  <p className="text-[10px] uppercase tracking-[0.18em] text-white/50">
+                    {t("snatchYou")}
+                  </p>
+                  <p className="mt-1 font-display text-6xl tabular-nums text-white">
+                    {displayYou ?? "?"}
+                  </p>
+                </motion.div>
+                <motion.p
+                  animate={
+                    phase === "compare" || phase === "verdict"
+                      ? { scale: [1, 1.25, 1], color: "#c41e3a" }
+                      : {}
+                  }
+                  className="text-center font-display text-3xl text-white/70"
+                >
+                  VS
+                </motion.p>
+                <motion.div
+                  key={`opp-${displayOpp ?? "q"}`}
+                  initial={{ scale: 1.8, y: -40, opacity: 0 }}
+                  animate={{ scale: 1, y: 0, opacity: 1 }}
+                  transition={{
+                    type: "spring",
+                    stiffness: 380,
+                    damping: 16,
+                    delay: 0.08,
+                  }}
+                  className="border border-white/20 bg-white/10 py-6 text-center"
+                >
+                  <p className="text-[10px] uppercase tracking-[0.18em] text-white/50">
+                    {t("snatchOppB")}
+                  </p>
+                  <p className="mt-1 font-display text-6xl tabular-nums text-white">
+                    {displayOpp ?? "?"}
+                  </p>
+                </motion.div>
+              </div>
+            )}
+
+            {phase === "verdict" ? (
+              <motion.p
+                initial={{ opacity: 0, scale: 0.7 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={springSoft}
+                className={`mt-8 border px-5 py-3 font-display text-3xl tracking-[0.12em] ${
+                  reveal.result === "tie"
+                    ? "border-white/30 text-white"
+                    : (seat === "a" && reveal.result === "a_wins") ||
+                        (seat === "b" && reveal.result === "b_wins")
+                      ? "border-[color:var(--gain)] bg-[color:var(--gain)]/25 text-[color:var(--gain)]"
+                      : "border-[color:var(--accent)] bg-[color:var(--accent)]/30 text-[color:var(--accent)]"
+                }`}
+              >
+                {reveal.result === "tie"
+                  ? t("snatchRoundTie")
+                  : (seat === "a" && reveal.result === "a_wins") ||
+                      (seat === "b" && reveal.result === "b_wins")
+                    ? t("snatchRoundWin")
+                    : t("snatchRoundLose")}
+              </motion.p>
+            ) : null}
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {settledOverlay ? (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className="absolute inset-0 z-20 flex items-center justify-center bg-black/70 px-4 backdrop-blur-[2px]"
+            className="absolute inset-0 z-40 flex items-center justify-center bg-black/75 px-4"
           >
             <motion.div
               {...stampIn}
@@ -578,13 +555,25 @@ export function TimeSnatchArena({
                     ? t("snatchDrawTitle")
                     : t("snatchDefeat")}
               </p>
-              <p className="mt-3 font-prestige text-base text-white/90">
-                {won
-                  ? t("snatchWinPot", { pot: potLabel })
-                  : drew
-                    ? t("snatchDrawRefund")
-                    : t("snatchLoseStake")}
-              </p>
+              {payoutPreview ? (
+                <p className="mt-3 font-mono text-sm text-white/85">
+                  {t("snatchPayoutResult", {
+                    mult: payoutPreview.multiplier.toFixed(2),
+                    pct: bankPct(
+                      seat === "a" ? match.bankA : match.bankB
+                    ),
+                    life: formatDurationSeconds(payoutPreview.lifeWon, locale),
+                  })}
+                </p>
+              ) : (
+                <p className="mt-3 font-prestige text-base text-white/90">
+                  {won
+                    ? t("snatchWinPot", { pot: potLabel })
+                    : drew
+                      ? t("snatchDrawRefund")
+                      : t("snatchLoseStake")}
+                </p>
+              )}
               {lost ? (
                 <motion.div
                   aria-hidden
@@ -593,7 +582,7 @@ export function TimeSnatchArena({
                   animate={{ scaleX: 1 }}
                 />
               ) : null}
-              {onReturnToLobby && (
+              {onReturnToLobby ? (
                 <button
                   type="button"
                   onClick={onReturnToLobby}
@@ -601,7 +590,7 @@ export function TimeSnatchArena({
                 >
                   {t("snatchReturnLobby")}
                 </button>
-              )}
+              ) : null}
             </motion.div>
           </motion.div>
         ) : null}

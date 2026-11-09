@@ -1,20 +1,19 @@
 /**
  * In-memory Time Snatch match store for mock / no-Supabase mode.
- * Process-local only — not durable across serverless isolates.
+ * Commit-duel: 100-point banks, first to 3 round wins.
  */
 
 import {
-  MATCH_DURATION_MS,
-  MATCH_LIFE_START,
+  BANK_START,
   SNATCH_STAKE_T,
-  applyRoundDamage,
+  botCommitAmount,
   canAffordStake,
-  isSnatchCommand,
+  clampCommit,
+  lifePayoutT,
   normalizeStakeT,
-  potPayoutT,
-  resolveCommands,
+  resolveCommits,
   type MatchOutcome,
-  type SnatchCommand,
+  type RoundResult,
 } from "@/lib/timeSnatchRules";
 import { channelNameForMatch } from "@/lib/timeSnatchChannel";
 import {
@@ -36,24 +35,22 @@ export type MockSnatchMatch = {
   stakeT: number;
   stakeLockedA: boolean;
   stakeLockedB: boolean;
-  matchLifeA: number;
-  matchLifeB: number;
-  damageDealtA: number;
-  damageDealtB: number;
+  winsA: number;
+  winsB: number;
+  bankA: number;
+  bankB: number;
   roundNumber: number;
   startedAtMs: number | null;
   endsAtMs: number | null;
   winnerId: string | null;
   isBotB: boolean;
-  /** Authoritative open-round commands (server-resolved; not client combat). */
-  pendingCommandA: SnatchCommand | null;
-  pendingCommandB: SnatchCommand | null;
+  pendingCommitA: number | null;
+  pendingCommitB: number | null;
+  lastCommitA: number | null;
+  lastCommitB: number | null;
+  lastResult: RoundResult | null;
 };
 
-/**
- * Process-wide mock state. Next.js may evaluate this module once per route
- * chunk; keep Maps on globalThis so queue/settle/lock share the same store.
- */
 type MockSnatchGlobals = {
   balances: Map<string, { remainingTimeT: number; isDead: boolean }>;
   matches: Map<string, MockSnatchMatch>;
@@ -77,7 +74,7 @@ if (!g.__timeLeakMockSnatch) {
 
 const balances = g.__timeLeakMockSnatch.balances;
 const matches = g.__timeLeakMockSnatch.matches;
-const roomIndex = g.__timeLeakMockSnatch.roomIndex; // roomCode → matchId
+const roomIndex = g.__timeLeakMockSnatch.roomIndex;
 
 function newId(): string {
   return crypto.randomUUID();
@@ -106,7 +103,6 @@ export function setMockBalance(
   balances.set(userId, { remainingTimeT, isDead });
 }
 
-/** Align in-process mock life with the durable client deadline (header). */
 export function syncDemoBalanceFromClient(
   remainingTimeT: number | null | undefined
 ): void {
@@ -126,14 +122,19 @@ export function toSnatchMatchRow(m: MockSnatchMatch): SnatchMatchRow {
     stakeT: m.stakeT,
     stakeLockedA: m.stakeLockedA,
     stakeLockedB: m.stakeLockedB,
-    matchLifeA: m.matchLifeA,
-    matchLifeB: m.matchLifeB,
-    damageDealtA: m.damageDealtA,
-    damageDealtB: m.damageDealtB,
+    winsA: m.winsA,
+    winsB: m.winsB,
+    bankA: m.bankA,
+    bankB: m.bankB,
     roundNumber: m.roundNumber,
+    lastCommitA: m.lastCommitA,
+    lastCommitB: m.lastCommitB,
+    lastResult: m.lastResult,
     startedAt: m.startedAtMs != null ? new Date(m.startedAtMs).toISOString() : null,
     endsAt: m.endsAtMs != null ? new Date(m.endsAtMs).toISOString() : null,
     winnerId: m.winnerId,
+    pendingCommitA: m.pendingCommitA != null,
+    pendingCommitB: m.pendingCommitB != null,
   };
 }
 
@@ -151,6 +152,21 @@ export function listWaitingMockMatches(): MockSnatchMatch[] {
   return [...matches.values()].filter(
     (m) => m.status === "waiting" && m.playerB == null
   );
+}
+
+function freshDuelFields() {
+  return {
+    winsA: 0,
+    winsB: 0,
+    bankA: BANK_START,
+    bankB: BANK_START,
+    roundNumber: 0,
+    pendingCommitA: null as number | null,
+    pendingCommitB: null as number | null,
+    lastCommitA: null as number | null,
+    lastCommitB: null as number | null,
+    lastResult: null as RoundResult | null,
+  };
 }
 
 export function createMockMatch(
@@ -177,17 +193,11 @@ export function createMockMatch(
     stakeT,
     stakeLockedA: false,
     stakeLockedB: false,
-    matchLifeA: MATCH_LIFE_START,
-    matchLifeB: MATCH_LIFE_START,
-    damageDealtA: 0,
-    damageDealtB: 0,
-    roundNumber: 0,
+    ...freshDuelFields(),
     startedAtMs: null,
     endsAtMs: null,
     winnerId: null,
     isBotB: false,
-    pendingCommandA: null,
-    pendingCommandB: null,
   };
   matches.set(id, match);
   roomIndex.set(roomCode, id);
@@ -221,7 +231,6 @@ export function joinMockMatch(
   return match;
 }
 
-/** Seat a bot as player B and move to staking. */
 export function simulateMockOpponent(matchId: string): MockSnatchMatch {
   const match = joinMockMatch(matchId, MOCK_BOT_USER_ID);
   match.isBotB = true;
@@ -266,18 +275,14 @@ export function lockMockStake(
     const startedAtMs = Date.now();
     match.status = "active";
     match.startedAtMs = startedAtMs;
-    match.endsAtMs = startedAtMs + MATCH_DURATION_MS;
+    match.endsAtMs = null;
     match.roundNumber = 1;
-    match.matchLifeA = MATCH_LIFE_START;
-    match.matchLifeB = MATCH_LIFE_START;
-    match.damageDealtA = 0;
-    match.damageDealtB = 0;
+    Object.assign(match, freshDuelFields(), { roundNumber: 1 });
   }
 
   return match;
 }
 
-/** Lock both seats (used when mock bot is seated). */
 export function lockBothMockStakes(matchId: string): MockSnatchMatch {
   const match = getMockMatch(matchId);
   if (!match || !match.playerB) throw new Error("match not ready to lock");
@@ -286,25 +291,35 @@ export function lockBothMockStakes(matchId: string): MockSnatchMatch {
   return getMockMatch(matchId)!;
 }
 
-export function settleMockMatch(
-  matchId: string
-): { match: MockSnatchMatch; outcome: MatchOutcome; deltaTFor: (userId: string) => number } {
+export function settleMockMatch(matchId: string): {
+  match: MockSnatchMatch;
+  outcome: MatchOutcome;
+  deltaTFor: (userId: string) => number;
+  efficiency: number;
+  multiplier: number;
+  burned: number;
+} {
   const match = getMockMatch(matchId);
   if (!match) throw new Error("match not found");
 
+  const outcomeFromWinner = (): MatchOutcome =>
+    match.winnerId === match.playerA
+      ? "a"
+      : match.winnerId === match.playerB
+        ? "b"
+        : "draw";
+
   if (match.status === "settled") {
-    const outcome: MatchOutcome =
-      match.winnerId === match.playerA
-        ? "a"
-        : match.winnerId === match.playerB
-          ? "b"
-          : "draw";
-    const payout = potPayoutT(outcome, match.stakeT);
+    const outcome = outcomeFromWinner();
+    const payout = lifePayoutT(outcome, match.stakeT, match.bankA, match.bankB);
     return {
       match,
       outcome,
+      efficiency: payout.efficiency,
+      multiplier: payout.multiplier,
+      burned: payout.burned,
       deltaTFor: (userId) => {
-        if (userId === match.playerA) return payout.toA - (match.stakeLockedA ? 0 : 0);
+        if (userId === match.playerA) return payout.toA;
         if (userId === match.playerB) return payout.toB;
         return 0;
       },
@@ -315,17 +330,21 @@ export function settleMockMatch(
     throw new Error(`match cannot settle (status=${match.status})`);
   }
 
-  // Winner derived only from persisted mock match HP / damage.
-  let winner: string | null = null;
-  if (match.matchLifeA <= 0 && match.matchLifeB > 0) winner = match.playerB;
-  else if (match.matchLifeB <= 0 && match.matchLifeA > 0) winner = match.playerA;
-  else if (match.damageDealtA > match.damageDealtB) winner = match.playerA;
-  else if (match.damageDealtB > match.damageDealtA) winner = match.playerB;
-  else winner = null;
+  let outcome: MatchOutcome = "draw";
+  if (match.winsA >= match.winsB && match.winsA > 0 && match.winnerId === match.playerA) {
+    outcome = "a";
+  } else if (match.winnerId === match.playerA) outcome = "a";
+  else if (match.winnerId === match.playerB) outcome = "b";
+  else if (match.winsA > match.winsB) outcome = "a";
+  else if (match.winsB > match.winsA) outcome = "b";
+  else outcome = "draw";
 
-  const outcome: MatchOutcome =
-    winner === match.playerA ? "a" : winner === match.playerB ? "b" : "draw";
-  const payout = potPayoutT(outcome, match.stakeT);
+  if (match.winnerId == null && outcome !== "draw") {
+    match.winnerId =
+      outcome === "a" ? match.playerA : match.playerB;
+  }
+
+  const payout = lifePayoutT(outcome, match.stakeT, match.bankA, match.bankB);
 
   const balA = getMockBalance(match.playerA);
   setMockBalance(match.playerA, balA.remainingTimeT + payout.toA, false);
@@ -335,39 +354,46 @@ export function settleMockMatch(
   }
 
   match.status = "settled";
-  match.winnerId = winner;
   match.stakeLockedA = false;
   match.stakeLockedB = false;
 
   return {
     match,
     outcome,
+    efficiency: payout.efficiency,
+    multiplier: payout.multiplier,
+    burned: payout.burned,
     deltaTFor: (userId) => {
-      // Net vs pre-lock: winner +stake (pot − own stake), loser −stake, draw 0.
-      if (outcome === "draw") return 0;
-      if (userId === winner) return match.stakeT;
-      if (userId === match.playerA || userId === match.playerB) return -match.stakeT;
+      // Net vs post-lock balance: payout is absolute life returned from pot.
+      // Lobby also tracks chipDelta separately from locked stake.
+      if (userId === match.playerA) return payout.toA;
+      if (userId === match.playerB) return payout.toB;
       return 0;
     },
   };
 }
 
-const BOT_COMMANDS: SnatchCommand[] = ["SNATCH", "GUARD", "CHARGE"];
-
-function randomBotCommand(): SnatchCommand {
-  return BOT_COMMANDS[Math.floor(Math.random() * BOT_COMMANDS.length)]!;
-}
+export type SubmitCommitResult = {
+  match: MockSnatchMatch;
+  revealed: {
+    commitA: number;
+    commitB: number;
+    result: RoundResult;
+    matchOver: boolean;
+    outcome: MatchOutcome | null;
+  } | null;
+};
 
 /**
- * Authoritative mock command submit. Server resolves RPS when both seats have
- * commands. Bot matches auto-play seat B after the human submits.
+ * Authoritative mock commit. Bot auto-fills seat B after human A.
+ * When both commits are in, resolves and (if match over) leaves status active
+ * until settle — or auto-marks winnerId.
  */
-export function submitMockCommand(
+export function submitMockCommit(
   matchId: string,
   playerId: string,
-  command: SnatchCommand
-): MockSnatchMatch {
-  if (!isSnatchCommand(command)) throw new Error("invalid command");
+  rawCommit: number
+): SubmitCommitResult {
   const match = getMockMatch(matchId);
   if (!match) throw new Error("match not found");
   if (match.status !== "active") throw new Error("match is not active");
@@ -376,47 +402,81 @@ export function submitMockCommand(
   const isB = match.playerB === playerId;
   if (!isA && !isB) throw new Error("user is not a player in match");
 
+  const myBank = isA ? match.bankA : match.bankB;
+  const commit = clampCommit(rawCommit, myBank);
+  if (commit < 1) throw new Error("cannot commit — bank empty");
+
   if (match.roundNumber < 1) match.roundNumber = 1;
 
   if (isA) {
-    if (match.pendingCommandA) throw new Error("command already submitted");
-    match.pendingCommandA = command;
+    if (match.pendingCommitA != null) throw new Error("commit already locked");
+    match.pendingCommitA = commit;
   } else {
-    if (match.pendingCommandB) throw new Error("command already submitted");
-    match.pendingCommandB = command;
+    if (match.pendingCommitB != null) throw new Error("commit already locked");
+    match.pendingCommitB = commit;
   }
 
-  // Bot opponent: fill seat B after human A submits.
+  // Bot opponent fills after human.
   if (
     match.isBotB &&
-    match.pendingCommandA &&
-    !match.pendingCommandB &&
+    match.pendingCommitA != null &&
+    match.pendingCommitB == null &&
     isA
   ) {
-    match.pendingCommandB = randomBotCommand();
-  }
-
-  if (match.pendingCommandA && match.pendingCommandB) {
-    const resolution = resolveCommands(
-      match.pendingCommandA,
-      match.pendingCommandB
+    match.pendingCommitB = botCommitAmount(
+      match.bankB,
+      match.winsB,
+      match.winsA
     );
-    const next = applyRoundDamage(match, resolution);
-    match.matchLifeA = next.matchLifeA;
-    match.matchLifeB = next.matchLifeB;
-    match.damageDealtA = next.damageDealtA;
-    match.damageDealtB = next.damageDealtB;
-    match.pendingCommandA = null;
-    match.pendingCommandB = null;
-    if (match.matchLifeA > 0 && match.matchLifeB > 0) {
-      match.roundNumber += 1;
-    }
   }
 
-  return match;
+  if (match.pendingCommitA == null || match.pendingCommitB == null) {
+    return { match, revealed: null };
+  }
+
+  const resolution = resolveCommits(
+    match.bankA,
+    match.bankB,
+    match.winsA,
+    match.winsB,
+    match.pendingCommitA,
+    match.pendingCommitB
+  );
+
+  match.bankA = resolution.bankA;
+  match.bankB = resolution.bankB;
+  match.winsA = resolution.winsA;
+  match.winsB = resolution.winsB;
+  match.lastCommitA = resolution.commitA;
+  match.lastCommitB = resolution.commitB;
+  match.lastResult = resolution.result;
+  match.pendingCommitA = null;
+  match.pendingCommitB = null;
+
+  if (resolution.matchOver && resolution.outcome) {
+    match.winnerId =
+      resolution.outcome === "a"
+        ? match.playerA
+        : resolution.outcome === "b"
+          ? match.playerB
+          : null;
+    // Keep status active until settle pays life — arena triggers settle after FX.
+  } else {
+    match.roundNumber += 1;
+  }
+
+  return {
+    match,
+    revealed: {
+      commitA: resolution.commitA,
+      commitB: resolution.commitB,
+      result: resolution.result,
+      matchOver: resolution.matchOver,
+      outcome: resolution.outcome,
+    },
+  };
 }
 
-/** Open queue: join oldest waiting human match, else create + bot + lock. */
 export function queueMockMatch(
   playerId: string = MOCK_DEMO_USER_ID,
   requestedStakeT: number = SNATCH_STAKE_T
