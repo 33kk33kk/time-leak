@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { useI18n } from "@/components/I18nProvider";
 import { formatDurationSeconds } from "@/lib/formatDuration";
 import type { RankingRow } from "@/lib/mockMarket";
@@ -11,11 +11,10 @@ export type RankingBoardProps = {
   kind: RankingBoardKind;
   onKindChange: (kind: RankingBoardKind) => void;
   rankings: RankingRow[];
-  /** Your row when outside the top-100 list (pinned under the scroll frame). */
+  /** Your row when outside the top-100 list (still used for sticky footer). */
   outsideYou?: RankingRow | null;
   highlightUserId?: string;
   highlightTitle?: string | null;
-  highlightWastedT?: number;
   /** Approx visible rows before scrolling (~10). */
   viewportRows?: number;
 };
@@ -30,47 +29,47 @@ function RankingRowView({
   row,
   isYou,
   title,
-  wasted,
   valueLabel,
+  sticky,
 }: {
   row: RankingRow;
   isYou: boolean;
   title: string | null | undefined;
-  wasted: number;
   valueLabel: string;
+  sticky?: boolean;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   return (
     <li
       className={`flex items-center justify-between gap-2 px-2.5 py-1.5 ${
         isYou
           ? "bg-[color:var(--accent)] text-[color:var(--death-ink)]"
           : "text-[color:var(--ink)]"
-      }`}
+      } ${sticky ? "shadow-[0_-4px_12px_rgba(0,0,0,0.25)]" : ""}`}
     >
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-1.5">
           <span
             className={`w-7 shrink-0 font-mono text-[11px] tabular-nums ${
-              isYou ? "text-[color:var(--death-ink)]/80" : "text-[color:var(--ink)]/70"
+              isYou
+                ? "text-[color:var(--death-ink)]/80"
+                : "text-[color:var(--ink)]/70"
             }`}
           >
             #{row.rank}
           </span>
           <span className="truncate text-[13px] font-semibold">
-            {row.displayName}
-            {isYou ? ` · ${t("rankingsYou")}` : ""}
+            {isYou ? t("rankingsYou") : row.displayName}
           </span>
         </div>
         <p
           className={`mt-0.5 truncate pl-8 font-prestige text-[10px] ${
-            isYou ? "text-[color:var(--death-ink)]/75" : "text-[color:var(--ink)]/75"
+            isYou
+              ? "text-[color:var(--death-ink)]/75"
+              : "text-[color:var(--ink)]/75"
           }`}
         >
           {title ? title : t("prestigeNoTitle")}
-          {wasted > 0
-            ? ` · ${t("rankingsWasted")} ${formatDurationSeconds(wasted, locale)}`
-            : ""}
         </p>
       </div>
       <div className="flex shrink-0 flex-col items-end gap-0.5 font-mono text-[11px] tabular-nums">
@@ -93,6 +92,22 @@ function RankingRowView({
   );
 }
 
+function findScrollParent(from: HTMLElement | null): HTMLElement | null {
+  let node: HTMLElement | null = from?.parentElement ?? null;
+  while (node) {
+    const style = window.getComputedStyle(node);
+    const oy = style.overflowY;
+    if (
+      (oy === "auto" || oy === "scroll" || oy === "overlay") &&
+      node.scrollHeight > node.clientHeight + 1
+    ) {
+      return node;
+    }
+    node = node.parentElement;
+  }
+  return null;
+}
+
 export function RankingBoard({
   kind,
   onKindChange,
@@ -100,21 +115,58 @@ export function RankingBoard({
   outsideYou = null,
   highlightUserId,
   highlightTitle,
-  highlightWastedT,
   viewportRows = 10,
 }: RankingBoardProps) {
   const { t, locale } = useI18n();
+  const scrollRef = useRef<HTMLDivElement>(null);
   const rowH = 44;
-  const frameH = rowH * viewportRows;
+  // Leave room for sticky footer inside the visual frame.
+  const listH = rowH * Math.max(3, viewportRows - 1);
 
   const youInList = useMemo(() => {
     if (!highlightUserId) return null;
     return rankings.find((r) => r.userId === highlightUserId) ?? null;
   }, [rankings, highlightUserId]);
 
-  const pinned = !youInList && outsideYou ? outsideYou : null;
+  /** Always pin 自分 at the bottom of the frame. */
+  const stickyYou: RankingRow | null = useMemo(() => {
+    if (youInList) return youInList;
+    if (outsideYou) return outsideYou;
+    if (!highlightUserId) return null;
+    return {
+      rank: rankings.length + 1,
+      userId: highlightUserId,
+      displayName: "You",
+      totalAssetsT: 0,
+      rankChange: 0,
+      title: null,
+    };
+  }, [youInList, outsideYou, highlightUserId, rankings.length]);
 
-  if (rankings.length === 0 && !pinned) {
+  const valueFor = useCallback(
+    (row: RankingRow) =>
+      formatDurationSeconds(row.totalAssetsT, locale, {
+        signed: kind === "snatch",
+      }),
+    [kind, locale]
+  );
+
+  /** At list edge, forward wheel to the Home/page scroller (scroll chaining). */
+  const onWheel = useCallback((e: React.WheelEvent<HTMLDivElement>) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const atTop = el.scrollTop <= 0;
+    const atBottom =
+      el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+    if ((e.deltaY < 0 && atTop) || (e.deltaY > 0 && atBottom)) {
+      const parent = findScrollParent(el);
+      if (parent) {
+        parent.scrollTop += e.deltaY;
+      }
+    }
+  }, []);
+
+  if (rankings.length === 0 && !stickyYou) {
     return (
       <p className="text-sm text-[color:var(--ink)]">{t("rankingsEmpty")}</p>
     );
@@ -155,8 +207,11 @@ export function RankingBoard({
 
       <div className="mt-2 overflow-hidden border border-[color:var(--line)] bg-[color:var(--surface)]">
         <div
-          className="overflow-y-auto overscroll-contain"
-          style={{ maxHeight: frameH }}
+          ref={scrollRef}
+          data-testid="ranking-scroll"
+          className="overflow-y-auto overscroll-y-auto"
+          style={{ maxHeight: listH }}
+          onWheel={onWheel}
         >
           <ol className="divide-y divide-[color:var(--line)]">
             {rankings.map((row) => {
@@ -164,41 +219,38 @@ export function RankingBoard({
                 highlightUserId !== undefined &&
                 row.userId === highlightUserId;
               const title = isYou ? (highlightTitle ?? row.title) : row.title;
-              const wasted = isYou
-                ? (highlightWastedT ?? row.wastedT ?? 0)
-                : (row.wastedT ?? 0);
               return (
                 <RankingRowView
                   key={`${kind}-${row.rank}-${row.userId}`}
                   row={row}
                   isYou={isYou}
                   title={title}
-                  wasted={wasted}
-                  valueLabel={formatDurationSeconds(row.totalAssetsT, locale, {
-                    signed: kind === "snatch",
-                  })}
+                  valueLabel={valueFor(row)}
                 />
               );
             })}
           </ol>
         </div>
 
-        {pinned ? (
-          <div className="border-t-2 border-[color:var(--accent)]">
+        {stickyYou ? (
+          <div
+            className="border-t-2 border-[color:var(--accent)]"
+            data-testid="ranking-you-sticky"
+          >
             <ol>
               <RankingRowView
-                row={pinned}
+                row={stickyYou}
                 isYou
-                title={highlightTitle ?? pinned.title}
-                wasted={highlightWastedT ?? pinned.wastedT ?? 0}
-                valueLabel={formatDurationSeconds(pinned.totalAssetsT, locale, {
-                  signed: kind === "snatch",
-                })}
+                sticky
+                title={highlightTitle ?? stickyYou.title}
+                valueLabel={valueFor(stickyYou)}
               />
             </ol>
-            <p className="bg-[color:var(--steel)] px-2.5 py-1 text-[10px] text-[color:var(--ink)]">
-              {t("homeRankingOutsideTop", { rank: pinned.rank })}
-            </p>
+            {!youInList && outsideYou ? (
+              <p className="bg-[color:var(--steel)] px-2.5 py-1 text-[10px] text-[color:var(--ink)]">
+                {t("homeRankingOutsideTop", { rank: stickyYou.rank })}
+              </p>
+            ) : null}
           </div>
         ) : null}
       </div>

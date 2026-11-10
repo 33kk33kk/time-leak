@@ -348,7 +348,6 @@ export default function HomePage() {
                 ? t(getPrestigeItem(prestige.titleId)!.nameKey)
                 : null
             }
-            highlightWastedT={prestige.wastedT}
             viewportRows={10}
           />
         )}

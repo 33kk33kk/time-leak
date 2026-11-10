@@ -93,7 +93,7 @@ const MOCK_NAMES = [
   "影の利息",
 ] as const;
 
-const MOCK_TITLES = ["時間王", "浪費家", "時間泥棒", "秒の貴族", null] as const;
+const MOCK_TITLES = ["時間王", "秒の貴族", "時間泥棒", "砂の侯爵", null] as const;
 
 function mockName(i: number): string {
   return MOCK_NAMES[i % MOCK_NAMES.length] + (i >= MOCK_NAMES.length ? ` ${i}` : "");
@@ -129,7 +129,6 @@ export function mockRankings(youAssetsT?: number): RankingRow[] {
       totalAssetsT,
       rankChange: ((i * 3) % 7) - 3,
       title: mockTitle(i),
-      wastedT: (i * 600) % 86_400,
     });
     void rankHint;
   }
@@ -137,11 +136,10 @@ export function mockRankings(youAssetsT?: number): RankingRow[] {
   const youRow: RankingRow = {
     rank: 0,
     userId: MOCK_DEMO_USER_ID,
-    displayName: "You (demo)",
+    displayName: "自分",
     totalAssetsT: youValue,
     rankChange: 0,
     title: null,
-    wastedT: 0,
   };
 
   const merged = [...others, youRow].sort((a, b) => {
@@ -166,17 +164,15 @@ export function mockSnatchRankings(youWinningsT: number = 0): RankingRow[] {
       totalAssetsT,
       rankChange: ((i * 5) % 7) - 3,
       title: mockTitle(i + 1),
-      wastedT: (i * 900) % 43_200,
     });
   }
   const youRow: RankingRow = {
     rank: 0,
     userId: MOCK_DEMO_USER_ID,
-    displayName: "You (demo)",
+    displayName: "自分",
     totalAssetsT: Math.floor(youWinningsT),
     rankChange: 0,
     title: null,
-    wastedT: 0,
   };
   const merged = [...others, youRow].sort((a, b) => {
     if (b.totalAssetsT !== a.totalAssetsT) return b.totalAssetsT - a.totalAssetsT;
@@ -194,11 +190,10 @@ export function mockSnatchOutsideTop100(
   return {
     rank: 128,
     userId: MOCK_DEMO_USER_ID,
-    displayName: "You (demo)",
+    displayName: "自分",
     totalAssetsT: Math.floor(youWinningsT),
     rankChange: -4,
     title: null,
-    wastedT: 0,
   };
 }
 

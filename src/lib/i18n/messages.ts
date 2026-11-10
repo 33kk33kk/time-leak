@@ -299,7 +299,7 @@ const ja = {
   assetSOL: "Solana",
   assetDOGE: "Dogecoin",
   rankingsEmpty: "ランキングなし",
-  rankingsYou: "あなた",
+  rankingsYou: "自分",
   backHome: "← ホームへ戻る",
   commonError: "エラー",
   modeMock: "モック",
