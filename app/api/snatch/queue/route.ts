@@ -9,6 +9,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { SnatchMatchResponse } from "@/lib/snatchApi";
 import { SNATCH_DEMO_USER_ID } from "@/lib/snatchApi";
 import {
+  armMockInsurance,
   getMockBalance,
   queueMockMatch,
   syncDemoBalanceFromClient,
@@ -52,16 +53,24 @@ function rowFromDb(row: Record<string, unknown>) {
 }
 
 export async function POST(req: NextRequest) {
-  const body = (await req.json().catch(() => ({}))) as { stakeT?: number };
+  const body = (await req.json().catch(() => ({}))) as {
+    stakeT?: number;
+    insuranceArmed?: boolean;
+  };
   const stakeT =
     typeof body.stakeT === "number" && Number.isFinite(body.stakeT)
       ? body.stakeT
       : SNATCH_STAKE_T;
+  const insuranceArmed = body.insuranceArmed === true;
 
   if (!supabaseEnvPresent()) {
     try {
       syncDemoBalanceFromClient(readMockLifeHeader(req.headers));
-      const { match, seat } = queueMockMatch(SNATCH_DEMO_USER_ID, stakeT);
+      const queued = queueMockMatch(SNATCH_DEMO_USER_ID, stakeT);
+      const match = insuranceArmed
+        ? armMockInsurance(queued.match.id, SNATCH_DEMO_USER_ID, true)
+        : queued.match;
+      const seat = queued.seat;
       const bal = getMockBalance(SNATCH_DEMO_USER_ID);
       return NextResponse.json({
         mode: "mock",

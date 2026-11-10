@@ -18,6 +18,7 @@ import {
   type RoundResult,
 } from "@/lib/timeSnatchRules";
 import { formatDurationSeconds } from "@/lib/formatDuration";
+import { lossInsuranceRefundT } from "@/lib/inventory";
 import { springSoft, stampIn } from "@/lib/motion";
 import { playSnatchSfx, unlockSnatchSfx } from "@/lib/snatchSfx";
 
@@ -26,6 +27,8 @@ export type TimeSnatchArenaProps = {
   userId: string;
   seat: PlayerSeat;
   stakeT?: number;
+  /** Lobby already consumed a 敗北30%保証 for this match. */
+  insuranceArmed?: boolean;
   className?: string;
   onSettled?: (info: {
     outcome: MatchOutcome | null;
@@ -39,6 +42,8 @@ export type TimeSnatchArenaProps = {
     baseVictory: number;
     bankBonus: number;
     bankKept: number;
+    insuranceRefundT?: number;
+    remainingTimeT?: number;
   }) => void;
   onReturnToLobby?: () => void;
 };
@@ -155,6 +160,7 @@ export function TimeSnatchArena({
   seat,
   stakeT = SNATCH_STAKE_T,
   className = "",
+  insuranceArmed = false,
   onSettled,
   onReturnToLobby,
 }: TimeSnatchArenaProps) {
@@ -373,6 +379,8 @@ export function TimeSnatchArena({
           baseVictory?: number;
           bankBonus?: number;
           bankKept?: number;
+          insuranceRefundT?: number;
+          remainingTimeT?: number;
           error?: string;
         } | null;
         if (!res.ok || !json?.match) {
@@ -388,8 +396,22 @@ export function TimeSnatchArena({
           json.match.bankA,
           json.match.bankB
         );
+        const lost =
+          (seat === "a" && outcome === "b") ||
+          (seat === "b" && outcome === "a");
+        const insuranceRefundT = Math.max(
+          0,
+          Math.floor(
+            typeof json.insuranceRefundT === "number"
+              ? json.insuranceRefundT
+              : insuranceArmed && lost
+                ? lossInsuranceRefundT(stakeT)
+                : 0
+          )
+        );
         const lifeWon =
-          seat === "a" ? payout.toA : seat === "b" ? payout.toB : 0;
+          (seat === "a" ? payout.toA : seat === "b" ? payout.toB : 0) +
+          (lost ? insuranceRefundT : 0);
         const baseVictory = json.baseVictory ?? payout.baseVictory;
         const bankBonus = json.bankBonus ?? payout.bankBonus;
         const bankKept = json.bankKept ?? payout.bankKept;
@@ -430,6 +452,9 @@ export function TimeSnatchArena({
               baseVictory,
               bankBonus,
               bankKept,
+              insuranceRefundT:
+                insuranceRefundT > 0 ? insuranceRefundT : undefined,
+              remainingTimeT: json.remainingTimeT,
             });
           }, 1800);
         }
@@ -438,7 +463,7 @@ export function TimeSnatchArena({
         setPhase("idle");
       }
     },
-    [seat, stakeT, shake]
+    [seat, stakeT, shake, insuranceArmed]
   );
 
   const onCommit = useCallback(async () => {

@@ -79,6 +79,8 @@ type Phase =
       seat: PlayerSeat;
       userId: string;
       mode: "mock" | "live";
+      /** 敗北30%保証 armed for this match (consumed at lock-in). */
+      insuranceArmed: boolean;
     }
   | {
       kind: "result";
@@ -206,22 +208,30 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
   /**
    * Consume 1 insurance at match lock-in when lobby toggle was ON.
    * Win/draw: already spent; loss: 30% stake refund applied on settle.
+   * Returns whether this match is armed (also mirrored on arena phase + server).
    */
-  const armInsuranceIfWanted = useCallback(() => {
-    insuranceArmedRef.current = false;
-    if (!insuranceWantedRef.current) return;
+  const armInsuranceIfWanted = useCallback((): boolean => {
+    if (!insuranceWantedRef.current) {
+      insuranceArmedRef.current = false;
+      return false;
+    }
     if (getInventoryCount("loss_insurance_30") < 1) {
       insuranceWantedRef.current = false;
       setInsuranceWanted(false);
+      insuranceArmedRef.current = false;
       refreshInsuranceCount();
-      return;
+      return false;
     }
-    if (consumeInventoryItem("loss_insurance_30")) {
-      insuranceArmedRef.current = true;
-      insuranceWantedRef.current = false;
-      setInsuranceWanted(false);
+    if (!consumeInventoryItem("loss_insurance_30")) {
+      insuranceArmedRef.current = false;
       refreshInsuranceCount();
+      return false;
     }
+    insuranceArmedRef.current = true;
+    insuranceWantedRef.current = false;
+    setInsuranceWanted(false);
+    refreshInsuranceCount();
+    return true;
   }, [refreshInsuranceCount]);
 
   const loadSession = useCallback(async () => {
@@ -374,7 +384,11 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
   }, [life, t]);
 
   const enterFromMatch = useCallback(
-    (data: SnatchMatchResponse, session: SnatchSessionResponse) => {
+    (
+      data: SnatchMatchResponse,
+      session: SnatchSessionResponse,
+      insuranceArmed: boolean = false
+    ) => {
       const local = Math.floor(life.remainingTimeT);
       const delta = data.remainingTimeT - local;
       // Instant chip update when create/queue auto-locks stake (or live sync drift).
@@ -398,6 +412,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
       };
 
       if (data.readyForArena && data.match.status === "active") {
+        insuranceArmedRef.current = insuranceArmed;
         setPhase({
           kind: "arena",
           session: nextSession,
@@ -405,6 +420,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
           seat: data.seat,
           userId: data.userId,
           mode: data.mode,
+          insuranceArmed,
         });
         return;
       }
@@ -479,8 +495,14 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
     const session = current.session;
     const stake = stakeRef.current;
 
+    // Consume + arm before create/queue so the match is flagged server-side.
+    const insuranceArmed = armInsuranceIfWanted();
+
     // Prefer open queue (human-first when available).
-    let data = await postMatch("/api/snatch/queue", { stakeT: stake });
+    let data = await postMatch("/api/snatch/queue", {
+      stakeT: stake,
+      insuranceArmed,
+    });
 
     const ready =
       data &&
@@ -489,8 +511,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         (data.match.playerB != null && data.match.status !== "waiting"));
 
     if (ready && data) {
-      armInsuranceIfWanted();
-      enterFromMatch(data, session);
+      enterFromMatch(data, session, insuranceArmed);
       setBusy(false);
       return;
     }
@@ -504,10 +525,10 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
     data = await postMatch("/api/snatch/create", {
       simulateOpponent: true,
       stakeT: stake,
+      insuranceArmed,
     });
     if (data) {
-      armInsuranceIfWanted();
-      enterFromMatch(data, session);
+      enterFromMatch(data, session, insuranceArmed);
     } else {
       setPhase({ kind: "lobby", session });
       setFlash(t("snatchMatchFailed"));
@@ -535,7 +556,8 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
     }
 
     if (data.readyForArena || data.match.status === "active") {
-      armInsuranceIfWanted();
+      const insuranceArmed = armInsuranceIfWanted();
+      insuranceArmedRef.current = insuranceArmed;
       setPhase({
         kind: "arena",
         session: {
@@ -547,6 +569,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         seat: data.seat,
         userId: data.userId,
         mode: data.mode,
+        insuranceArmed,
       });
       return;
     }
@@ -577,51 +600,78 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
       baseVictory?: number;
       bankBonus?: number;
       bankKept?: number;
+      insuranceRefundT?: number;
+      remainingTimeT?: number;
     }) => {
-      setPhase((prev) => {
-        if (prev.kind !== "arena") return prev;
-        const stake = prev.match.stakeT;
-        const postLock = prev.session.remainingTimeT;
-        const matchOutcome: MatchOutcome =
-          info.outcome === "a" || info.outcome === "b" || info.outcome === "draw"
-            ? info.outcome
-            : "draw";
-        const payout = lifePayoutT(
-          matchOutcome,
-          stake,
-          info.bankA,
-          info.bankB
-        );
-        let chipDelta =
-          prev.seat === "a" ? payout.toA : prev.seat === "b" ? payout.toB : 0;
-        let outcome: "win" | "lose" | "draw" = "draw";
-        if (matchOutcome === "draw") outcome = "draw";
-        else if (matchOutcome === prev.seat) outcome = "win";
-        else outcome = "lose";
+      // Compute outside setState — Strict Mode double-invokes updaters and
+      // previously cleared insuranceArmedRef before the kept update ran.
+      const prev = phaseRef.current;
+      if (prev.kind !== "arena") return;
 
-        let insuranceRefundT = 0;
-        if (outcome === "lose" && insuranceArmedRef.current) {
-          insuranceRefundT = lossInsuranceRefundT(stake);
-          chipDelta += insuranceRefundT;
-        }
-        insuranceArmedRef.current = false;
+      const stake = prev.match.stakeT;
+      const postLock = prev.session.remainingTimeT;
+      const matchOutcome: MatchOutcome =
+        info.outcome === "a" || info.outcome === "b" || info.outcome === "draw"
+          ? info.outcome
+          : "draw";
+      const payout = lifePayoutT(
+        matchOutcome,
+        stake,
+        info.bankA,
+        info.bankB
+      );
+      let chipDelta =
+        prev.seat === "a" ? payout.toA : prev.seat === "b" ? payout.toB : 0;
+      let outcome: "win" | "lose" | "draw" = "draw";
+      if (matchOutcome === "draw") outcome = "draw";
+      else if (matchOutcome === prev.seat) outcome = "win";
+      else outcome = "lose";
 
-        // Net vs pre-match (stake already deducted at lock).
-        const netDelta = chipDelta - stake;
-        const remainingTimeT = postLock + chipDelta;
-        if (chipDelta !== 0) {
-          queueMicrotask(() => life.adjustLifeSeconds(chipDelta));
-        }
-        recordSnatchOutcome(outcome, netDelta);
-        return {
-          kind: "result",
-          session: prev.session,
-          outcome,
-          deltaT: netDelta,
-          remainingTimeT,
-          insuranceRefundT:
-            insuranceRefundT > 0 ? insuranceRefundT : undefined,
-        };
+      const armed =
+        prev.insuranceArmed || insuranceArmedRef.current === true;
+      insuranceArmedRef.current = false;
+
+      let insuranceRefundT = 0;
+      if (
+        typeof info.insuranceRefundT === "number" &&
+        info.insuranceRefundT > 0
+      ) {
+        insuranceRefundT = Math.floor(info.insuranceRefundT);
+      } else if (outcome === "lose" && armed) {
+        insuranceRefundT = lossInsuranceRefundT(stake);
+      }
+      if (insuranceRefundT > 0) chipDelta += insuranceRefundT;
+
+      // Net vs pre-match (stake already deducted at lock).
+      const netDelta = chipDelta - stake;
+      const remainingTimeT =
+        typeof info.remainingTimeT === "number" &&
+        Number.isFinite(info.remainingTimeT)
+          ? Math.floor(info.remainingTimeT)
+          : postLock + chipDelta;
+
+      // Prefer absolute settle balance (mock already applied payout + insurance).
+      if (
+        typeof info.remainingTimeT === "number" &&
+        Number.isFinite(info.remainingTimeT)
+      ) {
+        life.syncFromServer({
+          remainingTimeT: Math.floor(info.remainingTimeT),
+          mode: prev.mode,
+        });
+      } else if (chipDelta !== 0) {
+        life.adjustLifeSeconds(chipDelta);
+      }
+
+      recordSnatchOutcome(outcome, netDelta);
+      setPhase({
+        kind: "result",
+        session: prev.session,
+        outcome,
+        deltaT: netDelta,
+        remainingTimeT,
+        insuranceRefundT:
+          insuranceRefundT > 0 ? insuranceRefundT : undefined,
       });
     },
     [life]
@@ -710,6 +760,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         userId={phase.userId}
         seat={phase.seat}
         stakeT={phase.match.stakeT}
+        insuranceArmed={phase.insuranceArmed}
         onSettled={onSettled}
         onReturnToLobby={() => void loadSession()}
       />

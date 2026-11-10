@@ -95,3 +95,16 @@ export function lossInsuranceRefundT(stakeT: number): number {
   const stake = Math.max(0, Math.floor(Number(stakeT)) || 0);
   return Math.floor(stake * LOSS_INSURANCE_REFUND_RATIO);
 }
+
+/**
+ * Pure settle helper for tests / server: loser refund when insurance was armed.
+ * Returns 0 unless `lost && insuranceArmed`.
+ */
+export function settleLossInsuranceRefundT(opts: {
+  lost: boolean;
+  insuranceArmed: boolean;
+  stakeT: number;
+}): number {
+  if (!opts.lost || !opts.insuranceArmed) return 0;
+  return lossInsuranceRefundT(opts.stakeT);
+}

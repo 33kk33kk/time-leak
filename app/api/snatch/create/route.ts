@@ -7,6 +7,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { SnatchMatchResponse } from "@/lib/snatchApi";
 import { SNATCH_DEMO_USER_ID } from "@/lib/snatchApi";
 import {
+  armMockInsurance,
   createMockMatch,
   getMockBalance,
   lockBothMockStakes,
@@ -26,6 +27,8 @@ import { SNATCH_STAKE_T } from "@/lib/timeSnatchRules";
 type Body = {
   simulateOpponent?: boolean;
   stakeT?: number;
+  /** Client already consumed inventory; arm loss-cover on this match. */
+  insuranceArmed?: boolean;
 };
 
 function rowFromDb(row: Record<string, unknown>, roomCode?: string) {
@@ -63,6 +66,7 @@ export async function POST(req: NextRequest) {
     typeof body.stakeT === "number" && Number.isFinite(body.stakeT)
       ? body.stakeT
       : SNATCH_STAKE_T;
+  const insuranceArmed = body.insuranceArmed === true;
 
   if (!supabaseEnvPresent()) {
     try {
@@ -71,6 +75,9 @@ export async function POST(req: NextRequest) {
       if (simulateOpponent) {
         simulateMockOpponent(match.id);
         match = lockBothMockStakes(match.id);
+      }
+      if (insuranceArmed) {
+        match = armMockInsurance(match.id, SNATCH_DEMO_USER_ID, true);
       }
       const bal = getMockBalance(SNATCH_DEMO_USER_ID);
       const readyForArena =
