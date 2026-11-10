@@ -38,6 +38,11 @@ import {
   readPrestigeSnapshot,
   type PrestigeSnapshot,
 } from "@/lib/prestige";
+import {
+  getInventoryCount,
+  grantInventoryItem,
+  setInventoryCount,
+} from "@/lib/inventory";
 import { ASSET_IDS, type AssetId } from "@/lib/tradeAssets";
 
 function genreValueT(
@@ -93,6 +98,7 @@ export default function HomePage() {
   const [rankingsLoading, setRankingsLoading] = useState(false);
   const [tradeConfirm, setTradeConfirm] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [insuranceCount, setInsuranceCount] = useState(0);
   const [prestige, setPrestige] = useState<PrestigeSnapshot>(() => ({
     owned: [],
     titleId: null,
@@ -105,6 +111,7 @@ export default function HomePage() {
   useEffect(() => {
     setTradeConfirm(readTradeConfirmEnabled());
     setPrestige(readPrestigeSnapshot());
+    setInsuranceCount(getInventoryCount("loss_insurance_30"));
   }, []);
 
   useEffect(() => {
@@ -604,6 +611,41 @@ export default function HomePage() {
                     </button>
                   );
                 })}
+              </div>
+            </div>
+
+            <div className="mt-5">
+              <p className="text-[11px] uppercase tracking-[0.16em] text-[color:var(--ink)]">
+                {t("homeSettingsInventory")}
+              </p>
+              <p className="mt-1 text-xs text-[color:var(--ink)]/75">
+                {t("homeSettingsInventoryHint")}
+              </p>
+              <p className="mt-2 font-mono text-sm tabular-nums text-[color:var(--accent)]">
+                {t("snatchInsurance")}{" "}
+                {t("snatchInsuranceCount", { count: insuranceCount })}
+              </p>
+              <div className="mt-2 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInsuranceCount(setInventoryCount("loss_insurance_30", 0));
+                  }}
+                  className="min-h-11 flex-1 border border-[color:var(--line)] text-sm font-semibold text-[color:var(--ink)]"
+                >
+                  {t("homeSettingsInsuranceZero")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInsuranceCount(
+                      grantInventoryItem("loss_insurance_30", 1)
+                    );
+                  }}
+                  className="min-h-11 flex-1 bg-[color:var(--accent)] text-sm font-semibold text-[color:var(--death-ink)]"
+                >
+                  {t("homeSettingsInsuranceGive")}
+                </button>
               </div>
             </div>
 

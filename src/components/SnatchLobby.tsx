@@ -31,6 +31,11 @@ import {
   getPrestigeItem,
   readPrestigeSnapshot,
 } from "@/lib/prestige";
+import {
+  consumeInventoryItem,
+  getInventoryCount,
+  lossInsuranceRefundT,
+} from "@/lib/inventory";
 
 const STAKE_PRESET_KEYS = [
   "snatchStakePreset10",
@@ -81,6 +86,7 @@ type Phase =
       outcome: "win" | "lose" | "draw";
       deltaT: number;
       remainingTimeT: number;
+      insuranceRefundT?: number;
     };
 
 function authHeaders(
@@ -115,6 +121,15 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
   const [vipActive, setVipActive] = useState(false);
   const [titleLabel, setTitleLabel] = useState<string | null>(null);
   const [vipPrefOn, setVipPrefOn] = useState(false);
+  const [insuranceCount, setInsuranceCount] = useState(() =>
+    typeof window !== "undefined"
+      ? getInventoryCount("loss_insurance_30")
+      : 1
+  );
+  const [insuranceWanted, setInsuranceWanted] = useState(false);
+  const insuranceWantedRef = useRef(false);
+  /** Armed for the current match after consume-at-lock-in. */
+  const insuranceArmedRef = useRef(false);
   /** Whole seconds — avoid reloading lobby on every rAF tick. */
   const lifeSeconds = Math.floor(life.remainingTimeT);
 
@@ -177,10 +192,42 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
     const item = snap.titleId ? getPrestigeItem(snap.titleId) : null;
     setTitleLabel(item ? t(item.nameKey) : null);
     setVipPrefOn(snap.hasVipPass && snap.vipPref);
+    const count = getInventoryCount("loss_insurance_30");
+    setInsuranceCount(count);
+    if (count < 1) setInsuranceWanted(false);
   }, [t, life.flash]);
+
+  const refreshInsuranceCount = useCallback(() => {
+    const count = getInventoryCount("loss_insurance_30");
+    setInsuranceCount(count);
+    if (count < 1) setInsuranceWanted(false);
+  }, []);
+
+  /**
+   * Consume 1 insurance at match lock-in when lobby toggle was ON.
+   * Win/draw: already spent; loss: 30% stake refund applied on settle.
+   */
+  const armInsuranceIfWanted = useCallback(() => {
+    insuranceArmedRef.current = false;
+    if (!insuranceWantedRef.current) return;
+    if (getInventoryCount("loss_insurance_30") < 1) {
+      insuranceWantedRef.current = false;
+      setInsuranceWanted(false);
+      refreshInsuranceCount();
+      return;
+    }
+    if (consumeInventoryItem("loss_insurance_30")) {
+      insuranceArmedRef.current = true;
+      insuranceWantedRef.current = false;
+      setInsuranceWanted(false);
+      refreshInsuranceCount();
+    }
+  }, [refreshInsuranceCount]);
 
   const loadSession = useCallback(async () => {
     setPhase({ kind: "loading" });
+    refreshInsuranceCount();
+    insuranceArmedRef.current = false;
     const snap = lifeRef.current;
     const prestige = readPrestigeSnapshot();
     const chosen = stakeRef.current;
@@ -236,12 +283,20 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         note: "Offline mock lobby — server unreachable.",
       });
     }
-  }, [accessToken]);
+  }, [accessToken, refreshInsuranceCount]);
 
   useEffect(() => {
     if (!life.ready) return;
     void loadSession();
   }, [life.ready, loadSession]);
+
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState === "visible") refreshInsuranceCount();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, [refreshInsuranceCount]);
 
   // Soft-update mock eligibility from durable life without remounting lobby.
   useEffect(() => {
@@ -434,6 +489,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         (data.match.playerB != null && data.match.status !== "waiting"));
 
     if (ready && data) {
+      armInsuranceIfWanted();
       enterFromMatch(data, session);
       setBusy(false);
       return;
@@ -450,6 +506,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
       stakeT: stake,
     });
     if (data) {
+      armInsuranceIfWanted();
       enterFromMatch(data, session);
     } else {
       setPhase({ kind: "lobby", session });
@@ -478,6 +535,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
     }
 
     if (data.readyForArena || data.match.status === "active") {
+      armInsuranceIfWanted();
       setPhase({
         kind: "arena",
         session: {
@@ -534,16 +592,22 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
           info.bankA,
           info.bankB
         );
-        const chipDelta =
+        let chipDelta =
           prev.seat === "a" ? payout.toA : prev.seat === "b" ? payout.toB : 0;
-        // Net vs pre-match (stake already deducted at lock):
-        // lifeWon is absolute return from pot; net = lifeWon - stake.
-        const netDelta = chipDelta - stake;
         let outcome: "win" | "lose" | "draw" = "draw";
         if (matchOutcome === "draw") outcome = "draw";
         else if (matchOutcome === prev.seat) outcome = "win";
         else outcome = "lose";
 
+        let insuranceRefundT = 0;
+        if (outcome === "lose" && insuranceArmedRef.current) {
+          insuranceRefundT = lossInsuranceRefundT(stake);
+          chipDelta += insuranceRefundT;
+        }
+        insuranceArmedRef.current = false;
+
+        // Net vs pre-match (stake already deducted at lock).
+        const netDelta = chipDelta - stake;
         const remainingTimeT = postLock + chipDelta;
         if (chipDelta !== 0) {
           queueMicrotask(() => life.adjustLifeSeconds(chipDelta));
@@ -555,6 +619,8 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
           outcome,
           deltaT: netDelta,
           remainingTimeT,
+          insuranceRefundT:
+            insuranceRefundT > 0 ? insuranceRefundT : undefined,
         };
       });
     },
@@ -614,6 +680,13 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         >
           {formatDeltaSeconds(phase.deltaT, locale)}
         </p>
+        {phase.insuranceRefundT != null && phase.insuranceRefundT > 0 ? (
+          <p className="mt-1 font-mono text-sm tabular-nums text-[color:var(--gain)]">
+            {t("snatchInsuranceRefund", {
+              amount: formatDurationSeconds(phase.insuranceRefundT, locale),
+            })}
+          </p>
+        ) : null}
         <p className="mt-2 font-mono text-sm tabular-nums text-[color:var(--fog)]">
           {t("snatchLifeNow")}{" "}
           {formatCountdownClock(Math.max(0, phase.remainingTimeT * 1000))}
@@ -856,6 +929,66 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
             </button>
           </div>
         ) : null}
+      </section>
+
+      <section className="shrink-0">
+        <button
+          type="button"
+          data-testid="snatch-insurance-toggle"
+          disabled={busy || insuranceCount < 1}
+          aria-pressed={insuranceWanted && insuranceCount >= 1}
+          aria-disabled={insuranceCount < 1}
+          onClick={() => {
+            if (insuranceCount < 1) return;
+            const next = !insuranceWanted;
+            insuranceWantedRef.current = next;
+            setInsuranceWanted(next);
+          }}
+          className={`group relative flex w-full min-h-11 items-center justify-between gap-2 overflow-hidden border px-3 py-2 text-left transition active:scale-[0.98] disabled:cursor-not-allowed disabled:active:scale-100 ${
+            insuranceCount < 1
+              ? "border-[color:var(--line)] bg-[color:var(--steel)]/40 opacity-45"
+              : insuranceWanted
+                ? "border-[color:var(--accent)] bg-[color:var(--accent)] text-[color:var(--death-ink)] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12)]"
+                : "border-[color:var(--ink)]/35 bg-[color:var(--surface)] text-[color:var(--ink)]"
+          }`}
+        >
+          <span
+            aria-hidden
+            className={`pointer-events-none absolute inset-0 opacity-0 transition group-active:opacity-100 ${
+              insuranceCount < 1
+                ? ""
+                : "bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.22),transparent_55%)]"
+            }`}
+          />
+          <span className="relative min-w-0">
+            <span className="block text-[13px] font-semibold tracking-wide">
+              {t("snatchInsurance")}
+            </span>
+            <span
+              className={`mt-0.5 block text-[11px] leading-snug ${
+                insuranceWanted && insuranceCount >= 1
+                  ? "text-[color:var(--death-ink)]/85"
+                  : "text-[color:var(--ink)]/85"
+              }`}
+            >
+              {insuranceCount < 1
+                ? t("snatchInsuranceNone")
+                : t("snatchInsuranceHint")}
+            </span>
+          </span>
+          <span className="relative flex shrink-0 flex-col items-end gap-0.5">
+            <span className="font-mono text-[12px] font-bold tabular-nums">
+              {t("snatchInsuranceCount", { count: insuranceCount })}
+            </span>
+            <span className="text-[11px] font-bold tracking-wide">
+              {insuranceCount < 1
+                ? t("snatchInsuranceOff")
+                : insuranceWanted
+                  ? t("snatchInsuranceOn")
+                  : t("snatchInsuranceOff")}
+            </span>
+          </span>
+        </button>
       </section>
 
       <section className="panel shrink-0 text-[12px]">
