@@ -1,3 +1,5 @@
+import { sampleLearnedCommit } from "@/lib/snatchBotPolicy";
+
 /**
  * TIME LEAK — Time Snatch commit duel rules
  *
@@ -277,15 +279,17 @@ export type BotCommitOpts = {
    */
   lastOppCommit?: number | null;
   lastOwnCommit?: number | null;
+  /** Opponent remaining bank (public). */
+  oppBank?: number;
 };
 
 /** Per-turn commit deadline (player must lock or auto-commit). */
 export const COMMIT_TURN_MS = 18_000 as const;
 
 /**
- * Stake-scaled bot under incomplete information.
- * Never peeks the live sealed hand. Never dumps full bank on an opening.
- * Weak = simple coherent sizing; strong = score/bank/history psychology.
+ * Silent bot commit from the offline self-play Q policy.
+ * Stake → skill → softmax temperature (weak explores learned top actions;
+ * strong plays near-greedy). Never peeks the live sealed hand.
  */
 export function botCommitAmount(
   bank: number,
@@ -294,88 +298,19 @@ export function botCommitAmount(
   stakeT: number = SNATCH_STAKE_T,
   opts?: BotCommitOpts
 ): number {
-  if (bank < 1) return 0;
-  if (bank === 1) return 1;
-
   const skill = botSkillFromStake(stakeT);
-  const behind = myWins < oppWins;
-  const ahead = myWins > oppWins;
-  const mustWin = behind && myWins === ROUNDS_TO_WIN - 1;
-  const matchPointOwn = myWins === ROUNDS_TO_WIN - 1;
-  const opening = myWins === 0 && oppWins === 0 && opts?.lastOppCommit == null;
-  const roll = Math.random();
-
-  const lastOpp =
-    opts?.lastOppCommit != null && opts.lastOppCommit > 0
-      ? opts.lastOppCommit
-      : null;
-  const lastOwn =
-    opts?.lastOwnCommit != null && opts.lastOwnCommit > 0
-      ? opts.lastOwnCommit
-      : null;
-
-  // Soft ceiling: conserve bank for remaining rounds (esp. opening).
-  const roundsNeed = Math.max(1, ROUNDS_TO_WIN - myWins);
-  const conserveCap = Math.max(
-    1,
-    Math.floor(bank / (roundsNeed + (ahead ? 1 : 0)))
+  const oppBank =
+    opts?.oppBank != null && Number.isFinite(opts.oppBank)
+      ? Math.max(0, Math.floor(opts.oppBank))
+      : BANK_START;
+  return sampleLearnedCommit(
+    bank,
+    myWins,
+    oppWins,
+    oppBank,
+    opts?.lastOppCommit,
+    skill
   );
-  const openingCap = Math.max(
-    3,
-    Math.floor(bank * (0.14 + skill * 0.16)) // ~14–30% max on first round
-  );
-  let cap = opening ? Math.min(openingCap, conserveCap) : conserveCap;
-  if (mustWin) {
-    // May spend more when a loss ends the match — still rarely pure all-in.
-    cap = Math.min(bank, Math.max(cap, Math.floor(bank * (0.55 + skill * 0.35))));
-  } else if (behind) {
-    cap = Math.min(bank, Math.max(cap, Math.floor(bank * (0.28 + skill * 0.22))));
-  }
-  // Absolute: never open with full 100 (or full remaining) unless bank ≤ 3.
-  if (opening && bank > 3) {
-    cap = Math.min(cap, bank - 1);
-  }
-
-  const clampSoft = (n: number) => clampCommit(Math.min(n, cap), bank);
-
-  // History-aware sizing (public reveals only).
-  if (lastOpp != null && skill >= 0.25) {
-    const bias = lastOwn != null ? (lastOwn - lastOpp) * 0.12 * skill : 0;
-    let guess = Math.round(lastOpp * (0.7 + Math.random() * 0.45) + bias);
-    if (behind) guess += Math.ceil(1 + skill * 3);
-    if (ahead) guess = Math.floor(guess * (0.55 + Math.random() * 0.3));
-    if (roll < 0.55 + skill * 0.3) {
-      return clampSoft(Math.max(1, guess));
-    }
-  }
-
-  if (mustWin && roll < 0.45 + skill * 0.35) {
-    return clampSoft(Math.ceil(bank * (0.5 + skill * 0.3 + Math.random() * 0.15)));
-  }
-
-  if (matchPointOwn && ahead && roll < 0.35 + skill * 0.25) {
-    return clampSoft(
-      Math.max(1, Math.floor(bank * (0.12 + skill * 0.12 + Math.random() * 0.15)))
-    );
-  }
-
-  if (behind && roll < 0.3 + skill * 0.35) {
-    return clampSoft(
-      Math.ceil(bank * (0.22 + skill * 0.28 + Math.random() * 0.18))
-    );
-  }
-
-  // Weak tables: small coherent probes — never single-point spam every round,
-  // never all-in noise.
-  if (skill < 0.35 && roll < 0.22) {
-    const probe = Math.max(2, Math.floor(bank * (0.08 + Math.random() * 0.1)));
-    return clampSoft(probe);
-  }
-
-  const lo = opening ? 0.08 + skill * 0.06 : 0.1 + skill * 0.14;
-  const span = opening ? 0.12 + skill * 0.1 : 0.22 + skill * 0.22;
-  const mid = Math.max(1, Math.floor(bank * (lo + Math.random() * span)));
-  return clampSoft(mid);
 }
 
 /* —— Legacy RPS stubs (live channel compatibility; mock arena uses commits) —— */

@@ -183,6 +183,7 @@ function queueBotCommit(match: MockSnatchMatch): void {
     {
       lastOppCommit: match.lastCommitA,
       lastOwnCommit: match.lastCommitB,
+      oppBank: match.bankA,
     }
   );
 }
@@ -457,6 +458,7 @@ export function submitMockCommit(
         : botCommitAmount(match.bankB, match.winsB, match.winsA, match.stakeT, {
             lastOppCommit: match.lastCommitA,
             lastOwnCommit: match.lastCommitB,
+            oppBank: match.bankA,
           });
     match.botQueuedCommit = null;
   }

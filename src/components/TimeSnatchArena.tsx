@@ -603,12 +603,20 @@ export function TimeSnatchArena({
               ) : null}
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={busy || myPending || commitVal <= 1}
+                onClick={() => nudgeCommit(-10)}
+                className="min-h-11 min-w-10 border border-[color:var(--line)] bg-black/35 font-mono text-[11px] text-[color:var(--fog)] disabled:opacity-40"
+              >
+                −10
+              </button>
               <button
                 type="button"
                 disabled={busy || myPending || commitVal <= 1}
                 onClick={() => nudgeCommit(-5)}
-                className="min-h-11 min-w-11 border border-[color:var(--line)] bg-black/35 font-mono text-xs text-[color:var(--fog)] disabled:opacity-40"
+                className="min-h-11 min-w-9 border border-[color:var(--line)] bg-black/35 font-mono text-[11px] text-[color:var(--fog)] disabled:opacity-40"
               >
                 −5
               </button>
@@ -616,7 +624,7 @@ export function TimeSnatchArena({
                 type="button"
                 disabled={busy || myPending || commitVal <= 1}
                 onClick={() => nudgeCommit(-1)}
-                className="min-h-11 min-w-11 border border-[color:var(--line)] bg-black/35 font-mono text-sm text-[color:var(--fog)] disabled:opacity-40"
+                className="min-h-11 min-w-9 border border-[color:var(--line)] bg-black/35 font-mono text-sm text-[color:var(--fog)] disabled:opacity-40"
               >
                 −1
               </button>
@@ -629,13 +637,13 @@ export function TimeSnatchArena({
                 disabled={busy || myPending || commitMax < 1}
                 onChange={(e) => setCommitStr(e.target.value)}
                 aria-label={t("snatchCommitAmount")}
-                className="min-h-11 min-w-0 flex-1 border border-[color:var(--line)] bg-black/45 px-2 text-center font-mono text-xl tabular-nums text-[color:var(--ink)] outline-none focus:border-[color:var(--accent)]"
+                className="min-h-11 min-w-0 flex-1 border border-[color:var(--line)] bg-black/45 px-1.5 text-center font-mono text-xl tabular-nums text-[color:var(--ink)] outline-none focus:border-[color:var(--accent)]"
               />
               <button
                 type="button"
                 disabled={busy || myPending || commitVal >= commitMax}
                 onClick={() => nudgeCommit(1)}
-                className="min-h-11 min-w-11 border border-[color:var(--line)] bg-black/35 font-mono text-sm text-[color:var(--fog)] disabled:opacity-40"
+                className="min-h-11 min-w-9 border border-[color:var(--line)] bg-black/35 font-mono text-sm text-[color:var(--fog)] disabled:opacity-40"
               >
                 +1
               </button>
@@ -643,9 +651,17 @@ export function TimeSnatchArena({
                 type="button"
                 disabled={busy || myPending || commitVal >= commitMax}
                 onClick={() => nudgeCommit(5)}
-                className="min-h-11 min-w-11 border border-[color:var(--line)] bg-black/35 font-mono text-xs text-[color:var(--fog)] disabled:opacity-40"
+                className="min-h-11 min-w-9 border border-[color:var(--line)] bg-black/35 font-mono text-[11px] text-[color:var(--fog)] disabled:opacity-40"
               >
                 +5
+              </button>
+              <button
+                type="button"
+                disabled={busy || myPending || commitVal >= commitMax}
+                onClick={() => nudgeCommit(10)}
+                className="min-h-11 min-w-10 border border-[color:var(--line)] bg-black/35 font-mono text-[11px] text-[color:var(--fog)] disabled:opacity-40"
+              >
+                +10
               </button>
             </div>
 

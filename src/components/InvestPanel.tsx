@@ -603,7 +603,7 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
         </div>
       </section>
 
-      {/* Sticks to top of main scrollport — flush under fixed primary chrome. */}
+      {/* Sticks to top of main scrollport — under brand/life; primary tabs are bottom. */}
       <div className="chrome-glass sticky top-0 z-30 -mx-3 border-b border-[color:var(--line)] px-3 py-1.5 sm:-mx-4 sm:px-4">
         <div
           role="tablist"

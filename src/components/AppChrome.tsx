@@ -22,13 +22,14 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
     <div
       className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden"
       style={{
-        /* Genre stickies under this fixed chrome (main scrolls, header doesn't). */
         ["--app-chrome-h" as string]: "0px",
+        ["--app-bottom-nav-h" as string]:
+          "calc(3.25rem + env(safe-area-inset-bottom))",
       }}
     >
       <SceneAtmosphere />
 
-      {/* Outside the scrollport — brand + life + primary tabs never leave. */}
+      {/* Top: brand + life only */}
       <header
         className="chrome-glass relative z-40 shrink-0 shadow-[0_1px_0_0_var(--line)]"
         style={{ paddingTop: "env(safe-area-inset-top)" }}
@@ -51,11 +52,26 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
             <LifeChip compact />
           </div>
         </div>
+      </header>
 
-        <nav
-          className="mx-auto grid w-full grid-cols-3 gap-1 px-2 pb-2"
-          aria-label="Primary"
-        >
+      {/* Nav is in-flow below main — no nav-height padding (avoids a dead gap). */}
+      <main
+        className={`relative z-10 mx-auto flex w-full min-h-0 flex-1 flex-col ${
+          isSnatch
+            ? "overflow-hidden"
+            : "overflow-y-auto overscroll-contain pb-3"
+        }`}
+      >
+        {children}
+      </main>
+
+      {/* Bottom primary tabs — thumb-friendly */}
+      <nav
+        className="chrome-glass relative z-40 shrink-0 shadow-[0_-1px_0_0_var(--line)]"
+        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+        aria-label="Primary"
+      >
+        <div className="mx-auto grid w-full grid-cols-3 gap-1 px-2 py-1.5">
           {links.map((link) => {
             const active =
               link.href === "/"
@@ -83,18 +99,8 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
               </Link>
             );
           })}
-        </nav>
-      </header>
-
-      <main
-        className={`relative z-10 mx-auto flex w-full min-h-0 flex-1 flex-col ${
-          isSnatch
-            ? "overflow-hidden pb-[env(safe-area-inset-bottom)]"
-            : "overflow-y-auto overscroll-contain pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
-        }`}
-      >
-        {children}
-      </main>
+        </div>
+      </nav>
 
       <DeathOverlay />
     </div>
