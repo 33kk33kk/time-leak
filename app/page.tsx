@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useI18n } from "@/components/I18nProvider";
-import { useLife } from "@/components/LifeProvider";
+import { useLife, useLifeDisplayMs } from "@/components/LifeProvider";
 import { useBgm } from "@/components/BgmProvider";
 import { RankingsList } from "@/components/RankingsList";
 import {
@@ -72,6 +72,7 @@ function hourlyIncomeT(
 export default function HomePage() {
   const { t, locale, setLocale } = useI18n();
   const life = useLife();
+  const homeLifeMs = useLifeDisplayMs(life.ready && !life.isDead);
   const bgm = useBgm();
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -299,7 +300,7 @@ export default function HomePage() {
               ? t("lifeSyncing")
               : life.isDead
                 ? t("lifeTimeUp")
-                : formatCountdownClock(life.displayMs)}
+                : formatCountdownClock(homeLifeMs)}
           </p>
         </div>
       </section>

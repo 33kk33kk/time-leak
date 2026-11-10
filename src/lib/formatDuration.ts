@@ -127,24 +127,25 @@ export function formatDeltaSeconds(deltaT: number, locale: Locale): string {
 }
 
 /**
- * Global life chip countdown — always shows tenths so it visibly ticks.
- * ≥1h → HH:MM:SS.d · else → MM:SS.d
+ * Remaining-life countdown — always shows seconds with 2 decimal places
+ * (centiseconds), e.g. 22:47:07.10 · 04:12.35
  */
 export function formatCountdownClock(ms: number): string {
   const clamped = Math.max(0, ms);
-  const totalTenths = Math.floor(clamped / 100);
-  const tenths = totalTenths % 10;
-  const totalSeconds = Math.floor(totalTenths / 10);
+  const totalCents = Math.floor(clamped / 10);
+  const cents = totalCents % 100;
+  const totalSeconds = Math.floor(totalCents / 100);
   const hours = Math.floor(totalSeconds / 3_600);
   const minutes = Math.floor((totalSeconds % 3_600) / 60);
   const seconds = totalSeconds % 60;
   const mm = String(minutes).padStart(2, "0");
   const ss = String(seconds).padStart(2, "0");
+  const cc = String(cents).padStart(2, "0");
   if (hours > 0) {
     const hh = String(hours).padStart(2, "0");
-    return `${hh}:${mm}:${ss}.${tenths}`;
+    return `${hh}:${mm}:${ss}.${cc}`;
   }
-  return `${mm}:${ss}.${tenths}`;
+  return `${mm}:${ss}.${cc}`;
 }
 
 /** Signed PnL rate as percent string, e.g. +12.4% / −3.1%. */

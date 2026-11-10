@@ -336,8 +336,8 @@ export function useLifeOptional(): LifeContextValue | null {
 }
 
 /**
- * Tenths-resolution countdown for the life chip only.
- * Local 100ms timer — does not re-render LifeProvider consumers.
+ * Centisecond countdown for life readouts (header chip, Home, etc.).
+ * Local rAF bucketed at 10ms — does not re-render LifeProvider consumers.
  */
 export function useLifeDisplayMs(enabled = true): number {
   const life = useLife();
@@ -351,8 +351,8 @@ export function useLifeDisplayMs(enabled = true): number {
     let lastBucket = -1;
     const tick = () => {
       const left = Math.max(0, deadlineStore.epochMs - Date.now());
-      // Update at most every 100ms (tenths of a second).
-      const bucket = Math.floor(left / 100);
+      // Update at most every 10ms (2 decimal places on seconds).
+      const bucket = Math.floor(left / 10);
       if (bucket !== lastBucket) {
         lastBucket = bucket;
         setMs(left);

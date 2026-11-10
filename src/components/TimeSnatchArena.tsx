@@ -8,6 +8,7 @@ import type { PlayerSeat } from "@/lib/timeSnatchChannel";
 import type { SnatchCommandResponse, SnatchMatchRow } from "@/lib/snatchApi";
 import {
   BANK_START,
+  COMMIT_TURN_MS,
   ROUNDS_TO_WIN,
   SNATCH_STAKE_T,
   VICTORY_BASE_MULT,
@@ -164,8 +165,12 @@ export function TimeSnatchArena({
 
   const [match, setMatch] = useState(initialMatch);
   const [commitStr, setCommitStr] = useState("10");
+  const [turnLeftMs, setTurnLeftMs] = useState<number>(COMMIT_TURN_MS);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const turnDeadlineRef = useRef<number>(0);
+  const autoCommitRef = useRef(false);
+  const onCommitRef = useRef<() => void>(() => {});
   const [phase, setPhase] = useState<CinemaPhase>("idle");
   const [reveal, setReveal] = useState<RevealPayload | null>(null);
   const [displayYou, setDisplayYou] = useState<number | null>(null);
@@ -243,6 +248,39 @@ export function TimeSnatchArena({
       setCommitStr(String(myBank));
     }
   }, [myBank, commitStr]);
+
+  // Reset per-turn timer when a new commit window opens.
+  useEffect(() => {
+    if (match.status !== "active" || phase !== "idle" || myPending) {
+      return;
+    }
+    autoCommitRef.current = false;
+    turnDeadlineRef.current = Date.now() + COMMIT_TURN_MS;
+    setTurnLeftMs(COMMIT_TURN_MS);
+    let raf = 0;
+    const tick = () => {
+      const left = Math.max(0, turnDeadlineRef.current - Date.now());
+      setTurnLeftMs(left);
+      if (left <= 0 && !autoCommitRef.current) {
+        autoCommitRef.current = true;
+        onCommitRef.current();
+        return;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [match.status, phase, myPending, match.roundNumber]);
+
+  const nudgeCommit = useCallback(
+    (delta: number) => {
+      if (busy || myPending || commitMax < 1) return;
+      const next = Math.min(commitMax, Math.max(1, commitVal + delta));
+      setCommitStr(String(next));
+      playSnatchSfx("tick");
+    },
+    [busy, myPending, commitMax, commitVal]
+  );
 
   const shake = useCallback(
     async (strength = 6) => {
@@ -450,6 +488,12 @@ export function TimeSnatchArena({
     runRevealCinema,
     bgm,
   ]);
+  onCommitRef.current = () => {
+    void onCommit();
+  };
+
+  const turnSec = (turnLeftMs / 1000).toFixed(1);
+  const turnUrgent = turnLeftMs <= 5_000;
 
   const won =
     match.status === "settled" &&
@@ -485,9 +529,9 @@ export function TimeSnatchArena({
         />
       ) : null}
 
-      <header className="relative z-[2] flex shrink-0 items-center justify-between gap-2 px-2.5 pb-1 pt-2">
+      <header className="relative z-[2] flex shrink-0 items-center justify-between gap-2 px-2.5 pb-0.5 pt-1.5">
         <div className="min-w-0">
-          <p className="font-display text-lg tracking-[0.08em] text-[color:var(--accent)]">
+          <p className="font-display text-base tracking-[0.08em] text-[color:var(--accent)]">
             {t("snatchTitle")}
           </p>
           <p className="truncate font-mono text-[9px] uppercase tracking-[0.12em] text-[color:var(--muted)]">
@@ -498,19 +542,19 @@ export function TimeSnatchArena({
           <p className="text-[8px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted)]">
             {t("snatchRound")}
           </p>
-          <p className="font-mono text-2xl leading-none tabular-nums text-[color:var(--ink)]">
+          <p className="font-mono text-xl leading-none tabular-nums text-[color:var(--ink)]">
             {Math.max(1, match.roundNumber)}
           </p>
         </div>
       </header>
 
-      <section className="relative z-[2] grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1.5 px-2.5 py-1.5">
+      <section className="relative z-[2] grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1.5 px-2.5 py-1">
         <WinPips wins={myWins} label={t("snatchYou")} you pulse={pipPulse} />
         <motion.div
           key={match.roundNumber}
           initial={{ scale: 0.7, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
-          className="flex h-9 w-9 items-center justify-center border border-[color:var(--accent)]/50 bg-[color:var(--accent)]/20 font-display text-sm tracking-widest text-[color:var(--accent)]"
+          className="flex h-8 w-8 items-center justify-center border border-[color:var(--accent)]/50 bg-[color:var(--accent)]/20 font-display text-sm tracking-widest text-[color:var(--accent)]"
         >
           VS
         </motion.div>
@@ -521,7 +565,7 @@ export function TimeSnatchArena({
         />
       </section>
 
-      <section className="relative z-[2] grid shrink-0 grid-cols-2 gap-2 px-2.5 pb-1">
+      <section className="relative z-[2] grid shrink-0 grid-cols-2 gap-2 px-2.5 pb-0.5">
         <BankMeter
           bank={myBank}
           label={t("snatchBankYou")}
@@ -530,7 +574,7 @@ export function TimeSnatchArena({
         <BankMeter bank={oppBank} label={t("snatchBankOpp")} />
       </section>
 
-      <p className="relative z-[2] shrink-0 truncate px-2.5 pb-1 text-[9px] text-[color:var(--muted)]">
+      <p className="relative z-[2] shrink-0 truncate px-2.5 pb-0.5 text-[9px] text-[color:var(--muted)]">
         {t("snatchPayoutFormula", {
           base: formatDurationSeconds(previewIfWin.baseVictory, locale),
           bonus: formatDurationSeconds(previewIfWin.bankBonus, locale),
@@ -538,48 +582,89 @@ export function TimeSnatchArena({
         })}
       </p>
 
-      <div className="relative z-[2] mt-auto flex min-h-0 flex-1 flex-col justify-end gap-1.5 px-2.5 pb-2">
+      <div className="relative z-[2] flex min-h-0 flex-1 flex-col gap-1.5 px-2.5 pb-2 pt-1">
         {match.status === "active" && phase === "idle" ? (
           <>
-            <motion.p
-              animate={{ opacity: [0.55, 1, 0.55] }}
-              transition={{ repeat: Infinity, duration: 1.6 }}
-              className="text-center text-[9px] font-semibold uppercase tracking-[0.18em] text-[color:var(--muted)]"
-            >
-              {myPending ? t("snatchCommitLocked") : t("snatchChooseCommit")}
-            </motion.p>
-            <label className="block">
-              <span className="text-[9px] uppercase tracking-[0.12em] text-[color:var(--muted)]">
-                {t("snatchCommitAmount")} 1–{commitMax}
-              </span>
-              <div className="mt-1 flex gap-1.5">
-                <input
-                  type="range"
-                  min={1}
-                  max={Math.max(1, commitMax)}
-                  step={1}
-                  value={commitVal}
-                  disabled={busy || myPending || commitMax < 1}
-                  onChange={(e) => {
-                    setCommitStr(e.target.value);
-                    playSnatchSfx("tick");
-                  }}
-                  className="min-w-0 flex-1 accent-[color:var(--accent)]"
-                />
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  max={commitMax}
-                  value={commitStr}
-                  disabled={busy || myPending || commitMax < 1}
-                  onChange={(e) => setCommitStr(e.target.value)}
-                  className="w-14 border border-[color:var(--line)] bg-black/40 px-1.5 py-1.5 font-mono text-sm text-[color:var(--ink)] outline-none focus:border-[color:var(--accent)]"
-                />
-              </div>
-            </label>
-            <div className="grid grid-cols-5 gap-1">
-              {[1, 5, 10, 25]
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted)]">
+                {myPending ? t("snatchCommitLocked") : t("snatchChooseCommit")}
+              </p>
+              {!myPending ? (
+                <p
+                  className={`font-mono text-sm tabular-nums ${
+                    turnUrgent
+                      ? "text-[color:var(--accent)]"
+                      : "text-[color:var(--fog)]"
+                  }`}
+                  aria-live="polite"
+                >
+                  {t("snatchTurnTimer", { sec: turnSec })}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={busy || myPending || commitVal <= 1}
+                onClick={() => nudgeCommit(-5)}
+                className="min-h-11 min-w-11 border border-[color:var(--line)] bg-black/35 font-mono text-xs text-[color:var(--fog)] disabled:opacity-40"
+              >
+                −5
+              </button>
+              <button
+                type="button"
+                disabled={busy || myPending || commitVal <= 1}
+                onClick={() => nudgeCommit(-1)}
+                className="min-h-11 min-w-11 border border-[color:var(--line)] bg-black/35 font-mono text-sm text-[color:var(--fog)] disabled:opacity-40"
+              >
+                −1
+              </button>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={commitMax}
+                value={commitStr}
+                disabled={busy || myPending || commitMax < 1}
+                onChange={(e) => setCommitStr(e.target.value)}
+                aria-label={t("snatchCommitAmount")}
+                className="min-h-11 min-w-0 flex-1 border border-[color:var(--line)] bg-black/45 px-2 text-center font-mono text-xl tabular-nums text-[color:var(--ink)] outline-none focus:border-[color:var(--accent)]"
+              />
+              <button
+                type="button"
+                disabled={busy || myPending || commitVal >= commitMax}
+                onClick={() => nudgeCommit(1)}
+                className="min-h-11 min-w-11 border border-[color:var(--line)] bg-black/35 font-mono text-sm text-[color:var(--fog)] disabled:opacity-40"
+              >
+                +1
+              </button>
+              <button
+                type="button"
+                disabled={busy || myPending || commitVal >= commitMax}
+                onClick={() => nudgeCommit(5)}
+                className="min-h-11 min-w-11 border border-[color:var(--line)] bg-black/35 font-mono text-xs text-[color:var(--fog)] disabled:opacity-40"
+              >
+                +5
+              </button>
+            </div>
+
+            <input
+              type="range"
+              min={1}
+              max={Math.max(1, commitMax)}
+              step={1}
+              value={commitVal}
+              disabled={busy || myPending || commitMax < 1}
+              onChange={(e) => {
+                setCommitStr(e.target.value);
+                playSnatchSfx("tick");
+              }}
+              className="w-full accent-[color:var(--accent)]"
+            />
+
+            <div className="grid grid-cols-6 gap-1">
+              {[1, 5, 10, 20, 50]
                 .filter((n) => n <= commitMax)
                 .map((n) => (
                   <button
@@ -590,7 +675,11 @@ export function TimeSnatchArena({
                       setCommitStr(String(n));
                       playSnatchSfx("tick");
                     }}
-                    className="min-h-8 border border-[color:var(--line)] bg-black/30 font-mono text-[11px] text-[color:var(--fog)] disabled:opacity-40"
+                    className={`min-h-10 font-mono text-[12px] disabled:opacity-40 ${
+                      commitVal === n
+                        ? "border border-[color:var(--accent)] bg-[color:var(--accent)]/25 text-[color:var(--accent)]"
+                        : "border border-[color:var(--line)] bg-black/30 text-[color:var(--fog)]"
+                    }`}
                   >
                     {n}
                   </button>
@@ -602,17 +691,18 @@ export function TimeSnatchArena({
                   setCommitStr(String(commitMax));
                   playSnatchSfx("tick");
                 }}
-                className="min-h-8 border border-[color:var(--accent)]/50 bg-[color:var(--accent)]/20 font-mono text-[10px] font-bold tracking-wide text-[color:var(--accent)] disabled:opacity-40"
+                className="min-h-10 border border-[color:var(--accent)]/50 bg-[color:var(--accent)]/20 font-mono text-[11px] font-bold tracking-wide text-[color:var(--accent)] disabled:opacity-40"
               >
                 MAX
               </button>
             </div>
+
             <motion.button
               type="button"
               disabled={busy || myPending || commitMax < 1}
               whileTap={{ scale: 0.96 }}
               onClick={() => void onCommit()}
-              className="btn-primary relative min-h-11 w-full overflow-hidden text-sm tracking-wide"
+              className="btn-primary relative mt-auto min-h-12 w-full overflow-hidden text-sm tracking-wide"
             >
               <motion.span
                 aria-hidden
@@ -629,7 +719,9 @@ export function TimeSnatchArena({
               </span>
             </motion.button>
           </>
-        ) : null}
+        ) : (
+          <div className="mt-auto" />
+        )}
 
         {error ? (
           <p className="text-center text-sm text-[color:var(--accent)]" role="alert">

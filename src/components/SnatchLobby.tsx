@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TimeSnatchArena } from "@/components/TimeSnatchArena";
 import { useI18n } from "@/components/I18nProvider";
-import { useLife } from "@/components/LifeProvider";
+import { useLife, useLifeDisplayMs } from "@/components/LifeProvider";
 import {
+  formatCountdownClock,
   formatDeltaSeconds,
   formatDurationSeconds,
 } from "@/lib/formatDuration";
@@ -97,6 +98,7 @@ function authHeaders(
 export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
   const { t, locale } = useI18n();
   const life = useLife();
+  const lifeDisplayMs = useLifeDisplayMs(life.ready && !life.isDead);
   const lifeRef = useRef(life);
   lifeRef.current = life;
   const [stakeT, setStakeT] = useState<number>(SNATCH_STAKE_T);
@@ -612,9 +614,9 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         >
           {formatDeltaSeconds(phase.deltaT, locale)}
         </p>
-        <p className="mt-2 text-sm text-[color:var(--fog)]">
+        <p className="mt-2 font-mono text-sm tabular-nums text-[color:var(--fog)]">
           {t("snatchLifeNow")}{" "}
-          {formatDurationSeconds(phase.remainingTimeT, locale)}
+          {formatCountdownClock(Math.max(0, phase.remainingTimeT * 1000))}
         </p>
         <button
           type="button"
@@ -724,12 +726,12 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
   );
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2.5 overflow-hidden">
+    <div className="flex h-full min-h-0 flex-col gap-1.5 overflow-hidden">
       <header className="shrink-0">
         <div className="flex items-end justify-between gap-2">
           <div className="min-w-0">
             <p className="eyebrow text-[color:var(--accent)]">ARENA</p>
-            <p className="font-display text-[2rem] leading-none tracking-[0.06em] text-[color:var(--ink)]">
+            <p className="font-display text-[1.75rem] leading-none tracking-[0.06em] text-[color:var(--ink)]">
               {t("snatchTitle")}
             </p>
           </div>
@@ -762,7 +764,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         </details>
       </header>
 
-      <section className="stake-mark relative shrink-0 overflow-hidden border border-[color:var(--accent)]/50 px-3 py-3">
+      <section className="stake-mark relative shrink-0 overflow-hidden border border-[color:var(--accent)]/50 px-3 py-2.5">
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_80%_0%,rgba(196,30,58,0.25),transparent_55%)]"
@@ -773,7 +775,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
             {t("snatchPot")} {formatDurationSeconds(session.stakeT * 2, locale)}
           </p>
         </div>
-        <p className="relative mt-1 font-display text-3xl tracking-[0.05em] text-[color:var(--accent)]">
+        <p className="relative mt-0.5 font-display text-2xl tracking-[0.05em] text-[color:var(--accent)]">
           {formatDurationSeconds(session.stakeT, locale)}
         </p>
 
@@ -857,7 +859,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
       </section>
 
       <section className="panel shrink-0 text-[12px]">
-        <div className="flex items-center justify-between gap-2 px-3 py-2">
+        <div className="flex items-center justify-between gap-2 px-3 py-1.5">
           <span className="text-[color:var(--fog)]">{t("snatchRemaining")}</span>
           <span
             className={`font-mono tabular-nums ${
@@ -866,13 +868,13 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
                 : "text-[color:var(--danger)]"
             }`}
           >
-            {formatDurationSeconds(session.remainingTimeT, locale)}
+            {formatCountdownClock(lifeDisplayMs)}
             <span className="ml-1 text-[10px] text-[color:var(--haze)]">
               {session.canAffordStake ? t("snatchAffordOk") : t("snatchTooLow")}
             </span>
           </span>
         </div>
-        <div className="flex items-center justify-between gap-2 border-t border-[color:var(--line)] px-3 py-2">
+        <div className="flex items-center justify-between gap-2 border-t border-[color:var(--line)] px-3 py-1.5">
           <span className="text-[color:var(--fog)]">{t("snatchAlive")}</span>
           <span
             className={
@@ -886,7 +888,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         </div>
       </section>
 
-      <div className="mt-auto flex shrink-0 flex-col gap-2 pb-1">
+      <div className="mt-1 flex shrink-0 flex-col gap-1.5 pb-1">
         {blocked ? (
           <div className="space-y-2 border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 px-3 py-2.5">
             <p className="text-[12px] text-[color:var(--danger)]">
