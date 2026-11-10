@@ -72,8 +72,16 @@ export async function POST(req: NextRequest) {
         baseVictory,
         bankBonus,
         bankKept,
+        insuranceRefundAT,
+        insuranceRefundBT,
       } = settleMockMatch(matchId);
       const bal = getMockBalance(SNATCH_DEMO_USER_ID);
+      const insuranceRefundT =
+        SNATCH_DEMO_USER_ID === match.playerA
+          ? insuranceRefundAT
+          : SNATCH_DEMO_USER_ID === match.playerB
+            ? insuranceRefundBT
+            : 0;
       return NextResponse.json({
         mode: "mock",
         match: toSnatchMatchRow(match),
@@ -86,6 +94,7 @@ export async function POST(req: NextRequest) {
         baseVictory,
         bankBonus,
         bankKept,
+        insuranceRefundT,
       } satisfies SnatchSettleResponse);
     } catch (err) {
       return NextResponse.json(

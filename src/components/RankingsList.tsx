@@ -9,7 +9,6 @@ export type RankingsListProps = {
   highlightUserId?: string;
   /** Overlay for the highlighted player (client prestige). */
   highlightTitle?: string | null;
-  highlightWastedT?: number;
 };
 
 function changeLabel(change: number): string {
@@ -22,13 +21,12 @@ export function RankingsList({
   rankings,
   highlightUserId,
   highlightTitle,
-  highlightWastedT,
 }: RankingsListProps) {
   const { t, locale } = useI18n();
 
   if (rankings.length === 0) {
     return (
-      <p className="text-sm text-[color:var(--muted)]">{t("rankingsEmpty")}</p>
+      <p className="text-sm text-[color:var(--ink)]">{t("rankingsEmpty")}</p>
     );
   }
 
@@ -37,12 +35,7 @@ export function RankingsList({
       {rankings.map((row) => {
         const isYou =
           highlightUserId !== undefined && row.userId === highlightUserId;
-        const title = isYou
-          ? (highlightTitle ?? row.title)
-          : row.title;
-        const wasted = isYou
-          ? (highlightWastedT ?? row.wastedT ?? 0)
-          : (row.wastedT ?? 0);
+        const title = isYou ? (highlightTitle ?? row.title) : row.title;
         return (
           <li
             key={`${row.rank}-${row.userId}`}
@@ -54,19 +47,15 @@ export function RankingsList({
           >
             <div className="min-w-0">
               <div className="flex items-baseline gap-2">
-                <span className="font-mono text-xs tabular-nums text-[color:var(--muted)]">
+                <span className="font-mono text-xs tabular-nums text-[color:var(--ink)]/70">
                   #{row.rank}
                 </span>
                 <span className="truncate text-sm font-medium">
-                  {row.displayName}
-                  {isYou ? ` · ${t("rankingsYou")}` : ""}
+                  {isYou ? t("rankingsYou") : row.displayName}
                 </span>
               </div>
-              <p className="mt-0.5 truncate font-prestige text-[11px] text-[color:var(--muted)]">
+              <p className="mt-0.5 truncate font-prestige text-[11px] text-[color:var(--ink)]/75">
                 {title ? title : t("prestigeNoTitle")}
-                {wasted > 0
-                  ? ` · ${t("rankingsWasted")} ${formatDurationSeconds(wasted, locale)}`
-                  : ""}
               </p>
             </div>
             <div className="flex shrink-0 flex-col items-end gap-0.5 font-mono text-xs tabular-nums">
@@ -76,7 +65,7 @@ export function RankingsList({
                     ? "text-[color:var(--gain)]"
                     : row.rankChange < 0
                       ? "text-[color:var(--danger)]"
-                      : "text-[color:var(--muted)]"
+                      : "text-[color:var(--ink)]/70"
                 }
               >
                 {changeLabel(row.rankChange)}

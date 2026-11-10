@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useI18n } from "@/components/I18nProvider";
 import { useLife, useLifeDisplayMs } from "@/components/LifeProvider";
 import { useBgm } from "@/components/BgmProvider";
-import { RankingsList } from "@/components/RankingsList";
+import { RankingBoard, type RankingBoardKind } from "@/components/RankingBoard";
 import {
   formatCountdownClock,
   formatDurationMs,
@@ -17,6 +17,8 @@ import {
   MOCK_DEMO_USER_ID,
   mockRankings,
   mockSeedPrices,
+  mockSnatchOutsideTop100,
+  mockSnatchRankings,
   type MarketPriceRow,
   type RankingRow,
 } from "@/lib/mockMarket";
@@ -38,6 +40,11 @@ import {
   readPrestigeSnapshot,
   type PrestigeSnapshot,
 } from "@/lib/prestige";
+import {
+  getInventoryCount,
+  grantInventoryItem,
+  setInventoryCount,
+} from "@/lib/inventory";
 import { ASSET_IDS, type AssetId } from "@/lib/tradeAssets";
 
 function genreValueT(
@@ -83,8 +90,10 @@ export default function HomePage() {
     winningsT: 0,
   });
   const [realizedPnl, setRealizedPnl] = useState(0);
-  const [showRankings, setShowRankings] = useState(false);
   const [rankings, setRankings] = useState<RankingRow[]>([]);
+  const [snatchRankings, setSnatchRankings] = useState<RankingRow[]>([]);
+  const [snatchOutside, setSnatchOutside] = useState<RankingRow | null>(null);
+  const [rankingKind, setRankingKind] = useState<RankingBoardKind>("assets");
   const [prices, setPrices] = useState<MarketPriceRow[]>([]);
   const [rankingsMode, setRankingsMode] = useState<"mock" | "live" | null>(
     null
@@ -93,6 +102,7 @@ export default function HomePage() {
   const [rankingsLoading, setRankingsLoading] = useState(false);
   const [tradeConfirm, setTradeConfirm] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [insuranceCount, setInsuranceCount] = useState(0);
   const [prestige, setPrestige] = useState<PrestigeSnapshot>(() => ({
     owned: [],
     titleId: null,
@@ -105,6 +115,7 @@ export default function HomePage() {
   useEffect(() => {
     setTradeConfirm(readTradeConfirmEnabled());
     setPrestige(readPrestigeSnapshot());
+    setInsuranceCount(getInventoryCount("loss_insurance_30"));
   }, []);
 
   useEffect(() => {
@@ -150,7 +161,9 @@ export default function HomePage() {
     if (!result.ok) {
       // Keep Try Live usable when the server briefly restarts.
       setPrices(mockSeedPrices());
-      setRankings(mockRankings());
+      setRankings(mockRankings(Math.floor(life.remainingTimeT)));
+      setSnatchRankings(mockSnatchRankings(readSnatchStats().winningsT));
+      setSnatchOutside(mockSnatchOutsideTop100(readSnatchStats().winningsT));
       setRankingsMode("mock");
       setRankingsError(null);
       setRankingsLoading(false);
@@ -162,7 +175,15 @@ export default function HomePage() {
       rankings: RankingRow[];
     };
     setPrices(data.prices);
-    setRankings(data.rankings);
+    // Prefer a full mock top-100 board so the Home ranking frame feels real.
+    setRankings(
+      data.mode === "mock" || data.rankings.length < 20
+        ? mockRankings(Math.floor(life.remainingTimeT))
+        : data.rankings.slice(0, 100)
+    );
+    const wins = readSnatchStats().winningsT;
+    setSnatchRankings(mockSnatchRankings(wins));
+    setSnatchOutside(mockSnatchOutsideTop100(wins));
     setRankingsMode(data.mode);
     setRankingsLoading(false);
   }, [life.ready, life.remainingTimeT]);
@@ -220,20 +241,25 @@ export default function HomePage() {
   const winRate = decided > 0 ? snatch.wins / decided : 0;
 
   const highlightId =
-    rankingsMode === "mock"
+    rankingsMode === "mock" || rankingsMode == null
       ? MOCK_DEMO_USER_ID
-      : rankings.find((r) => r.displayName === "You")?.userId;
+      : rankings.find((r) => r.displayName === "You")?.userId ??
+        MOCK_DEMO_USER_ID;
+
+  const activeRankings =
+    rankingKind === "assets" ? rankings : snatchRankings;
+  const activeOutside = rankingKind === "snatch" ? snatchOutside : null;
 
   const langOptions: Locale[] = ["ja", "en"];
 
   return (
-    <div className="relative overflow-x-hidden px-4 py-6">
+    <div className="relative overflow-x-hidden px-4 pb-6 pt-4">
       <button
         type="button"
         aria-label={t("homeSettingsOpen")}
         aria-expanded={settingsOpen}
         onClick={() => setSettingsOpen(true)}
-        className="absolute right-3 top-5 z-20 flex h-11 w-11 items-center justify-center border border-[color:var(--line)] bg-[color:var(--surface-strong)] text-[color:var(--ink)] transition active:scale-95"
+        className="absolute right-3 top-3 z-20 flex h-10 w-10 items-center justify-center border border-[color:var(--line)] bg-[color:var(--surface-strong)] text-[color:var(--ink)] transition active:scale-95"
       >
         <svg
           aria-hidden
@@ -251,13 +277,13 @@ export default function HomePage() {
       </button>
 
       <section className="relative pr-12">
-        <p className="font-display text-7xl leading-[0.8] tracking-[0.08em] text-[color:var(--ink)]">
-          {t("brand")}
-        </p>
-        <div className="mt-4 flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-end gap-2">
+          <p className="font-display text-5xl leading-none tracking-[0.08em] text-[color:var(--ink)]">
+            {t("brand")}
+          </p>
           {prestige.titleId ? (
             <span
-              className="font-prestige px-2.5 py-1 text-[12px] font-semibold tracking-wide text-[color:var(--death-ink)]"
+              className="mb-1 font-prestige px-2 py-0.5 text-[11px] font-semibold tracking-wide text-[color:var(--death-ink)]"
               style={{
                 background:
                   getPrestigeItem(prestige.titleId)?.accent ?? "#c41e3a",
@@ -265,32 +291,28 @@ export default function HomePage() {
             >
               {t(getPrestigeItem(prestige.titleId)!.nameKey)}
             </span>
-          ) : (
-            <span className="font-prestige text-[12px] text-[color:var(--muted)]">
-              {t("prestigeNoTitle")}
-            </span>
-          )}
+          ) : null}
         </div>
-        <p className="eyebrow mt-5">{t("homeStatusTitle")}</p>
+        <p className="eyebrow mt-3">{t("homeStatusTitle")}</p>
       </section>
 
-      <section className="relative mt-5 grid grid-cols-2 gap-2.5">
-        <div className="panel px-3 py-3">
+      <section className="relative mt-2 grid grid-cols-2 gap-2">
+        <div className="panel px-2.5 py-2">
           <p className="eyebrow">{t("homeLivedLabel")}</p>
-          <p className="mt-2 font-mono text-lg tabular-nums text-[color:var(--ink)]">
+          <p className="mt-1 font-mono text-base tabular-nums text-[color:var(--ink)]">
             {life.ready
               ? formatDurationMs(livedMs, locale)
               : t("lifeSyncing")}
           </p>
         </div>
-        <div className="panel relative overflow-hidden px-3 py-3">
+        <div className="panel relative overflow-hidden px-2.5 py-2">
           <div
             aria-hidden
             className="pointer-events-none absolute inset-0 bg-[linear-gradient(135deg,rgba(196,30,58,0.1),transparent_60%)]"
           />
           <p className="eyebrow relative">{t("homeRemainingLabel")}</p>
           <p
-            className={`relative mt-2 font-mono text-lg tabular-nums ${
+            className={`relative mt-1 font-mono text-base tabular-nums ${
               life.isDead
                 ? "text-[color:var(--danger)]"
                 : "text-[color:var(--accent)]"
@@ -305,113 +327,106 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="panel relative mt-8">
-        <div className="panel-head flex items-center justify-between gap-2">
+      <section className="relative mt-3">
+        {rankingsLoading ? (
+          <p className="font-mono text-sm text-[color:var(--ink)]">
+            {t("investLoading")}
+          </p>
+        ) : rankingsError ? (
+          <p className="text-sm text-[color:var(--danger)]" role="alert">
+            {rankingsError}
+          </p>
+        ) : (
+          <RankingBoard
+            kind={rankingKind}
+            onKindChange={setRankingKind}
+            rankings={activeRankings}
+            outsideYou={activeOutside}
+            highlightUserId={highlightId}
+            highlightTitle={
+              prestige.titleId
+                ? t(getPrestigeItem(prestige.titleId)!.nameKey)
+                : null
+            }
+            viewportRows={10}
+          />
+        )}
+      </section>
+
+      <section className="panel relative mt-4">
+        <div className="flex items-center justify-between gap-2 border-b border-[color:var(--line)] px-2.5 py-1.5">
           <p className="eyebrow">{t("homePortfolioBoard")}</p>
-          <p className="font-mono text-[11px] tabular-nums text-[color:var(--gain)]">
-            {t("investHourlyIncome")} +
-            {formatDurationSeconds(incomeT, locale)}
+          <p className="font-mono text-[10px] tabular-nums text-[color:var(--gain)]">
+            +{formatDurationSeconds(incomeT, locale)}
+            <span className="ml-1 text-[color:var(--ink)]/70">/h</span>
           </p>
         </div>
-        <ul className="divide-y divide-[color:var(--line)]">
-          {assetRows.map((row) => {
-            const share = totalT > 0 ? row.value / totalT : 0;
-            return (
-              <li
-                key={row.key}
-                className="px-3 py-2.5"
-                style={{ background: row.wash }}
-              >
-                <div className="flex items-baseline justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="inline-block h-2.5 w-2.5 shrink-0"
-                      style={{ background: row.accent }}
-                      aria-hidden
-                    />
-                    <span className="text-sm font-medium text-[color:var(--ink)]">
-                      {t(row.key)}
-                    </span>
-                  </div>
-                  <span className="font-mono text-sm font-semibold tabular-nums text-[color:var(--ink)]">
-                    {formatDurationSeconds(row.value, locale)}
-                  </span>
-                </div>
-                <div className="mt-1.5 flex items-center gap-2">
-                  <div className="h-1.5 flex-1 overflow-hidden bg-[color:var(--line)]">
-                    <div
-                      className="h-full"
-                      style={{
-                        width: `${Math.min(100, share * 100)}%`,
-                        background: row.accent,
-                      }}
-                    />
-                  </div>
-                  <span className="w-12 shrink-0 text-right font-mono text-[10px] tabular-nums text-[color:var(--muted)]">
-                    {formatPnlRate(share).replace("+", "")}
-                  </span>
-                </div>
-              </li>
-            );
-          })}
+        <ul className="grid grid-cols-2 gap-px bg-[color:var(--line)]">
+          {assetRows.map((row) => (
+            <li
+              key={row.key}
+              className="flex items-baseline justify-between gap-1 bg-[color:var(--surface)] px-2 py-1.5"
+              style={{ background: row.wash }}
+            >
+              <span className="flex min-w-0 items-center gap-1 text-[11px] font-medium text-[color:var(--ink)]">
+                <span
+                  className="inline-block h-1.5 w-1.5 shrink-0"
+                  style={{ background: row.accent }}
+                  aria-hidden
+                />
+                <span className="truncate">{t(row.key)}</span>
+              </span>
+              <span className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-[color:var(--ink)]">
+                {formatDurationSeconds(row.value, locale)}
+              </span>
+            </li>
+          ))}
         </ul>
-        <div className="flex items-baseline justify-between gap-2 border-t border-[color:var(--line)] px-3 py-2.5">
-          <span className="text-sm font-semibold text-[color:var(--ink)]">
+        <div className="flex items-baseline justify-between gap-2 border-t border-[color:var(--line)] px-2.5 py-1.5">
+          <span className="text-[12px] font-semibold text-[color:var(--ink)]">
             {t("homeAssetTotal")}
           </span>
-          <span className="font-mono text-base font-semibold tabular-nums text-[color:var(--accent)]">
+          <span className="font-mono text-sm font-semibold tabular-nums text-[color:var(--accent)]">
             {formatDurationSeconds(totalT, locale)}
           </span>
         </div>
-        <p className="border-t border-[color:var(--line)] px-3 py-1.5 text-[10px] text-[color:var(--muted)]">
-          {t("homeIncomeHint")} · {t("homeShareOfTotal")}
-        </p>
       </section>
 
-      <section className="relative mt-8">
-        <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--muted)]">
+      <section className="relative mt-4">
+        <p className="text-[10px] uppercase tracking-[0.18em] text-[color:var(--ink)]/80">
           {t("homeAchievementsTitle")}
         </p>
-        <div className="mt-3 space-y-3">
-          <div className="border border-[color:var(--line)] bg-[color:var(--surface)] px-3 py-3">
-            <p className="text-xs font-semibold tracking-wide text-[color:var(--ink)]">
-              {t("navSnatch")}
+        <div className="mt-1.5 grid grid-cols-4 gap-1.5">
+          <div className="border border-[color:var(--line)] bg-[color:var(--surface)] px-1.5 py-1.5 text-center">
+            <p className="text-[9px] text-[color:var(--ink)]/75">
+              {t("homeSnatchWinnings")}
             </p>
-            <dl className="mt-2 grid grid-cols-3 gap-2 text-center">
-              <div>
-                <dt className="text-[10px] text-[color:var(--muted)]">
-                  {t("homeSnatchWinnings")}
-                </dt>
-                <dd className="mt-1 font-mono text-sm tabular-nums text-[color:var(--ink)]">
-                  {formatDurationSeconds(snatch.winningsT, locale, {
-                    signed: true,
-                  })}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-[10px] text-[color:var(--muted)]">
-                  {t("homeSnatchWins")}
-                </dt>
-                <dd className="mt-1 font-mono text-sm tabular-nums text-[color:var(--ink)]">
-                  {snatch.wins}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-[10px] text-[color:var(--muted)]">
-                  {t("homeSnatchWinRate")}
-                </dt>
-                <dd className="mt-1 font-mono text-sm tabular-nums text-[color:var(--ink)]">
-                  {formatPnlRate(winRate)}
-                </dd>
-              </div>
-            </dl>
+            <p className="mt-0.5 font-mono text-[11px] tabular-nums text-[color:var(--ink)]">
+              {formatDurationSeconds(snatch.winningsT, locale, { signed: true })}
+            </p>
           </div>
-          <div className="flex items-baseline justify-between gap-3 border border-[color:var(--line)] bg-[color:var(--surface)] px-3 py-3">
-            <p className="text-xs font-semibold tracking-wide text-[color:var(--ink)]">
+          <div className="border border-[color:var(--line)] bg-[color:var(--surface)] px-1.5 py-1.5 text-center">
+            <p className="text-[9px] text-[color:var(--ink)]/75">
+              {t("homeSnatchWins")}
+            </p>
+            <p className="mt-0.5 font-mono text-[11px] tabular-nums text-[color:var(--ink)]">
+              {snatch.wins}
+            </p>
+          </div>
+          <div className="border border-[color:var(--line)] bg-[color:var(--surface)] px-1.5 py-1.5 text-center">
+            <p className="text-[9px] text-[color:var(--ink)]/75">
+              {t("homeSnatchWinRate")}
+            </p>
+            <p className="mt-0.5 font-mono text-[11px] tabular-nums text-[color:var(--ink)]">
+              {formatPnlRate(winRate)}
+            </p>
+          </div>
+          <div className="border border-[color:var(--line)] bg-[color:var(--surface)] px-1.5 py-1.5 text-center">
+            <p className="text-[9px] text-[color:var(--ink)]/75">
               {t("homeInvestRealized")}
             </p>
             <p
-              className={`font-mono text-sm tabular-nums ${
+              className={`mt-0.5 font-mono text-[11px] tabular-nums ${
                 realizedPnl > 0
                   ? "text-[color:var(--gain)]"
                   : realizedPnl < 0
@@ -423,49 +438,6 @@ export default function HomePage() {
             </p>
           </div>
         </div>
-      </section>
-
-      <section className="relative mt-8">
-        <button
-          type="button"
-          onClick={() => {
-            const next = !showRankings;
-            setShowRankings(next);
-            if (next) void loadMarket();
-          }}
-          className="btn-steel w-full"
-        >
-          {showRankings ? t("homeHideRankings") : t("homeViewRankings")}
-        </button>
-
-        
-          {showRankings ? (
-            <div className="overflow-hidden">
-              <div className="mt-4">
-                {rankingsLoading ? (
-                  <p className="font-mono text-sm text-[color:var(--muted)]">
-                    {t("investLoading")}
-                  </p>
-                ) : rankingsError ? (
-                  <p className="text-sm text-[color:var(--danger)]" role="alert">
-                    {rankingsError}
-                  </p>
-                ) : (
-                  <RankingsList
-                    rankings={rankings}
-                    highlightUserId={highlightId}
-                    highlightTitle={
-                      prestige.titleId
-                        ? t(getPrestigeItem(prestige.titleId)!.nameKey)
-                        : null
-                    }
-                    highlightWastedT={prestige.wastedT}
-                  />
-                )}
-              </div>
-            </div>
-          ) : null}
-        
       </section>
 
       {settingsOpen ? (
@@ -604,6 +576,41 @@ export default function HomePage() {
                     </button>
                   );
                 })}
+              </div>
+            </div>
+
+            <div className="mt-5">
+              <p className="text-[11px] uppercase tracking-[0.16em] text-[color:var(--ink)]">
+                {t("homeSettingsInventory")}
+              </p>
+              <p className="mt-1 text-xs text-[color:var(--ink)]/75">
+                {t("homeSettingsInventoryHint")}
+              </p>
+              <p className="mt-2 font-mono text-sm tabular-nums text-[color:var(--accent)]">
+                {t("snatchInsurance")}{" "}
+                {t("snatchInsuranceCount", { count: insuranceCount })}
+              </p>
+              <div className="mt-2 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInsuranceCount(setInventoryCount("loss_insurance_30", 0));
+                  }}
+                  className="min-h-11 flex-1 border border-[color:var(--line)] text-sm font-semibold text-[color:var(--ink)]"
+                >
+                  {t("homeSettingsInsuranceZero")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInsuranceCount(
+                      grantInventoryItem("loss_insurance_30", 1)
+                    );
+                  }}
+                  className="min-h-11 flex-1 bg-[color:var(--accent)] text-sm font-semibold text-[color:var(--death-ink)]"
+                >
+                  {t("homeSettingsInsuranceGive")}
+                </button>
               </div>
             </div>
 

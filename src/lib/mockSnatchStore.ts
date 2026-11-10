@@ -3,6 +3,7 @@
  * Commit-duel: 100-point banks, first to 3 round wins.
  */
 
+import { settleLossInsuranceRefundT } from "@/lib/inventory";
 import {
   BANK_START,
   SNATCH_STAKE_T,
@@ -51,6 +52,13 @@ export type MockSnatchMatch = {
   lastCommitA: number | null;
   lastCommitB: number | null;
   lastResult: RoundResult | null;
+  /** Seat A armed 敗北30%保証 at lock-in (consume already done client-side). */
+  insuranceArmedA: boolean;
+  /** Seat B (rare for mock bot). */
+  insuranceArmedB: boolean;
+  /** Refund applied on settle for A (life-seconds). */
+  insuranceRefundAT: number;
+  insuranceRefundBT: number;
 };
 
 type MockSnatchGlobals = {
@@ -217,6 +225,10 @@ export function createMockMatch(
     endsAtMs: null,
     winnerId: null,
     isBotB: false,
+    insuranceArmedA: false,
+    insuranceArmedB: false,
+    insuranceRefundAT: 0,
+    insuranceRefundBT: 0,
   };
   matches.set(id, match);
   roomIndex.set(roomCode, id);
@@ -312,6 +324,20 @@ export function lockBothMockStakes(matchId: string): MockSnatchMatch {
   return getMockMatch(matchId)!;
 }
 
+/** Mark loss-insurance as armed for a seat (consume already done client-side). */
+export function armMockInsurance(
+  matchId: string,
+  playerId: string,
+  armed: boolean
+): MockSnatchMatch {
+  const match = getMockMatch(matchId);
+  if (!match) throw new Error("match not found");
+  if (match.playerA === playerId) match.insuranceArmedA = Boolean(armed);
+  else if (match.playerB === playerId) match.insuranceArmedB = Boolean(armed);
+  else throw new Error("user is not a player in match");
+  return match;
+}
+
 export function settleMockMatch(matchId: string): {
   match: MockSnatchMatch;
   outcome: MatchOutcome;
@@ -322,6 +348,8 @@ export function settleMockMatch(matchId: string): {
   baseVictory: number;
   bankBonus: number;
   bankKept: number;
+  insuranceRefundAT: number;
+  insuranceRefundBT: number;
 } {
   const match = getMockMatch(matchId);
   if (!match) throw new Error("match not found");
@@ -336,6 +364,8 @@ export function settleMockMatch(matchId: string): {
   if (match.status === "settled") {
     const outcome = outcomeFromWinner();
     const payout = lifePayoutT(outcome, match.stakeT, match.bankA, match.bankB);
+    const refundA = match.insuranceRefundAT || 0;
+    const refundB = match.insuranceRefundBT || 0;
     return {
       match,
       outcome,
@@ -345,9 +375,11 @@ export function settleMockMatch(matchId: string): {
       baseVictory: payout.baseVictory,
       bankBonus: payout.bankBonus,
       bankKept: payout.bankKept,
+      insuranceRefundAT: refundA,
+      insuranceRefundBT: refundB,
       deltaTFor: (userId) => {
-        if (userId === match.playerA) return payout.toA;
-        if (userId === match.playerB) return payout.toB;
+        if (userId === match.playerA) return payout.toA + refundA;
+        if (userId === match.playerB) return payout.toB + refundB;
         return 0;
       },
     };
@@ -372,12 +404,32 @@ export function settleMockMatch(matchId: string): {
   }
 
   const payout = lifePayoutT(outcome, match.stakeT, match.bankA, match.bankB);
+  const refundA = settleLossInsuranceRefundT({
+    lost: outcome === "b",
+    insuranceArmed: match.insuranceArmedA,
+    stakeT: match.stakeT,
+  });
+  const refundB = settleLossInsuranceRefundT({
+    lost: outcome === "a",
+    insuranceArmed: match.insuranceArmedB,
+    stakeT: match.stakeT,
+  });
+  match.insuranceRefundAT = refundA;
+  match.insuranceRefundBT = refundB;
 
   const balA = getMockBalance(match.playerA);
-  setMockBalance(match.playerA, balA.remainingTimeT + payout.toA, false);
+  setMockBalance(
+    match.playerA,
+    balA.remainingTimeT + payout.toA + refundA,
+    false
+  );
   if (match.playerB) {
     const balB = getMockBalance(match.playerB);
-    setMockBalance(match.playerB, balB.remainingTimeT + payout.toB, false);
+    setMockBalance(
+      match.playerB,
+      balB.remainingTimeT + payout.toB + refundB,
+      false
+    );
   }
 
   match.status = "settled";
@@ -393,9 +445,11 @@ export function settleMockMatch(matchId: string): {
     baseVictory: payout.baseVictory,
     bankBonus: payout.bankBonus,
     bankKept: payout.bankKept,
+    insuranceRefundAT: refundA,
+    insuranceRefundBT: refundB,
     deltaTFor: (userId) => {
-      if (userId === match.playerA) return payout.toA;
-      if (userId === match.playerB) return payout.toB;
+      if (userId === match.playerA) return payout.toA + refundA;
+      if (userId === match.playerB) return payout.toB + refundB;
       return 0;
     },
   };

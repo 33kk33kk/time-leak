@@ -31,6 +31,11 @@ import {
   getPrestigeItem,
   readPrestigeSnapshot,
 } from "@/lib/prestige";
+import {
+  consumeInventoryItem,
+  getInventoryCount,
+  lossInsuranceRefundT,
+} from "@/lib/inventory";
 
 const STAKE_PRESET_KEYS = [
   "snatchStakePreset10",
@@ -74,6 +79,8 @@ type Phase =
       seat: PlayerSeat;
       userId: string;
       mode: "mock" | "live";
+      /** 敗北30%保証 armed for this match (consumed at lock-in). */
+      insuranceArmed: boolean;
     }
   | {
       kind: "result";
@@ -81,6 +88,7 @@ type Phase =
       outcome: "win" | "lose" | "draw";
       deltaT: number;
       remainingTimeT: number;
+      insuranceRefundT?: number;
     };
 
 function authHeaders(
@@ -115,6 +123,15 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
   const [vipActive, setVipActive] = useState(false);
   const [titleLabel, setTitleLabel] = useState<string | null>(null);
   const [vipPrefOn, setVipPrefOn] = useState(false);
+  const [insuranceCount, setInsuranceCount] = useState(() =>
+    typeof window !== "undefined"
+      ? getInventoryCount("loss_insurance_30")
+      : 1
+  );
+  const [insuranceWanted, setInsuranceWanted] = useState(false);
+  const insuranceWantedRef = useRef(false);
+  /** Armed for the current match after consume-at-lock-in. */
+  const insuranceArmedRef = useRef(false);
   /** Whole seconds — avoid reloading lobby on every rAF tick. */
   const lifeSeconds = Math.floor(life.remainingTimeT);
 
@@ -177,10 +194,50 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
     const item = snap.titleId ? getPrestigeItem(snap.titleId) : null;
     setTitleLabel(item ? t(item.nameKey) : null);
     setVipPrefOn(snap.hasVipPass && snap.vipPref);
+    const count = getInventoryCount("loss_insurance_30");
+    setInsuranceCount(count);
+    if (count < 1) setInsuranceWanted(false);
   }, [t, life.flash]);
+
+  const refreshInsuranceCount = useCallback(() => {
+    const count = getInventoryCount("loss_insurance_30");
+    setInsuranceCount(count);
+    if (count < 1) setInsuranceWanted(false);
+  }, []);
+
+  /**
+   * Consume 1 insurance at match lock-in when lobby toggle was ON.
+   * Win/draw: already spent; loss: 30% stake refund applied on settle.
+   * Returns whether this match is armed (also mirrored on arena phase + server).
+   */
+  const armInsuranceIfWanted = useCallback((): boolean => {
+    if (!insuranceWantedRef.current) {
+      insuranceArmedRef.current = false;
+      return false;
+    }
+    if (getInventoryCount("loss_insurance_30") < 1) {
+      insuranceWantedRef.current = false;
+      setInsuranceWanted(false);
+      insuranceArmedRef.current = false;
+      refreshInsuranceCount();
+      return false;
+    }
+    if (!consumeInventoryItem("loss_insurance_30")) {
+      insuranceArmedRef.current = false;
+      refreshInsuranceCount();
+      return false;
+    }
+    insuranceArmedRef.current = true;
+    insuranceWantedRef.current = false;
+    setInsuranceWanted(false);
+    refreshInsuranceCount();
+    return true;
+  }, [refreshInsuranceCount]);
 
   const loadSession = useCallback(async () => {
     setPhase({ kind: "loading" });
+    refreshInsuranceCount();
+    insuranceArmedRef.current = false;
     const snap = lifeRef.current;
     const prestige = readPrestigeSnapshot();
     const chosen = stakeRef.current;
@@ -236,12 +293,20 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         note: "Offline mock lobby — server unreachable.",
       });
     }
-  }, [accessToken]);
+  }, [accessToken, refreshInsuranceCount]);
 
   useEffect(() => {
     if (!life.ready) return;
     void loadSession();
   }, [life.ready, loadSession]);
+
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState === "visible") refreshInsuranceCount();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, [refreshInsuranceCount]);
 
   // Soft-update mock eligibility from durable life without remounting lobby.
   useEffect(() => {
@@ -319,7 +384,11 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
   }, [life, t]);
 
   const enterFromMatch = useCallback(
-    (data: SnatchMatchResponse, session: SnatchSessionResponse) => {
+    (
+      data: SnatchMatchResponse,
+      session: SnatchSessionResponse,
+      insuranceArmed: boolean = false
+    ) => {
       const local = Math.floor(life.remainingTimeT);
       const delta = data.remainingTimeT - local;
       // Instant chip update when create/queue auto-locks stake (or live sync drift).
@@ -343,6 +412,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
       };
 
       if (data.readyForArena && data.match.status === "active") {
+        insuranceArmedRef.current = insuranceArmed;
         setPhase({
           kind: "arena",
           session: nextSession,
@@ -350,6 +420,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
           seat: data.seat,
           userId: data.userId,
           mode: data.mode,
+          insuranceArmed,
         });
         return;
       }
@@ -424,8 +495,14 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
     const session = current.session;
     const stake = stakeRef.current;
 
+    // Consume + arm before create/queue so the match is flagged server-side.
+    const insuranceArmed = armInsuranceIfWanted();
+
     // Prefer open queue (human-first when available).
-    let data = await postMatch("/api/snatch/queue", { stakeT: stake });
+    let data = await postMatch("/api/snatch/queue", {
+      stakeT: stake,
+      insuranceArmed,
+    });
 
     const ready =
       data &&
@@ -434,7 +511,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         (data.match.playerB != null && data.match.status !== "waiting"));
 
     if (ready && data) {
-      enterFromMatch(data, session);
+      enterFromMatch(data, session, insuranceArmed);
       setBusy(false);
       return;
     }
@@ -448,9 +525,10 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
     data = await postMatch("/api/snatch/create", {
       simulateOpponent: true,
       stakeT: stake,
+      insuranceArmed,
     });
     if (data) {
-      enterFromMatch(data, session);
+      enterFromMatch(data, session, insuranceArmed);
     } else {
       setPhase({ kind: "lobby", session });
       setFlash(t("snatchMatchFailed"));
@@ -478,6 +556,8 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
     }
 
     if (data.readyForArena || data.match.status === "active") {
+      const insuranceArmed = armInsuranceIfWanted();
+      insuranceArmedRef.current = insuranceArmed;
       setPhase({
         kind: "arena",
         session: {
@@ -489,6 +569,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         seat: data.seat,
         userId: data.userId,
         mode: data.mode,
+        insuranceArmed,
       });
       return;
     }
@@ -519,43 +600,78 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
       baseVictory?: number;
       bankBonus?: number;
       bankKept?: number;
+      insuranceRefundT?: number;
+      remainingTimeT?: number;
     }) => {
-      setPhase((prev) => {
-        if (prev.kind !== "arena") return prev;
-        const stake = prev.match.stakeT;
-        const postLock = prev.session.remainingTimeT;
-        const matchOutcome: MatchOutcome =
-          info.outcome === "a" || info.outcome === "b" || info.outcome === "draw"
-            ? info.outcome
-            : "draw";
-        const payout = lifePayoutT(
-          matchOutcome,
-          stake,
-          info.bankA,
-          info.bankB
-        );
-        const chipDelta =
-          prev.seat === "a" ? payout.toA : prev.seat === "b" ? payout.toB : 0;
-        // Net vs pre-match (stake already deducted at lock):
-        // lifeWon is absolute return from pot; net = lifeWon - stake.
-        const netDelta = chipDelta - stake;
-        let outcome: "win" | "lose" | "draw" = "draw";
-        if (matchOutcome === "draw") outcome = "draw";
-        else if (matchOutcome === prev.seat) outcome = "win";
-        else outcome = "lose";
+      // Compute outside setState — Strict Mode double-invokes updaters and
+      // previously cleared insuranceArmedRef before the kept update ran.
+      const prev = phaseRef.current;
+      if (prev.kind !== "arena") return;
 
-        const remainingTimeT = postLock + chipDelta;
-        if (chipDelta !== 0) {
-          queueMicrotask(() => life.adjustLifeSeconds(chipDelta));
-        }
-        recordSnatchOutcome(outcome, netDelta);
-        return {
-          kind: "result",
-          session: prev.session,
-          outcome,
-          deltaT: netDelta,
-          remainingTimeT,
-        };
+      const stake = prev.match.stakeT;
+      const postLock = prev.session.remainingTimeT;
+      const matchOutcome: MatchOutcome =
+        info.outcome === "a" || info.outcome === "b" || info.outcome === "draw"
+          ? info.outcome
+          : "draw";
+      const payout = lifePayoutT(
+        matchOutcome,
+        stake,
+        info.bankA,
+        info.bankB
+      );
+      let chipDelta =
+        prev.seat === "a" ? payout.toA : prev.seat === "b" ? payout.toB : 0;
+      let outcome: "win" | "lose" | "draw" = "draw";
+      if (matchOutcome === "draw") outcome = "draw";
+      else if (matchOutcome === prev.seat) outcome = "win";
+      else outcome = "lose";
+
+      const armed =
+        prev.insuranceArmed || insuranceArmedRef.current === true;
+      insuranceArmedRef.current = false;
+
+      let insuranceRefundT = 0;
+      if (
+        typeof info.insuranceRefundT === "number" &&
+        info.insuranceRefundT > 0
+      ) {
+        insuranceRefundT = Math.floor(info.insuranceRefundT);
+      } else if (outcome === "lose" && armed) {
+        insuranceRefundT = lossInsuranceRefundT(stake);
+      }
+      if (insuranceRefundT > 0) chipDelta += insuranceRefundT;
+
+      // Net vs pre-match (stake already deducted at lock).
+      const netDelta = chipDelta - stake;
+      const remainingTimeT =
+        typeof info.remainingTimeT === "number" &&
+        Number.isFinite(info.remainingTimeT)
+          ? Math.floor(info.remainingTimeT)
+          : postLock + chipDelta;
+
+      // Prefer absolute settle balance (mock already applied payout + insurance).
+      if (
+        typeof info.remainingTimeT === "number" &&
+        Number.isFinite(info.remainingTimeT)
+      ) {
+        life.syncFromServer({
+          remainingTimeT: Math.floor(info.remainingTimeT),
+          mode: prev.mode,
+        });
+      } else if (chipDelta !== 0) {
+        life.adjustLifeSeconds(chipDelta);
+      }
+
+      recordSnatchOutcome(outcome, netDelta);
+      setPhase({
+        kind: "result",
+        session: prev.session,
+        outcome,
+        deltaT: netDelta,
+        remainingTimeT,
+        insuranceRefundT:
+          insuranceRefundT > 0 ? insuranceRefundT : undefined,
       });
     },
     [life]
@@ -614,6 +730,13 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         >
           {formatDeltaSeconds(phase.deltaT, locale)}
         </p>
+        {phase.insuranceRefundT != null && phase.insuranceRefundT > 0 ? (
+          <p className="mt-1 font-mono text-sm tabular-nums text-[color:var(--gain)]">
+            {t("snatchInsuranceRefund", {
+              amount: formatDurationSeconds(phase.insuranceRefundT, locale),
+            })}
+          </p>
+        ) : null}
         <p className="mt-2 font-mono text-sm tabular-nums text-[color:var(--fog)]">
           {t("snatchLifeNow")}{" "}
           {formatCountdownClock(Math.max(0, phase.remainingTimeT * 1000))}
@@ -637,6 +760,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         userId={phase.userId}
         seat={phase.seat}
         stakeT={phase.match.stakeT}
+        insuranceArmed={phase.insuranceArmed}
         onSettled={onSettled}
         onReturnToLobby={() => void loadSession()}
       />
@@ -856,6 +980,66 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
             </button>
           </div>
         ) : null}
+      </section>
+
+      <section className="shrink-0">
+        <button
+          type="button"
+          data-testid="snatch-insurance-toggle"
+          disabled={busy || insuranceCount < 1}
+          aria-pressed={insuranceWanted && insuranceCount >= 1}
+          aria-disabled={insuranceCount < 1}
+          onClick={() => {
+            if (insuranceCount < 1) return;
+            const next = !insuranceWanted;
+            insuranceWantedRef.current = next;
+            setInsuranceWanted(next);
+          }}
+          className={`group relative flex w-full min-h-11 items-center justify-between gap-2 overflow-hidden border px-3 py-2 text-left transition active:scale-[0.98] disabled:cursor-not-allowed disabled:active:scale-100 ${
+            insuranceCount < 1
+              ? "border-[color:var(--line)] bg-[color:var(--steel)]/40 opacity-45"
+              : insuranceWanted
+                ? "border-[color:var(--accent)] bg-[color:var(--accent)] text-[color:var(--death-ink)] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12)]"
+                : "border-[color:var(--ink)]/35 bg-[color:var(--surface)] text-[color:var(--ink)]"
+          }`}
+        >
+          <span
+            aria-hidden
+            className={`pointer-events-none absolute inset-0 opacity-0 transition group-active:opacity-100 ${
+              insuranceCount < 1
+                ? ""
+                : "bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.22),transparent_55%)]"
+            }`}
+          />
+          <span className="relative min-w-0">
+            <span className="block text-[13px] font-semibold tracking-wide">
+              {t("snatchInsurance")}
+            </span>
+            <span
+              className={`mt-0.5 block text-[11px] leading-snug ${
+                insuranceWanted && insuranceCount >= 1
+                  ? "text-[color:var(--death-ink)]/85"
+                  : "text-[color:var(--ink)]/85"
+              }`}
+            >
+              {insuranceCount < 1
+                ? t("snatchInsuranceNone")
+                : t("snatchInsuranceHint")}
+            </span>
+          </span>
+          <span className="relative flex shrink-0 flex-col items-end gap-0.5">
+            <span className="font-mono text-[12px] font-bold tabular-nums">
+              {t("snatchInsuranceCount", { count: insuranceCount })}
+            </span>
+            <span className="text-[11px] font-bold tracking-wide">
+              {insuranceCount < 1
+                ? t("snatchInsuranceOff")
+                : insuranceWanted
+                  ? t("snatchInsuranceOn")
+                  : t("snatchInsuranceOff")}
+            </span>
+          </span>
+        </button>
       </section>
 
       <section className="panel shrink-0 text-[12px]">

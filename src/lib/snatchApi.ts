@@ -89,6 +89,8 @@ export type SnatchSettleResponse = {
   baseVictory?: number;
   bankBonus?: number;
   bankKept?: number;
+  /** 敗北30%保証 refund credited on this settle (0 if none). */
+  insuranceRefundT?: number;
 };
 
 export type SnatchCreateBody = {

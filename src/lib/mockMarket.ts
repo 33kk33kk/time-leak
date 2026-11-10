@@ -75,61 +75,126 @@ export function mockSeedTradeState(): TradeState {
   };
 }
 
-/** Static leaderboard for mock mode (you sit at rank 4 conceptually). */
-export function mockRankings(): RankingRow[] {
+const MOCK_NAMES = [
+  "Hourglass Queen",
+  "Bleed Rate",
+  "Second Thief",
+  "Last Tick",
+  "Chronos Fox",
+  "砂時計",
+  "秒針の狼",
+  "Night Drain",
+  "Vault Pulse",
+  "赤砂",
+  "Tick Baron",
+  "寿命屋",
+  "Glass Debt",
+  "Midnight Yield",
+  "影の利息",
+] as const;
+
+const MOCK_TITLES = ["時間王", "秒の貴族", "時間泥棒", "砂の侯爵", null] as const;
+
+function mockName(i: number): string {
+  return MOCK_NAMES[i % MOCK_NAMES.length] + (i >= MOCK_NAMES.length ? ` ${i}` : "");
+}
+
+function mockTitle(i: number): string | null {
+  return MOCK_TITLES[i % MOCK_TITLES.length] ?? null;
+}
+
+/** Top-100 総資産 leaderboard (you near top by default). */
+export function mockRankings(youAssetsT?: number): RankingRow[] {
   const seed = mockSeedTradeState();
   let portfolio = seed.remainingTimeT;
   for (const id of ASSET_IDS) {
     portfolio += (seed.holdings[id] ?? 0) * MOCK_BASE_PRICES[id];
   }
-  return [
-    {
-      rank: 1,
-      userId: "00000000-0000-4000-8000-0000000000a1",
-      displayName: "Hourglass Queen",
-      totalAssetsT: 512_000,
-      rankChange: 1,
-      title: "時間王",
-      wastedT: 86_400,
-    },
-    {
-      rank: 2,
-      userId: "00000000-0000-4000-8000-0000000000a2",
-      displayName: "Bleed Rate",
-      totalAssetsT: 401_200,
-      rankChange: -1,
-      title: "浪費家",
-      wastedT: 14_400,
-    },
-    {
-      rank: 3,
-      userId: "00000000-0000-4000-8000-0000000000a3",
-      displayName: "Second Thief",
-      totalAssetsT: 288_640,
-      rankChange: 2,
-      title: "時間泥棒",
-      wastedT: 7_200,
-    },
-    {
-      rank: 4,
-      userId: MOCK_DEMO_USER_ID,
-      displayName: "You (demo)",
-      totalAssetsT: Math.floor(portfolio),
-      rankChange: 0,
-      // Client overlays equipped title + wasted for "you".
-      title: null,
-      wastedT: 0,
-    },
-    {
-      rank: 5,
-      userId: "00000000-0000-4000-8000-0000000000a5",
-      displayName: "Last Tick",
-      totalAssetsT: 41_000,
-      rankChange: -2,
-      title: null,
-      wastedT: 600,
-    },
-  ];
+  const youValue = Math.floor(
+    youAssetsT != null && Number.isFinite(youAssetsT) ? youAssetsT : portfolio
+  );
+
+  const others: RankingRow[] = [];
+  for (let i = 0; i < 99; i++) {
+    const rankHint = i + 1;
+    // Spread wealth above/below the demo player.
+    const totalAssetsT = Math.max(
+      3_600,
+      Math.floor(620_000 - i * 5_450 + ((i * 97) % 3_100))
+    );
+    others.push({
+      rank: 0,
+      userId: `00000000-0000-4000-8000-${(0xa100 + i).toString(16).padStart(12, "0")}`,
+      displayName: mockName(i),
+      totalAssetsT,
+      rankChange: ((i * 3) % 7) - 3,
+      title: mockTitle(i),
+    });
+    void rankHint;
+  }
+
+  const youRow: RankingRow = {
+    rank: 0,
+    userId: MOCK_DEMO_USER_ID,
+    displayName: "自分",
+    totalAssetsT: youValue,
+    rankChange: 0,
+    title: null,
+  };
+
+  const merged = [...others, youRow].sort((a, b) => {
+    if (b.totalAssetsT !== a.totalAssetsT) return b.totalAssetsT - a.totalAssetsT;
+    return a.userId.localeCompare(b.userId);
+  });
+  return merged.slice(0, 100).map((row, idx) => ({ ...row, rank: idx + 1 }));
+}
+
+/** Top-100 Time Snatch leaderboard by lifetime net winnings. */
+export function mockSnatchRankings(youWinningsT: number = 0): RankingRow[] {
+  const others: RankingRow[] = [];
+  for (let i = 0; i < 99; i++) {
+    const totalAssetsT = Math.max(
+      -18_000,
+      Math.floor(96_000 - i * 1_150 + ((i * 53) % 900))
+    );
+    others.push({
+      rank: 0,
+      userId: `00000000-0000-4000-8000-${(0xb100 + i).toString(16).padStart(12, "0")}`,
+      displayName: mockName(i + 3),
+      totalAssetsT,
+      rankChange: ((i * 5) % 7) - 3,
+      title: mockTitle(i + 1),
+    });
+  }
+  const youRow: RankingRow = {
+    rank: 0,
+    userId: MOCK_DEMO_USER_ID,
+    displayName: "自分",
+    totalAssetsT: Math.floor(youWinningsT),
+    rankChange: 0,
+    title: null,
+  };
+  const merged = [...others, youRow].sort((a, b) => {
+    if (b.totalAssetsT !== a.totalAssetsT) return b.totalAssetsT - a.totalAssetsT;
+    return a.userId.localeCompare(b.userId);
+  });
+  return merged.slice(0, 100).map((row, idx) => ({ ...row, rank: idx + 1 }));
+}
+
+/** Your absolute snatch rank when outside the published top-100 board. */
+export function mockSnatchOutsideTop100(
+  youWinningsT: number
+): RankingRow | null {
+  // Demo: if winnings are deeply negative, place beyond 100.
+  if (youWinningsT > -50_000) return null;
+  return {
+    rank: 128,
+    userId: MOCK_DEMO_USER_ID,
+    displayName: "自分",
+    totalAssetsT: Math.floor(youWinningsT),
+    rankChange: -4,
+    title: null,
+  };
 }
 
 /** One soft GBM tick per asset (same presets as the ranking batch). */
