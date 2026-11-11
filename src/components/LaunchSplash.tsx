@@ -5,8 +5,8 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 
 /** Brand hold, then soft dissolve into gate/home. */
-const HOLD_MS = 2500;
-const FADE_MS = 3000;
+const HOLD_MS = 2800;
+const FADE_MS = 3500;
 
 /**
  * Cold-start splash: TIME as hero brand signal, then soft-crossfades into
