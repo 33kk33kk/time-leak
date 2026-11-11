@@ -227,7 +227,9 @@ export function TimeSnatchArena({
   const [phase, setPhase] = useState<CinemaPhase>("idle");
   const [reveal, setReveal] = useState<RevealPayload | null>(null);
   const [displayYou, setDisplayYou] = useState<number | null>(null);
-  const [displayOpp, setDisplayOpp] = useState<number | null>(null);
+  /** Opp hand: ones first, then tens (null tens = still hidden). */
+  const [oppOnes, setOppOnes] = useState<number | null>(null);
+  const [oppTens, setOppTens] = useState<number | null>(null);
   const [suspenseTick, setSuspenseTick] = useState(0);
   const [lifeHitSide, setLifeHitSide] = useState<"you" | "opp" | null>(null);
   const settledRef = useRef(false);
@@ -378,7 +380,8 @@ export function TimeSnatchArena({
       cinemaLock.current = true;
       setReveal(payload);
       setDisplayYou(null);
-      setDisplayOpp(null);
+      setOppOnes(null);
+      setOppTens(null);
       setLifeHitSide(null);
 
       setPhase("locking");
@@ -410,11 +413,20 @@ export function TimeSnatchArena({
       // Longer tension — your hand is locked, opp still unknown.
       await sleep(920);
       playSnatchSfx("heartbeat");
-      await sleep(380);
-      setDisplayOpp(seat === "a" ? payload.commitB : payload.commitA);
+      await sleep(420);
+      const oppCommit =
+        seat === "a" ? payload.commitB : payload.commitA;
+      const ones = ((Math.floor(oppCommit) % 10) + 10) % 10;
+      const tens = Math.floor(Math.max(0, Math.floor(oppCommit)) / 10);
+      // Ones digit first, then tens — longer hold between.
+      setOppOnes(ones);
+      playSnatchSfx("tick");
+      await shake(6);
+      await sleep(1100);
+      setOppTens(tens);
       playSnatchSfx("slam");
       await shake(12);
-      await sleep(520);
+      await sleep(720);
 
       setPhase("compare");
       playSnatchSfx("compare");
@@ -471,7 +483,8 @@ export function TimeSnatchArena({
       setPhase("idle");
       setReveal(null);
       setDisplayYou(null);
-      setDisplayOpp(null);
+      setOppOnes(null);
+      setOppTens(null);
       cinemaLock.current = false;
 
       if (!payload.matchOver) return;
@@ -1035,7 +1048,7 @@ export function TimeSnatchArena({
                   VS
                 </motion.p>
                 <motion.div
-                  key={`opp-${displayOpp ?? "q"}`}
+                  key={`opp-${oppOnes ?? "q"}-${oppTens ?? "h"}`}
                   initial={{ scale: 2.2, y: -56, opacity: 0, rotate: 6 }}
                   animate={{ scale: 1, y: 0, opacity: 1, rotate: 0 }}
                   transition={{
@@ -1049,8 +1062,38 @@ export function TimeSnatchArena({
                   <p className="text-[10px] uppercase tracking-[0.18em] text-[color:var(--muted)]">
                     {t("snatchOppB")}
                   </p>
-                  <p className="mt-1 font-display text-6xl tabular-nums text-[color:var(--ink)]">
-                    {displayOpp ?? "?"}
+                  <p className="mt-1 flex items-baseline justify-center font-display text-6xl tabular-nums text-[color:var(--ink)]">
+                    {oppOnes == null ? (
+                      "?"
+                    ) : (
+                      <>
+                        <motion.span
+                          key={`tens-${oppTens ?? "x"}`}
+                          initial={
+                            oppTens != null
+                              ? { opacity: 0, y: 18, scale: 0.7 }
+                              : false
+                          }
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          transition={{ type: "spring", stiffness: 380, damping: 16 }}
+                          className={
+                            oppTens == null
+                              ? "text-[color:var(--haze)]"
+                              : undefined
+                          }
+                        >
+                          {oppTens == null ? "·" : oppTens}
+                        </motion.span>
+                        <motion.span
+                          key={`ones-${oppOnes}`}
+                          initial={{ opacity: 0, y: 22, scale: 0.65 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          transition={{ type: "spring", stiffness: 400, damping: 15 }}
+                        >
+                          {oppOnes}
+                        </motion.span>
+                      </>
+                    )}
                   </p>
                 </motion.div>
               </div>

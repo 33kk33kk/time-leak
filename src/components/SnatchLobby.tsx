@@ -23,7 +23,10 @@ import {
   lifePayoutT,
   type MatchOutcome,
 } from "@/lib/timeSnatchRules";
-import { recordSnatchOutcome } from "@/lib/playerStats";
+import {
+  readSnatchStats,
+  recordSnatchOutcome,
+} from "@/lib/playerStats";
 import {
   VIP_ENTRY_FEE_T,
   addWastedT,
@@ -83,6 +86,21 @@ type Phase =
       userId: string;
     }
   | {
+      kind: "vsIntro";
+      session: SnatchSessionResponse;
+      match: SnatchMatchRow;
+      seat: PlayerSeat;
+      userId: string;
+      mode: "mock" | "live";
+      insuranceArmed: boolean;
+      youName: string;
+      oppName: string;
+      youRating: number;
+      oppRating: number;
+      youBestStreak: number;
+      oppBestStreak: number;
+    }
+  | {
       kind: "arena";
       session: SnatchSessionResponse;
       match: SnatchMatchRow;
@@ -110,6 +128,8 @@ type Phase =
       rounds: BestSnatchRound[];
       youName: string;
       oppName: string;
+      ratingBefore?: number;
+      ratingAfter?: number;
       /** Dev Chronos VFX preview — no economy. */
       preview?: boolean;
     };
@@ -409,14 +429,40 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
 
       if (data.readyForArena && data.match.status === "active") {
         insuranceArmedRef.current = insuranceArmed;
+        const youName =
+          youDisplayName.trim() || (locale === "en" ? "You" : "自分");
+        const oppName = rivalDisplayName(
+          data.match.id,
+          locale === "en" ? "en" : "ja"
+        );
+        const youRating =
+          (data.seat === "a"
+            ? data.match.ratingA
+            : data.match.ratingB) ?? ratingRef.current;
+        const oppRating =
+          (data.seat === "a"
+            ? data.match.ratingB
+            : data.match.ratingA) ?? ratingRef.current;
+        const youBestStreak = readSnatchStats().bestWinStreak;
+        // Opp streak is display-only for bots/peers — plausible from rating.
+        const oppBestStreak = Math.max(
+          0,
+          Math.min(12, Math.floor((oppRating - 920) / 55) + (oppRating % 3))
+        );
         setPhase({
-          kind: "arena",
+          kind: "vsIntro",
           session: nextSession,
           match: data.match,
           seat: data.seat,
           userId: data.userId,
           mode: data.mode,
           insuranceArmed,
+          youName,
+          oppName,
+          youRating,
+          oppRating,
+          youBestStreak,
+          oppBestStreak,
         });
         return;
       }
@@ -440,7 +486,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         userId: data.userId,
       });
     },
-    [life]
+    [life, locale, youDisplayName]
   );
 
   const postMatch = useCallback(
@@ -556,8 +602,25 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
     if (data.readyForArena || data.match.status === "active") {
       const insuranceArmed = armInsuranceIfWanted();
       insuranceArmedRef.current = insuranceArmed;
+      const youName =
+        youDisplayName.trim() || (locale === "en" ? "You" : "自分");
+      const oppName = rivalDisplayName(
+        data.match.id,
+        locale === "en" ? "en" : "ja"
+      );
+      const youRating =
+        (data.seat === "a" ? data.match.ratingA : data.match.ratingB) ??
+        ratingRef.current;
+      const oppRating =
+        (data.seat === "a" ? data.match.ratingB : data.match.ratingA) ??
+        ratingRef.current;
+      const youBestStreak = readSnatchStats().bestWinStreak;
+      const oppBestStreak = Math.max(
+        0,
+        Math.min(12, Math.floor((oppRating - 920) / 55) + (oppRating % 3))
+      );
       setPhase({
-        kind: "arena",
+        kind: "vsIntro",
         session: {
           ...phase.session,
           remainingTimeT: data.remainingTimeT,
@@ -568,6 +631,12 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         userId: data.userId,
         mode: data.mode,
         insuranceArmed,
+        youName,
+        oppName,
+        youRating,
+        oppRating,
+        youBestStreak,
+        oppBestStreak,
       });
       return;
     }
@@ -642,8 +711,10 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
       let chipDelta =
         prev.seat === "a" ? payout.toA : prev.seat === "b" ? payout.toB : 0;
 
+      const ratingBefore = readSnatchRating().rating;
       const nextRating = applySnatchRatingResult(oppRating, outcome);
-      setRating(nextRating.rating);
+      const ratingAfter = nextRating.rating;
+      setRating(ratingAfter);
 
       const armed =
         prev.insuranceArmed || insuranceArmedRef.current === true;
@@ -741,6 +812,8 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         rounds: Array.isArray(info.rounds) ? info.rounds : [],
         youName,
         oppName,
+        ratingBefore,
+        ratingAfter,
       });
     },
     [life, locale, youDisplayName]
@@ -789,9 +862,35 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         youName={phase.youName}
         oppName={phase.oppName}
         insuranceRefundT={phase.insuranceRefundT}
+        ratingBefore={phase.ratingBefore}
+        ratingAfter={phase.ratingAfter}
         preview={Boolean(phase.preview)}
         onContinue={() => void loadSession()}
         onReturnLobby={() => void loadSession()}
+      />
+    );
+  }
+
+  if (phase.kind === "vsIntro") {
+    return (
+      <VsIntroScreen
+        youName={phase.youName}
+        oppName={phase.oppName}
+        youRating={phase.youRating}
+        oppRating={phase.oppRating}
+        youBestStreak={phase.youBestStreak}
+        oppBestStreak={phase.oppBestStreak}
+        onDone={() => {
+          setPhase({
+            kind: "arena",
+            session: phase.session,
+            match: phase.match,
+            seat: phase.seat,
+            userId: phase.userId,
+            mode: phase.mode,
+            insuranceArmed: phase.insuranceArmed,
+          });
+        }}
       />
     );
   }
@@ -1331,6 +1430,101 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
           {t("snatchChronosPreviewBtn")}
         </button>
       </div>
+    </div>
+  );
+}
+
+function VsIntroScreen({
+  youName,
+  oppName,
+  youRating,
+  oppRating,
+  youBestStreak,
+  oppBestStreak,
+  onDone,
+}: {
+  youName: string;
+  oppName: string;
+  youRating: number;
+  oppRating: number;
+  youBestStreak: number;
+  oppBestStreak: number;
+  onDone: () => void;
+}) {
+  const { t } = useI18n();
+
+  useEffect(() => {
+    unlockGameAudio();
+    playGameSfx("uiSoft");
+    const id = window.setTimeout(() => {
+      playGameSfx("lock");
+      onDone();
+    }, 2800);
+    return () => window.clearTimeout(id);
+  }, [onDone]);
+
+  return (
+    <div className="relative flex h-full min-h-0 flex-col items-center justify-center overflow-hidden px-3">
+      <p className="absolute left-3 top-3 eyebrow text-[color:var(--accent)]">
+        {t("snatchVsIntro")}
+      </p>
+
+      <div className="relative flex h-[18rem] w-full max-w-[340px] items-center justify-center">
+        {/* Self — slightly left-below */}
+        <motion.div
+          initial={{ opacity: 0, x: -36, y: 40, scale: 0.86 }}
+          animate={{ opacity: 1, x: -52, y: 36, scale: 1 }}
+          transition={springSoft}
+          className="absolute z-[1] w-[9.5rem] border border-[color:var(--accent)]/50 bg-[color:var(--accent)]/15 px-2.5 py-3 text-left"
+        >
+          <p className="truncate text-[11px] font-bold text-[color:var(--accent)]">
+            {youName}
+          </p>
+          <p className="mt-1 font-mono text-lg tabular-nums text-[color:var(--ink)]">
+            {t("snatchRatingLabel")} {youRating}
+          </p>
+          <p className="mt-0.5 text-[10px] text-[color:var(--fog)]">
+            {t("snatchBestStreak", { n: youBestStreak })}
+          </p>
+        </motion.div>
+
+        {/* VS center */}
+        <motion.p
+          initial={{ opacity: 0, scale: 0.5 }}
+          animate={{ opacity: 1, scale: [0.5, 1.2, 1] }}
+          transition={{ duration: 0.55, ease: "easeOut" }}
+          className="relative z-[2] font-display text-5xl tracking-[0.18em] text-[color:var(--accent)]"
+        >
+          VS
+        </motion.p>
+
+        {/* Opp — slightly right-above */}
+        <motion.div
+          initial={{ opacity: 0, x: 36, y: -40, scale: 0.86 }}
+          animate={{ opacity: 1, x: 52, y: -36, scale: 1 }}
+          transition={{ ...springSoft, delay: 0.08 }}
+          className="absolute z-[1] w-[9.5rem] border border-[color:var(--line)] bg-[color:var(--surface)] px-2.5 py-3 text-right"
+        >
+          <p className="truncate text-[11px] font-bold text-[color:var(--ink)]">
+            {oppName}
+          </p>
+          <p className="mt-1 font-mono text-lg tabular-nums text-[color:var(--ink)]">
+            {t("snatchRatingLabel")} {oppRating}
+          </p>
+          <p className="mt-0.5 text-[10px] text-[color:var(--fog)]">
+            {t("snatchBestStreak", { n: oppBestStreak })}
+          </p>
+        </motion.div>
+      </div>
+
+      <motion.p
+        initial={{ opacity: 0 }}
+        animate={{ opacity: [0, 1, 1, 0] }}
+        transition={{ duration: 2.6, times: [0, 0.2, 0.85, 1] }}
+        className="mt-6 font-display text-sm tracking-[0.28em] text-[color:var(--fog)]"
+      >
+        {t("snatchVsReady")}
+      </motion.p>
     </div>
   );
 }

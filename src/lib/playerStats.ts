@@ -35,6 +35,10 @@ export type SnatchStats = {
   draws: number;
   /** Net life-seconds won across matches (can be negative). */
   winningsT: number;
+  /** Current consecutive wins (resets on lose/draw). */
+  winStreak: number;
+  /** Best consecutive wins ever. */
+  bestWinStreak: number;
 };
 
 export type CostBasisMap = Record<AssetId, number>;
@@ -44,7 +48,14 @@ export function emptyCostBasis(): CostBasisMap {
 }
 
 export function emptySnatchStats(): SnatchStats {
-  return { wins: 0, losses: 0, draws: 0, winningsT: 0 };
+  return {
+    wins: 0,
+    losses: 0,
+    draws: 0,
+    winningsT: 0,
+    winStreak: 0,
+    bestWinStreak: 0,
+  };
 }
 
 export function genreOf(assetId: AssetId): InvestGenre {
@@ -220,6 +231,11 @@ export function readSnatchStats(): SnatchStats {
       winningsT: Number.isFinite(Number(parsed.winningsT))
         ? Number(parsed.winningsT)
         : 0,
+      winStreak: Math.max(0, Math.floor(Number(parsed.winStreak) || 0)),
+      bestWinStreak: Math.max(
+        0,
+        Math.floor(Number(parsed.bestWinStreak) || 0)
+      ),
     };
   } catch {
     return emptySnatchStats();
@@ -244,9 +260,17 @@ export function recordSnatchOutcome(
     ...prev,
     winningsT: prev.winningsT + deltaT,
   };
-  if (outcome === "win") next.wins += 1;
-  else if (outcome === "lose") next.losses += 1;
-  else next.draws += 1;
+  if (outcome === "win") {
+    next.wins += 1;
+    next.winStreak = prev.winStreak + 1;
+    next.bestWinStreak = Math.max(prev.bestWinStreak, next.winStreak);
+  } else if (outcome === "lose") {
+    next.losses += 1;
+    next.winStreak = 0;
+  } else {
+    next.draws += 1;
+    next.winStreak = 0;
+  }
   writeSnatchStats(next);
   return next;
 }

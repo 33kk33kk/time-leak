@@ -38,6 +38,9 @@ export type SnatchResultScreenProps = {
   youName?: string;
   oppName?: string;
   insuranceRefundT?: number;
+  /** Elo before/after this match — small auto toast modal when both set. */
+  ratingBefore?: number;
+  ratingAfter?: number;
   /**
    * Dev/preview: play Chronos absorb without permanent life / Best economy change.
    * Chip still pulses + brief count-up, then reverts.
@@ -136,6 +139,8 @@ export function SnatchResultScreen({
   youName = "自分",
   oppName = "相手",
   insuranceRefundT,
+  ratingBefore,
+  ratingAfter,
   preview = false,
   onContinue,
   onReturnLobby,
@@ -154,12 +159,27 @@ export function SnatchResultScreen({
   const [floatTotal, setFloatTotal] = useState(false);
   const [replaceOpen, setReplaceOpen] = useState(false);
   const [slots, setSlots] = useState<BestSnatchEntry[]>([]);
+  const [ratingToast, setRatingToast] = useState(false);
   const finalizedRef = useRef(false);
   const startedRef = useRef(false);
   const creditedRef = useRef(false);
   const previewSnapRef = useRef<number | null>(null);
   const pureValRef = useRef<HTMLSpanElement>(null);
   const bonusValRef = useRef<HTMLSpanElement>(null);
+
+  const showRatingChange =
+    typeof ratingBefore === "number" &&
+    typeof ratingAfter === "number" &&
+    Number.isFinite(ratingBefore) &&
+    Number.isFinite(ratingAfter) &&
+    !preview;
+
+  useEffect(() => {
+    if (!showRatingChange) return;
+    setRatingToast(true);
+    const id = window.setTimeout(() => setRatingToast(false), 3200);
+    return () => window.clearTimeout(id);
+  }, [showRatingChange, ratingBefore, ratingAfter]);
 
   const totalPayout = baseVictory + bankBonus;
   const totalLabel = `+${formatDurationSeconds(totalPayout, locale)}`;
@@ -659,6 +679,50 @@ export function SnatchResultScreen({
                 {totalLabel}
               </motion.p>
             ) : null}
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+
+      {/* Small auto rating-change toast (not full-screen) */}
+      <AnimatePresence>
+        {ratingToast && showRatingChange ? (
+          <motion.div
+            key="rating-toast"
+            initial={{ opacity: 0, y: 12, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, scale: 0.96 }}
+            transition={springSoft}
+            className="pointer-events-none absolute inset-x-3 bottom-[5.5rem] z-[95] flex justify-center"
+            role="status"
+            aria-live="polite"
+          >
+            <div className="w-full max-w-[240px] border border-[color:var(--accent)]/45 bg-[color:var(--surface-strong)] px-3 py-2.5 shadow-[0_10px_28px_rgba(0,0,0,0.45)]">
+              <p className="text-[10px] font-bold tracking-wide text-[color:var(--accent)]">
+                {t("snatchRatingChangeTitle")}
+              </p>
+              <p className="mt-1 font-mono text-sm tabular-nums text-[color:var(--ink)]">
+                {t("snatchRatingDelta", {
+                  before: ratingBefore!,
+                  after: ratingAfter!,
+                })}
+              </p>
+              <p
+                className={`mt-0.5 font-mono text-[12px] font-semibold tabular-nums ${
+                  (ratingAfter! - ratingBefore!) > 0
+                    ? "text-[color:var(--gain)]"
+                    : (ratingAfter! - ratingBefore!) < 0
+                      ? "text-[color:var(--danger)]"
+                      : "text-[color:var(--muted)]"
+                }`}
+              >
+                {t("snatchRatingChangeDelta", {
+                  signed:
+                    (ratingAfter! - ratingBefore!) > 0
+                      ? `+${ratingAfter! - ratingBefore!}`
+                      : String(ratingAfter! - ratingBefore!),
+                })}
+              </p>
+            </div>
           </motion.div>
         ) : null}
       </AnimatePresence>
