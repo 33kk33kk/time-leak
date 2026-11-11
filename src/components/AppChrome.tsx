@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef } from "react";
 import { useI18n } from "@/components/I18nProvider";
 import { LifeChip } from "@/components/LifeChip";
 import { DeathOverlay } from "@/components/DeathOverlay";
@@ -15,7 +15,21 @@ import { emitTabReset, tabFromHref } from "@/lib/tabReset";
 export function AppChrome({ children: _children }: { children: React.ReactNode }) {
   const { t } = useI18n();
   const pathname = usePathname();
+  const router = useRouter();
+  const coldHomeDone = useRef(false);
   void _children; // Routes are markers; screens stay mounted in MainTabs.
+
+  // Cold document start (layout remount): always land on Home — ignore last URL tab.
+  // Client Link switches do not remount AppChrome, so in-session tab memory stays.
+  useEffect(() => {
+    if (coldHomeDone.current) return;
+    coldHomeDone.current = true;
+    const path = window.location.pathname || "/";
+    if (path !== "/") {
+      emitTabReset("home");
+      router.replace("/");
+    }
+  }, [router]);
 
   // Always-on away/return latch so idle claim works from any tab.
   useEffect(() => {

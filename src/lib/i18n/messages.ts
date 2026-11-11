@@ -1026,7 +1026,7 @@ const en: Record<MessageKey, string> = {
   assetAMZN: "Amazjohn",
   assetMETA: "Mettaa",
   assetMSFT: "Minimum Soft",
-  assetBTC: "Bitcoihn",
+  assetBTC: "Buttocoin",
   assetETH: "Eserium",
   assetSOL: "Solena",
   assetDOGE: "Dojegoyn",
