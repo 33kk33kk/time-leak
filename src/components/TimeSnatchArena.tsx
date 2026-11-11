@@ -12,7 +12,6 @@ import {
   ROUNDS_TO_WIN,
   SNATCH_STAKE_T,
   VICTORY_BASE_MULT,
-  bankPct,
   lifePayoutT,
   type MatchOutcome,
   type RoundResult,
@@ -49,7 +48,6 @@ export type TimeSnatchArenaProps = {
     insuranceRefundT?: number;
     remainingTimeT?: number;
   }) => void;
-  onReturnToLobby?: () => void;
 };
 
 type CinemaPhase =
@@ -167,7 +165,6 @@ export function TimeSnatchArena({
   insuranceArmed = false,
   youDisplayName = null,
   onSettled,
-  onReturnToLobby,
 }: TimeSnatchArenaProps) {
   const { t, locale } = useI18n();
   const bgm = useBgmOptional();
@@ -190,16 +187,6 @@ export function TimeSnatchArena({
   const [displayOpp, setDisplayOpp] = useState<number | null>(null);
   const [suspenseTick, setSuspenseTick] = useState(0);
   const [pipPulse, setPipPulse] = useState(false);
-  const [settledOverlay, setSettledOverlay] = useState(false);
-  const [payoutPreview, setPayoutPreview] = useState<{
-    baseVictory: number;
-    bankBonus: number;
-    bankKept: number;
-    lifeWon: number;
-    efficiency: number;
-    multiplier: number;
-  } | null>(null);
-
   const settledRef = useRef(false);
   const onSettledRef = useRef(onSettled);
   onSettledRef.current = onSettled;
@@ -246,7 +233,7 @@ export function TimeSnatchArena({
       phase === "verdict"
     ) {
       bgm.setIntensity("climax");
-    } else if (phase === "matchEnd" || settledOverlay) {
+    } else if (phase === "matchEnd") {
       bgm.setIntensity("climax");
     } else if (match.status === "active") {
       bgm.setIntensity("normal");
@@ -254,7 +241,7 @@ export function TimeSnatchArena({
       bgm.setIntensity("soft");
     }
     return () => bgm.setIntensity("soft");
-  }, [bgm, phase, match.status, settledOverlay]);
+  }, [bgm, phase, match.status]);
 
   useEffect(() => {
     if (myBank >= 1 && Number(commitStr) > myBank) {
@@ -422,15 +409,7 @@ export function TimeSnatchArena({
         const baseVictory = json.baseVictory ?? payout.baseVictory;
         const bankBonus = json.bankBonus ?? payout.bankBonus;
         const bankKept = json.bankKept ?? payout.bankKept;
-        setPayoutPreview({
-          baseVictory,
-          bankBonus,
-          bankKept,
-          lifeWon,
-          efficiency: json.efficiency ?? payout.efficiency,
-          multiplier: json.multiplier ?? payout.multiplier,
-        });
-        setSettledOverlay(true);
+        // Skip intermediate arena overlay — lobby shows the single result screen.
         const won =
           (seat === "a" && outcome === "a") ||
           (seat === "b" && outcome === "b");
@@ -446,26 +425,24 @@ export function TimeSnatchArena({
         await shake(won ? 7 : 5);
         if (!settledRef.current) {
           settledRef.current = true;
-          window.setTimeout(() => {
-            onSettledRef.current?.({
-              outcome,
-              seat,
-              winnerId: json.match!.winnerId,
-              bankA: json.match!.bankA,
-              bankB: json.match!.bankB,
-              winsA: json.match!.winsA,
-              winsB: json.match!.winsB,
-              efficiency: json.efficiency ?? payout.efficiency,
-              multiplier: json.multiplier ?? payout.multiplier,
-              lifeWon,
-              baseVictory,
-              bankBonus,
-              bankKept,
-              insuranceRefundT:
-                insuranceRefundT > 0 ? insuranceRefundT : undefined,
-              remainingTimeT: json.remainingTimeT,
-            });
-          }, 1800);
+          onSettledRef.current?.({
+            outcome,
+            seat,
+            winnerId: json.match!.winnerId,
+            bankA: json.match!.bankA,
+            bankB: json.match!.bankB,
+            winsA: json.match!.winsA,
+            winsB: json.match!.winsB,
+            efficiency: json.efficiency ?? payout.efficiency,
+            multiplier: json.multiplier ?? payout.multiplier,
+            lifeWon,
+            baseVictory,
+            bankBonus,
+            bankKept,
+            insuranceRefundT:
+              insuranceRefundT > 0 ? insuranceRefundT : undefined,
+            remainingTimeT: json.remainingTimeT,
+          });
         }
       } catch {
         setError("settle failed");
@@ -528,13 +505,6 @@ export function TimeSnatchArena({
 
   const turnSec = (turnLeftMs / 1000).toFixed(1);
   const turnUrgent = turnLeftMs <= 5_000;
-
-  const won =
-    match.status === "settled" &&
-    ((seat === "a" && match.winnerId === match.playerA) ||
-      (seat === "b" && match.winnerId === match.playerB));
-  const drew = match.status === "settled" && match.winnerId == null;
-  const lost = match.status === "settled" && !won && !drew;
 
   void userId;
 
@@ -920,93 +890,6 @@ export function TimeSnatchArena({
                     : t("snatchRoundLose")}
               </motion.p>
             ) : null}
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {settledOverlay ? (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="absolute inset-0 z-40 flex items-center justify-center bg-black/80 px-4"
-          >
-            <motion.div
-              {...stampIn}
-              transition={springSoft}
-              className={`w-full border px-5 py-7 text-center ${
-                won
-                  ? "border-[color:var(--gain)] bg-[color:var(--gain)]/20"
-                  : drew
-                    ? "border-[color:var(--line)] bg-[color:var(--surface)]"
-                    : "border-[color:var(--accent)] bg-[color:var(--accent)]/25"
-              }`}
-            >
-              <p className="font-display text-5xl tracking-[0.08em] text-[color:var(--ink)]">
-                {won
-                  ? t("snatchVictory")
-                  : drew
-                    ? t("snatchDrawTitle")
-                    : t("snatchDefeat")}
-              </p>
-
-              {won && payoutPreview ? (
-                <div className="mt-5 space-y-2 border border-[color:var(--line)] bg-black/35 px-3 py-3 text-left font-mono text-[12px] text-[color:var(--ink)]">
-                  <p className="flex justify-between gap-2">
-                    <span className="text-[color:var(--muted)]">{t("snatchVictoryReward")}</span>
-                    <span>
-                      +{formatDurationSeconds(payoutPreview.baseVictory, locale)}
-                      <span className="text-[color:var(--haze)]"> (×{VICTORY_BASE_MULT})</span>
-                    </span>
-                  </p>
-                  <p className="flex justify-between gap-2">
-                    <span className="text-[color:var(--muted)]">
-                      {t("snatchBankKeepBonus")}
-                      <span className="text-[color:var(--haze)]">
-                        {" "}
-                        ({bankPct(payoutPreview.bankKept)}%)
-                      </span>
-                    </span>
-                    <motion.span
-                      initial={{ opacity: 0, x: 8 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: 0.35 }}
-                      className="text-[color:var(--gain)]"
-                    >
-                      +{formatDurationSeconds(payoutPreview.bankBonus, locale)}
-                    </motion.span>
-                  </p>
-                  <p className="flex justify-between gap-2 border-t border-[color:var(--line)] pt-2 text-sm font-semibold text-[color:var(--gain)]">
-                    <span>{t("snatchPayoutTotal")}</span>
-                    <span>
-                      +{formatDurationSeconds(payoutPreview.lifeWon, locale)}
-                    </span>
-                  </p>
-                </div>
-              ) : (
-                <p className="mt-3 font-prestige text-base text-[color:var(--ink)]">
-                  {drew ? t("snatchDrawRefund") : t("snatchLoseStake")}
-                </p>
-              )}
-
-              {lost ? (
-                <motion.div
-                  aria-hidden
-                  className="mx-auto mt-4 h-px w-24 bg-[color:var(--accent)]"
-                  initial={{ scaleX: 0 }}
-                  animate={{ scaleX: 1 }}
-                />
-              ) : null}
-              {onReturnToLobby ? (
-                <button
-                  type="button"
-                  onClick={onReturnToLobby}
-                  className="btn-primary mt-7 min-h-12 px-6"
-                >
-                  {t("snatchReturnLobby")}
-                </button>
-              ) : null}
-            </motion.div>
           </motion.div>
         ) : null}
       </AnimatePresence>

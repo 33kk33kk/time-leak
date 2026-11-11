@@ -82,6 +82,26 @@ body::-webkit-scrollbar,
   height: 0;
 }
 
+/* Snatch win absorb — pulse the header 残り chip when time lands. */
+@keyframes life-chip-absorb-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(93, 204, 160, 0);
+    transform: scale(1);
+  }
+  35% {
+    box-shadow: 0 0 22px 2px rgba(93, 204, 160, 0.45);
+    transform: scale(1.06);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(93, 204, 160, 0);
+    transform: scale(1);
+  }
+}
+
+.life-chip-absorb {
+  animation: life-chip-absorb-pulse 0.65s ease-out;
+}
+
 /* —— iPhone viewport shell (classic portrait ≈390×844 / 9:19.5) —— */
 .phone-letterbox {
   box-sizing: border-box;

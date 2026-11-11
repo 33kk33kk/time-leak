@@ -100,7 +100,12 @@ const ja = {
   snatchAfterglowLose: "余韻 — 敗北も次の一手の燃料だ。",
   snatchAfterglowDraw: "余韻 — 引き分け。刻は戻った。",
   snatchAfterglowContinue: "続ける",
-
+  snatchPureWin: "純粋な勝利分",
+  snatchBankBonusLine: "残した分のボーナス",
+  snatchOutcomeWinTitle: "勝利",
+  snatchOutcomeLoseTitle: "敗北",
+  snatchOutcomeDrawTitle: "引き分け",
+  snatchAbsorbHint: "寿命へ回収中…",
 
   lifeChipLabel: "残り",
   lifeSyncing: "同期中…",
@@ -171,7 +176,7 @@ const ja = {
   investMaxSell: "MAX",
   investBuyLifeFloor:
     "購入後の残り寿命が1時間未満になるため買えません。使える寿命は「残り − 1時間」までです。",
-  investBuyMaxHint: "購入上限（寿命−1時間）",
+  investBuyMaxHint: "購入上限",
   investBack: "戻る",
   investOutlook: "今後の見通し",
   investUncertainty: "不確実性",
@@ -525,6 +530,12 @@ const en: Record<MessageKey, string> = {
   snatchAfterglowLose: "Afterglow — loss fuels the next hand.",
   snatchAfterglowDraw: "Afterglow — draw. Time returned.",
   snatchAfterglowContinue: "Continue",
+  snatchPureWin: "Pure win",
+  snatchBankBonusLine: "Banked leftover bonus",
+  snatchOutcomeWinTitle: "Victory",
+  snatchOutcomeLoseTitle: "Defeat",
+  snatchOutcomeDrawTitle: "Draw",
+  snatchAbsorbHint: "Absorbing into life…",
 
   lifeChipLabel: "Left",
   lifeSyncing: "Syncing…",
@@ -596,7 +607,7 @@ const en: Record<MessageKey, string> = {
   investMaxSell: "MAX",
   investBuyLifeFloor:
     "Cannot buy: that would leave less than 1 hour of life. Max spendable is remaining − 1 hour.",
-  investBuyMaxHint: "Buy cap (life − 1h)",
+  investBuyMaxHint: "Buy cap",
   investBack: "Back",
   investOutlook: "Outlook",
   investUncertainty: "Uncertainty",

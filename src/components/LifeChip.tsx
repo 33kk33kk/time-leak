@@ -55,6 +55,7 @@ export function LifeChip({ compact = false }: { compact?: boolean }) {
 
   return (
     <div
+      data-life-chip
       className={`relative flex items-center gap-2 border bg-[color:var(--chip-bg)] px-2.5 py-1.5 ${
         compact ? "" : "sm:px-3 sm:py-1.5"
       }`}

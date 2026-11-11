@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TimeSnatchArena } from "@/components/TimeSnatchArena";
+import { SnatchResultScreen } from "@/components/SnatchResultScreen";
 import { useI18n } from "@/components/I18nProvider";
 import { useLife, useLifeDisplayMs } from "@/components/LifeProvider";
 import {
   formatCountdownClock,
-  formatDeltaSeconds,
   formatDurationSeconds,
 } from "@/lib/formatDuration";
 import { mockLifeHeaders } from "@/lib/mockLifeHeader";
@@ -36,7 +36,6 @@ import {
   getInventoryCount,
   lossInsuranceRefundT,
 } from "@/lib/inventory";
-import { saveBestSnatch } from "@/lib/bestSnatch";
 import {
   addLifetimeEarnedT,
   readProfile,
@@ -97,9 +96,10 @@ type Phase =
       deltaT: number;
       remainingTimeT: number;
       insuranceRefundT?: number;
-      /** Afterglow then return. */
-      afterglow: boolean;
       stakeT: number;
+      baseVictory: number;
+      bankBonus: number;
+      bankKept: number;
       winsYou: number;
       winsOpp: number;
       bankYou: number;
@@ -668,8 +668,29 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
           ? Math.floor(info.remainingTimeT)
           : postLock + chipDelta;
 
-      // Prefer absolute settle balance (mock already applied payout + insurance).
-      if (
+      const baseVictory =
+        typeof info.baseVictory === "number"
+          ? Math.max(0, Math.floor(info.baseVictory))
+          : payout.baseVictory;
+      const bankBonus =
+        typeof info.bankBonus === "number"
+          ? Math.max(0, Math.floor(info.bankBonus))
+          : payout.bankBonus;
+      const bankKept =
+        typeof info.bankKept === "number"
+          ? Math.max(0, Math.floor(info.bankKept))
+          : payout.bankKept;
+
+      // Win: hold payout out of the header until the absorb motion credits it.
+      // Loss/draw: apply final balance immediately (no fake drain).
+      if (outcome === "win") {
+        const absorb = baseVictory + bankBonus;
+        const preAbsorb = Math.max(0, remainingTimeT - absorb);
+        life.syncFromServer({
+          remainingTimeT: preAbsorb,
+          mode: prev.mode,
+        });
+      } else if (
         typeof info.remainingTimeT === "number" &&
         Number.isFinite(info.remainingTimeT)
       ) {
@@ -703,8 +724,10 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         remainingTimeT,
         insuranceRefundT:
           insuranceRefundT > 0 ? insuranceRefundT : undefined,
-        afterglow: true,
         stakeT: stake,
+        baseVictory,
+        bankBonus,
+        bankKept,
         winsYou,
         winsOpp,
         bankYou,
@@ -740,98 +763,23 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
   }
 
   if (phase.kind === "result") {
-    const resultStake = formatDurationSeconds(phase.stakeT || stakeT, locale);
-    const label =
-      phase.outcome === "win"
-        ? t("snatchWin", { stake: resultStake })
-        : phase.outcome === "lose"
-          ? t("snatchLose", { stake: resultStake })
-          : t("snatchDraw");
-    const afterglowCopy =
-      phase.outcome === "win"
-        ? t("snatchAfterglowWin")
-        : phase.outcome === "lose"
-          ? t("snatchAfterglowLose")
-          : t("snatchAfterglowDraw");
     return (
-      <div className="flex h-full min-h-0 flex-col justify-center overflow-hidden px-1">
-        <p className="text-[12px] font-semibold text-[color:var(--accent)]">
-          {youDisplayName}
-        </p>
-        <p className="font-display text-4xl tracking-[0.04em] text-[color:var(--ink)]">
-          {t("snatchResult")}
-        </p>
-        <p className="mt-3 text-base text-[color:var(--ink)]">{label}</p>
-        <p
-          className={`mt-2 font-mono text-2xl tabular-nums ${
-            phase.deltaT > 0
-              ? "text-[color:var(--gain)]"
-              : phase.deltaT < 0
-                ? "text-[color:var(--danger)]"
-                : "text-[color:var(--ink)]"
-          }`}
-        >
-          {formatDeltaSeconds(phase.deltaT, locale)}
-        </p>
-        {phase.insuranceRefundT != null && phase.insuranceRefundT > 0 ? (
-          <p className="mt-1 font-mono text-sm tabular-nums text-[color:var(--gain)]">
-            {t("snatchInsuranceRefund", {
-              amount: formatDurationSeconds(phase.insuranceRefundT, locale),
-            })}
-          </p>
-        ) : null}
-        <p className="mt-2 font-mono text-sm tabular-nums text-[color:var(--ink)]/85">
-          {t("snatchLifeNow")}{" "}
-          {formatCountdownClock(Math.max(0, phase.remainingTimeT * 1000))}
-        </p>
-        {phase.afterglow ? (
-          <p className="mt-4 animate-pulse text-[14px] font-semibold leading-snug text-[color:var(--accent)]">
-            {afterglowCopy}
-          </p>
-        ) : null}
-        <button
-          type="button"
-          onClick={() => {
-            saveBestSnatch({
-              stakeT: phase.stakeT,
-              outcome: phase.outcome,
-              deltaT: phase.deltaT,
-              winsYou: phase.winsYou,
-              winsOpp: phase.winsOpp,
-              bankYou: phase.bankYou,
-              bankOpp: phase.bankOpp,
-              rounds: [],
-              isPublic: false,
-            });
-            unlockGameAudio();
-            playGameSfx("bestSave");
-            setFlash(t("homeBestSnatchSaved"));
-          }}
-          className="mt-4 min-h-11 w-full border border-[color:var(--accent)] text-[13px] font-bold text-[color:var(--accent)]"
-        >
-          {t("homeBestSnatchSave")}
-        </button>
-        {flash ? (
-          <p className="mt-1 text-center text-[12px] text-[color:var(--gain)]">
-            {flash}
-          </p>
-        ) : null}
-        <button
-          type="button"
-          onClick={() => {
-            if (phase.afterglow) {
-              setPhase({ ...phase, afterglow: false });
-              return;
-            }
-            void loadSession();
-          }}
-          className="btn-primary mt-3 min-h-12 w-full"
-        >
-          {phase.afterglow
-            ? t("snatchAfterglowContinue")
-            : t("snatchReturnLobby")}
-        </button>
-      </div>
+      <SnatchResultScreen
+        outcome={phase.outcome}
+        deltaT={phase.deltaT}
+        remainingTimeT={phase.remainingTimeT}
+        stakeT={phase.stakeT || stakeT}
+        baseVictory={phase.baseVictory}
+        bankBonus={phase.bankBonus}
+        bankKept={phase.bankKept}
+        winsYou={phase.winsYou}
+        winsOpp={phase.winsOpp}
+        bankYou={phase.bankYou}
+        bankOpp={phase.bankOpp}
+        insuranceRefundT={phase.insuranceRefundT}
+        onContinue={() => void loadSession()}
+        onReturnLobby={() => void loadSession()}
+      />
     );
   }
 
@@ -846,7 +794,6 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         insuranceArmed={phase.insuranceArmed}
         youDisplayName={youDisplayName}
         onSettled={onSettled}
-        onReturnToLobby={() => void loadSession()}
       />
     );
   }
