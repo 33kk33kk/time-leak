@@ -110,7 +110,7 @@ export const ASSET_FLAVOR: Record<AssetId, AssetFlavor> = {
     uncertainty: "high",
   },
   BTC: {
-    glyph: "₿",
+    glyph: "B",
     accent: "#9a7010",
     wash: "rgba(154, 112, 16, 0.18)",
     tagKey: "flavorBTC",
@@ -118,7 +118,7 @@ export const ASSET_FLAVOR: Record<AssetId, AssetFlavor> = {
     uncertainty: "high",
   },
   ETH: {
-    glyph: "Ξ",
+    glyph: "E",
     accent: "#4a4a8a",
     wash: "rgba(74, 74, 138, 0.18)",
     tagKey: "flavorETH",

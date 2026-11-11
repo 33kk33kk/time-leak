@@ -12,6 +12,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { usePathname } from "next/navigation";
 import { useI18n } from "@/components/I18nProvider";
 import { useLife } from "@/components/LifeProvider";
+import { AssetMark } from "@/components/AssetMark";
 import { Sparkline } from "@/components/Sparkline";
 import { TradeConfirmModal } from "@/components/TradeConfirmModal";
 import type { MarketResponse, TradeResponse } from "@/lib/marketApi";
@@ -798,13 +799,7 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
                           : undefined,
                       }}
                     >
-                      <span
-                        className="flex h-8 w-8 shrink-0 items-center justify-center font-display text-base text-[color:var(--death-ink)]"
-                        style={{ background: flavor.accent }}
-                        aria-hidden
-                      >
-                        {flavor.glyph}
-                      </span>
+                      <AssetMark assetId={row.assetId} size={32} />
                       <span className="min-w-0 flex-1">
                         <span className="block text-[13px] font-semibold leading-tight text-[color:var(--ink)]">
                           {t(assetMessageKey(row.assetId))}
@@ -900,6 +895,7 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
                   <path d="M15 18l-6-6 6-6" />
                 </svg>
               </button>
+              {activeId ? <AssetMark assetId={activeId} size={30} /> : null}
               <div className="min-w-0 flex-1">
                 <p className="truncate font-display text-xl leading-none tracking-[0.05em] text-[color:var(--ink)]">
                   {activeId ? t(assetMessageKey(activeId)) : ""}

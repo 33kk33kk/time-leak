@@ -37,32 +37,33 @@ export type AssetId = (typeof ASSET_IDS)[number];
 
 export type AssetKind = "index" | "stock" | "crypto" | "real_estate";
 
+/** Display symbols — near-miss spellings (not real tickers). */
 export const ASSET_META: Record<
   AssetId,
   { kind: AssetKind; symbol: string }
 > = {
-  STOCKS: { kind: "index", symbol: "STOCKS" },
-  AAPL: { kind: "stock", symbol: "AAPL" },
-  TSLA: { kind: "stock", symbol: "TSLA" },
-  NVDA: { kind: "stock", symbol: "NVDA" },
-  GOOGL: { kind: "stock", symbol: "GOOGL" },
-  AMZN: { kind: "stock", symbol: "AMZN" },
-  META: { kind: "stock", symbol: "META" },
-  MSFT: { kind: "stock", symbol: "MSFT" },
-  CRYPTO: { kind: "index", symbol: "CRYPTO" },
-  BTC: { kind: "crypto", symbol: "BTC" },
-  ETH: { kind: "crypto", symbol: "ETH" },
-  SOL: { kind: "crypto", symbol: "SOL" },
-  DOGE: { kind: "crypto", symbol: "DOGE" },
-  XRP: { kind: "crypto", symbol: "XRP" },
-  ADA: { kind: "crypto", symbol: "ADA" },
-  AVAX: { kind: "crypto", symbol: "AVAX" },
-  REAL_ESTATE: { kind: "real_estate", symbol: "RE" },
-  RE_TOKYO: { kind: "real_estate", symbol: "TYO" },
-  RE_OSAKA: { kind: "real_estate", symbol: "OSA" },
-  RE_OFFICE: { kind: "real_estate", symbol: "OFF" },
-  RE_MALL: { kind: "real_estate", symbol: "MALL" },
-  RE_LOGIS: { kind: "real_estate", symbol: "LOG" },
+  STOCKS: { kind: "index", symbol: "STOK" },
+  AAPL: { kind: "stock", symbol: "APPL" },
+  TSLA: { kind: "stock", symbol: "TSLL" },
+  NVDA: { kind: "stock", symbol: "NVDIA" },
+  GOOGL: { kind: "stock", symbol: "GOODL" },
+  AMZN: { kind: "stock", symbol: "AMZNN" },
+  META: { kind: "stock", symbol: "METTA" },
+  MSFT: { kind: "stock", symbol: "MSFTX" },
+  CRYPTO: { kind: "index", symbol: "CRYP" },
+  BTC: { kind: "crypto", symbol: "BTCY" },
+  ETH: { kind: "crypto", symbol: "ETHM" },
+  SOL: { kind: "crypto", symbol: "SOLN" },
+  DOGE: { kind: "crypto", symbol: "DOGX" },
+  XRP: { kind: "crypto", symbol: "XRQ" },
+  ADA: { kind: "crypto", symbol: "ADX" },
+  AVAX: { kind: "crypto", symbol: "AVAQ" },
+  REAL_ESTATE: { kind: "real_estate", symbol: "REX" },
+  RE_TOKYO: { kind: "real_estate", symbol: "TYOX" },
+  RE_OSAKA: { kind: "real_estate", symbol: "OSAX" },
+  RE_OFFICE: { kind: "real_estate", symbol: "OFFX" },
+  RE_MALL: { kind: "real_estate", symbol: "MALX" },
+  RE_LOGIS: { kind: "real_estate", symbol: "LOGX" },
 };
 
 export function isAssetId(value: string): value is AssetId {
