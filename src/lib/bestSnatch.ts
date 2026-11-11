@@ -204,12 +204,21 @@ export function getBestSnatch(id: string): BestSnatchEntry | null {
   return readAll().find((e) => e.id === id) ?? null;
 }
 
-/** Insert at front; drop oldest beyond max. */
+/** True when all 3 slots are filled (new save needs an explicit replace). */
+export function bestSnatchSlotsFull(): boolean {
+  return readAll().length >= BEST_SNATCH_MAX;
+}
+
+/**
+ * Insert at front. When slots are full and `replaceId` is set, that slot is
+ * removed first. Without `replaceId` on a full list, throws — UI must pick.
+ */
 export function saveBestSnatch(
   entry: Omit<BestSnatchEntry, "id" | "savedAtMs"> & {
     id?: string;
     savedAtMs?: number;
-  }
+  },
+  opts?: { replaceId?: string }
 ): BestSnatchEntry {
   const full: BestSnatchEntry = {
     ...entry,
@@ -220,10 +229,15 @@ export function saveBestSnatch(
     youName: (entry.youName || "自分").trim().slice(0, 16),
     oppName: (entry.oppName || rivalDisplayName(entry.id ?? "x")).trim().slice(0, 16),
   };
-  const next = [full, ...readAll().filter((e) => e.id !== full.id)].slice(
-    0,
-    BEST_SNATCH_MAX
-  );
+  let existing = readAll().filter((e) => e.id !== full.id);
+  if (existing.length >= BEST_SNATCH_MAX) {
+    const replaceId = opts?.replaceId;
+    if (!replaceId || !existing.some((e) => e.id === replaceId)) {
+      throw new Error("best_snatch_slots_full");
+    }
+    existing = existing.filter((e) => e.id !== replaceId);
+  }
+  const next = [full, ...existing].slice(0, BEST_SNATCH_MAX);
   writeAll(next);
   return full;
 }

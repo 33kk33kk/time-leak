@@ -35,6 +35,9 @@ export type GameSfxKind =
   | "loginReward"
   | "dividendClaim"
   | "bestSave"
+  | "chronosMerge"
+  | "chronosSuck"
+  | "chronosChime"
   | "insuranceToggle"
   | "insuranceConsume"
   | "uiSoft";
@@ -328,6 +331,23 @@ export function playGameSfx(kind: GameSfxKind): void {
       tone(440, 0.06, "sine", 0.026);
       tone(554, 0.07, "triangle", 0.028, 0.05);
       tone(659, 0.1, "sine", 0.03, 0.11);
+      break;
+    case "chronosMerge":
+      // Stub merge / collide — two tones slam into a low thump.
+      tone(660, 0.05, "sine", 0.028);
+      tone(880, 0.06, "triangle", 0.03, 0.04);
+      tone(180, 0.12, "sine", 0.04, 0.08, 120);
+      break;
+    case "chronosSuck":
+      // Stub suck / fly toward life chip — descending whoosh.
+      tone(720, 0.14, "sine", 0.03, 0, 420);
+      tone(480, 0.12, "triangle", 0.022, 0.05, 280);
+      break;
+    case "chronosChime":
+      // Stub land chime at 残り chip.
+      tone(784, 0.07, "sine", 0.032);
+      tone(1046, 0.1, "triangle", 0.034, 0.06);
+      tone(1318, 0.12, "sine", 0.028, 0.12);
       break;
     case "insuranceToggle":
       tone(360, 0.045, "sine", 0.022);

@@ -1,6 +1,6 @@
 /**
  * In-memory Time Snatch match store for mock / no-Supabase mode.
- * Commit-duel: 100-point banks, first to 3 round wins.
+ * Commit-duel: 100-point hand banks, life damage (first to 3 round wins).
  */
 
 import { settleLossInsuranceRefundT } from "@/lib/inventory";
@@ -52,6 +52,9 @@ export type MockSnatchMatch = {
   lastCommitA: number | null;
   lastCommitB: number | null;
   lastResult: RoundResult | null;
+  /** Cumulative damage = sum of winning hand commits. */
+  damageDealtA: number;
+  damageDealtB: number;
   /** Seat A armed 敗北30%保証 at lock-in (consume already done client-side). */
   insuranceArmedA: boolean;
   /** Seat B (rare for mock bot). */
@@ -177,6 +180,8 @@ function freshDuelFields() {
     lastCommitA: null as number | null,
     lastCommitB: null as number | null,
     lastResult: null as RoundResult | null,
+    damageDealtA: 0,
+    damageDealtB: 0,
   };
 }
 
@@ -363,7 +368,14 @@ export function settleMockMatch(matchId: string): {
 
   if (match.status === "settled") {
     const outcome = outcomeFromWinner();
-    const payout = lifePayoutT(outcome, match.stakeT, match.bankA, match.bankB);
+    const payout = lifePayoutT(
+      outcome,
+      match.stakeT,
+      match.bankA,
+      match.bankB,
+      match.winsA,
+      match.winsB
+    );
     const refundA = match.insuranceRefundAT || 0;
     const refundB = match.insuranceRefundBT || 0;
     return {
@@ -403,7 +415,14 @@ export function settleMockMatch(matchId: string): {
       outcome === "a" ? match.playerA : match.playerB;
   }
 
-  const payout = lifePayoutT(outcome, match.stakeT, match.bankA, match.bankB);
+  const payout = lifePayoutT(
+    outcome,
+    match.stakeT,
+    match.bankA,
+    match.bankB,
+    match.winsA,
+    match.winsB
+  );
   const refundA = settleLossInsuranceRefundT({
     lost: outcome === "b",
     insuranceArmed: match.insuranceArmedA,
@@ -485,8 +504,9 @@ export function submitMockCommit(
   if (!isA && !isB) throw new Error("user is not a player in match");
 
   const myBank = isA ? match.bankA : match.bankB;
-  const commit = clampCommit(rawCommit, myBank);
-  if (commit < 1) throw new Error("cannot commit — bank empty");
+  // Hand 0 is a legal forfeit when the bank is empty.
+  const commit = myBank < 1 ? 0 : clampCommit(rawCommit, myBank);
+  if (myBank >= 1 && commit < 1) throw new Error("invalid commit");
 
   if (match.roundNumber < 1) match.roundNumber = 1;
 
@@ -505,15 +525,25 @@ export function submitMockCommit(
     match.pendingCommitB == null &&
     isA
   ) {
-    const sealed = match.botQueuedCommit;
-    match.pendingCommitB =
-      sealed != null && sealed >= 1
-        ? clampCommit(sealed, match.bankB)
-        : botCommitAmount(match.bankB, match.winsB, match.winsA, match.stakeT, {
-            lastOppCommit: match.lastCommitA,
-            lastOwnCommit: match.lastCommitB,
-            oppBank: match.bankA,
-          });
+    if (match.bankB < 1) {
+      match.pendingCommitB = 0;
+    } else {
+      const sealed = match.botQueuedCommit;
+      match.pendingCommitB =
+        sealed != null && sealed >= 1
+          ? clampCommit(sealed, match.bankB)
+          : botCommitAmount(
+              match.bankB,
+              match.winsB,
+              match.winsA,
+              match.stakeT,
+              {
+                lastOppCommit: match.lastCommitA,
+                lastOwnCommit: match.lastCommitB,
+                oppBank: match.bankA,
+              }
+            );
+    }
     match.botQueuedCommit = null;
   }
 
@@ -527,13 +557,17 @@ export function submitMockCommit(
     match.winsA,
     match.winsB,
     match.pendingCommitA,
-    match.pendingCommitB
+    match.pendingCommitB,
+    match.damageDealtA,
+    match.damageDealtB
   );
 
   match.bankA = resolution.bankA;
   match.bankB = resolution.bankB;
   match.winsA = resolution.winsA;
   match.winsB = resolution.winsB;
+  match.damageDealtA = resolution.damageDealtA;
+  match.damageDealtB = resolution.damageDealtB;
   match.lastCommitA = resolution.commitA;
   match.lastCommitB = resolution.commitB;
   match.lastResult = resolution.result;

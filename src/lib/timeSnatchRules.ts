@@ -1,25 +1,33 @@
-import { sampleLearnedCommit } from "@/lib/snatchBotPolicy";
+import {
+  filterSuicidalCommits,
+  sampleLearnedCommit,
+} from "@/lib/snatchBotPolicy";
+
+export { filterSuicidalCommits };
 
 /**
- * TIME LEAK — Time Snatch commit duel rules
+ * TIME LEAK — Time Snatch commit duel (life-damage framing)
  *
- * Lobby wagers **life** (stakeT seconds). The duel itself uses a separate
- * **100-point bank** per player — not life.
+ * Lobby wagers **life seconds** (stakeT). The duel uses a **100-point hand bank**
+ * per player. Round wins deal **1 life damage** (first to deal 3 wins).
  *
  * Round:
- * 1. Each player secretly commits 1..remaining from their bank.
+ * 1. Each player secretly commits a hand from their bank (1..remaining).
  * 2. Simultaneous reveal.
- * 3. Higher commit wins the round. Spent commits leave the bank either way.
- * 4. **Tie rule:** both still lose the committed points; **no round win**
- *    (redo for win credit). Documented in UI as 同点は消費のみ・ラウンド勝ちなし.
- * 5. First to **3 round wins** takes the match.
+ * 3. **Hand = 0 loses the round immediately** (forfeit vs a real hand).
+ * 4. Otherwise higher commit wins the round. Both spend either way.
+ * 5. Tie (both > 0 equal): spend only, no life damage.
+ * 6. First to **3 round wins** (opp life → 0) takes the match.
+ *
+ * Both lives at 0 (or both banks empty with equal wins): **more damage wins**,
+ * else draw. Damage = sum of winning hand commits.
  *
  * Life payout on duel win (stakes already locked):
  *   勝利報酬 baseVictory = floor(stakeT × 1.5)
- *   残せた持ち点ボーナス bankBonus = floor(stakeT × winnerBank/100)
- *     → 100 left: +1× stake bonus; 0 left: +0
- *   total = baseVictory + bankBonus  (shown as two lines in result UI)
+ *   勝者ボーナス bankBonus = floor(stakeT × max(0, remainingHands − oppLife) / 100)
+ *   total = baseVictory + bankBonus
  *   Loser receives 0 (stake already spent). Draw → each recovers stakeT.
+ *   Insurance refund still applies on loss when armed.
  */
 
 /** Default life stake (30 minutes) — lobby default when omitted. */
@@ -31,10 +39,15 @@ export const SNATCH_STAKE_PRESETS_T = [600, 1800, 3600] as const;
 export const SNATCH_STAKE_MIN_T = 60;
 export const SNATCH_STAKE_MAX_T = 86_400;
 
-/** Duel point bank (not life). */
+/** Duel hand bank (commit points — “hands”). */
 export const BANK_START = 100 as const;
-/** First to this many round wins takes the match. */
+/** Life / damage to win the match (round wins). */
 export const ROUNDS_TO_WIN = 3 as const;
+
+/** Match life remaining from opponent’s round wins. */
+export function matchLifeRemaining(oppWins: number): number {
+  return Math.max(0, ROUNDS_TO_WIN - Math.max(0, Math.floor(oppWins)));
+}
 
 /** Normalize a requested life stake within rules + affordability. */
 export function normalizeStakeT(
@@ -63,10 +76,16 @@ export type CommitResolution = {
   bankB: number;
   winsA: number;
   winsB: number;
+  /** Cumulative damage (sum of winning hand commits). */
+  damageDealtA: number;
+  damageDealtB: number;
   matchOver: boolean;
   outcome: MatchOutcome | null;
 };
 
+/**
+ * Clamp a deliberate commit into 1..bank. Empty bank → 0 (forfeit hand).
+ */
 export function clampCommit(commit: number, bank: number): number {
   const c = Math.floor(Number(commit));
   if (!Number.isFinite(c) || bank < 1) return 0;
@@ -75,10 +94,8 @@ export function clampCommit(commit: number, bank: number): number {
 
 /**
  * Resolve a simultaneous commit round.
- * Tie → both spend, no win credited.
- * If a player cannot legally commit (bank &lt; 1) when the other can, treat as
- * forfeit of the round (0 vs opponent commit) — caller should avoid that path
- * by ending the match via {@link decideCommitMatchOutcome}.
+ * Hand 0 loses immediately against any positive hand.
+ * Both 0 → tie (spend nothing); match-end uses damage / banks.
  */
 export function resolveCommits(
   bankA: number,
@@ -86,10 +103,14 @@ export function resolveCommits(
   winsA: number,
   winsB: number,
   rawCommitA: number,
-  rawCommitB: number
+  rawCommitB: number,
+  damageDealtA = 0,
+  damageDealtB = 0
 ): CommitResolution {
-  const commitA = clampCommit(rawCommitA, bankA);
-  const commitB = clampCommit(rawCommitB, bankB);
+  const commitA =
+    bankA < 1 ? 0 : clampCommit(rawCommitA, bankA);
+  const commitB =
+    bankB < 1 ? 0 : clampCommit(rawCommitB, bankB);
 
   const nextBankA = Math.max(0, bankA - commitA);
   const nextBankB = Math.max(0, bankB - commitB);
@@ -97,21 +118,38 @@ export function resolveCommits(
   let result: RoundResult = "tie";
   let nextWinsA = winsA;
   let nextWinsB = winsB;
+  let nextDmgA = damageDealtA;
+  let nextDmgB = damageDealtB;
 
-  if (commitA > commitB) {
+  if (commitA === 0 && commitB === 0) {
+    result = "tie";
+  } else if (commitA === 0) {
+    // Hand 0 loses immediately.
+    result = "b_wins";
+    nextWinsB += 1;
+    nextDmgB += commitB;
+  } else if (commitB === 0) {
     result = "a_wins";
     nextWinsA += 1;
+    nextDmgA += commitA;
+  } else if (commitA > commitB) {
+    result = "a_wins";
+    nextWinsA += 1;
+    nextDmgA += commitA;
   } else if (commitB > commitA) {
     result = "b_wins";
     nextWinsB += 1;
+    nextDmgB += commitB;
   }
-  // tie: spend only, wins unchanged
+  // equal positive commits: spend only, no damage
 
   const outcome = decideCommitMatchOutcome(
     nextWinsA,
     nextWinsB,
     nextBankA,
-    nextBankB
+    nextBankB,
+    nextDmgA,
+    nextDmgB
   );
 
   return {
@@ -122,37 +160,47 @@ export function resolveCommits(
     bankB: nextBankB,
     winsA: nextWinsA,
     winsB: nextWinsB,
+    damageDealtA: nextDmgA,
+    damageDealtB: nextDmgB,
     matchOver: outcome != null,
     outcome,
   };
 }
 
 /**
- * Match ends when someone reaches ROUNDS_TO_WIN, or neither can continue
- * (both banks &lt; 1) — then compare wins, else banks, else draw.
+ * Match ends at ROUNDS_TO_WIN life damage, or when neither can continue.
+ * Both lives at 0 (or both banks empty): more damage wins, else draw.
  */
 export function decideCommitMatchOutcome(
   winsA: number,
   winsB: number,
   bankA: number,
-  bankB: number
+  bankB: number,
+  damageDealtA = 0,
+  damageDealtB = 0
 ): MatchOutcome | null {
-  if (winsA >= ROUNDS_TO_WIN && winsB >= ROUNDS_TO_WIN) {
-    if (winsA === winsB) return "draw";
-    return winsA > winsB ? "a" : "b";
+  const aKo = winsA >= ROUNDS_TO_WIN;
+  const bKo = winsB >= ROUNDS_TO_WIN;
+
+  if (aKo && bKo) {
+    if (damageDealtA > damageDealtB) return "a";
+    if (damageDealtB > damageDealtA) return "b";
+    if (winsA !== winsB) return winsA > winsB ? "a" : "b";
+    return "draw";
   }
-  if (winsA >= ROUNDS_TO_WIN) return "a";
-  if (winsB >= ROUNDS_TO_WIN) return "b";
+  if (aKo) return "a";
+  if (bKo) return "b";
 
   const aStuck = bankA < 1;
   const bStuck = bankB < 1;
   if (aStuck && bStuck) {
     if (winsA > winsB) return "a";
     if (winsB > winsA) return "b";
+    if (damageDealtA > damageDealtB) return "a";
+    if (damageDealtB > damageDealtA) return "b";
     return "draw";
   }
-  // One stuck with bank 0 and trailing/equal wins: other can keep committing
-  // until ROUNDS_TO_WIN — do not end early.
+  // One stuck: continue — empty hand forfeits each remaining round.
   return null;
 }
 
@@ -164,7 +212,10 @@ export type LifePayout = {
   toB: number;
   /** floor(stake × 1.5) — 勝利報酬. Draw → stake each. */
   baseVictory: number;
-  /** floor(stake × winnerBank/100) — 残せた持ち点ボーナス. */
+  /**
+   * floor(stake × max(0, remainingHands − oppLife) / 100)
+   * remainingHands = winner bank; oppLife = opp match-life remaining.
+   */
   bankBonus: number;
   /** Winner bank points kept (0..100). Draw → 0. */
   bankKept: number;
@@ -179,14 +230,16 @@ export type LifePayout = {
 };
 
 /**
- * Win payout = 勝利報酬 (stake×1.5) + 残せた持ち点ボーナス (stake×bankKept/100).
- * Loser: 0. Draw: each stakeT back.
+ * Win payout = stake×1.5 + margin bonus (remaining hands − opp remaining life).
+ * Loser: 0. Draw: each stakeT back. Insurance applied by settle separately.
  */
 export function lifePayoutT(
   outcome: MatchOutcome,
   stakeT: number,
   bankA: number,
-  bankB: number
+  bankB: number,
+  winsA: number = ROUNDS_TO_WIN,
+  winsB: number = 0
 ): LifePayout {
   const stake = Math.max(0, Math.floor(stakeT));
   const pot = stake * 2;
@@ -206,8 +259,11 @@ export function lifePayoutT(
   }
 
   const winnerBank = outcome === "a" ? bankA : bankB;
+  const winnerWins = outcome === "a" ? winsA : winsB;
   const bankKept = Math.max(0, Math.min(BANK_START, Math.floor(winnerBank)));
-  const bankRatio = bankKept / BANK_START;
+  const oppLife = matchLifeRemaining(winnerWins);
+  const margin = Math.max(0, bankKept - oppLife);
+  const bankRatio = margin / BANK_START;
   const baseVictory = Math.floor(stake * VICTORY_BASE_MULT);
   const bankBonus = Math.floor(stake * bankRatio);
   const winnerGets = baseVictory + bankBonus;
@@ -397,10 +453,13 @@ export function decideMatchOutcome(
   opts: { forceTimeUp?: boolean } = {}
 ): MatchOutcome | null {
   void opts;
-  // Prefer commit-duel outcome helper; this stub maps HP fields loosely.
+  const winsA = ROUNDS_TO_WIN - state.matchLifeA;
+  const winsB = ROUNDS_TO_WIN - state.matchLifeB;
   return decideCommitMatchOutcome(
-    ROUNDS_TO_WIN - state.matchLifeA,
-    ROUNDS_TO_WIN - state.matchLifeB,
+    winsA,
+    winsB,
+    state.matchLifeA > 0 ? 1 : 0,
+    state.matchLifeB > 0 ? 1 : 0,
     state.damageDealtA,
     state.damageDealtB
   );

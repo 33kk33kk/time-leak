@@ -667,7 +667,9 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         matchOutcome,
         stake,
         info.bankA,
-        info.bankB
+        info.bankB,
+        info.winsA ?? prev.match.winsA,
+        info.winsB ?? prev.match.winsB
       );
       let chipDelta =
         prev.seat === "a" ? payout.toA : prev.seat === "b" ? payout.toB : 0;

@@ -13,6 +13,7 @@ import {
   SNATCH_STAKE_T,
   VICTORY_BASE_MULT,
   lifePayoutT,
+  matchLifeRemaining,
   type MatchOutcome,
   type RoundResult,
 } from "@/lib/timeSnatchRules";
@@ -81,16 +82,16 @@ function sleep(ms: number) {
   return new Promise<void>((r) => setTimeout(r, ms));
 }
 
-function WinPips({
-  wins,
+function LifeReadout({
+  life,
   label,
   you,
-  pulse,
+  hit,
 }: {
-  wins: number;
+  life: number;
   label: string;
   you?: boolean;
-  pulse?: boolean;
+  hit?: boolean;
 }) {
   return (
     <div className={`flex flex-col gap-0.5 ${you ? "" : "items-end text-right"}`}>
@@ -101,27 +102,27 @@ function WinPips({
       >
         {label}
       </span>
+      <motion.p
+        key={`${life}-${hit ? "hit" : "ok"}`}
+        initial={hit ? { scale: 1.35, color: "#f87171" } : false}
+        animate={{ scale: 1, color: life <= 1 ? "#f87171" : "#f4f0ea" }}
+        transition={{ type: "spring", stiffness: 420, damping: 16 }}
+        className="font-display text-[2.6rem] leading-none tabular-nums tracking-tight"
+      >
+        {life}
+      </motion.p>
       <div className={`flex gap-1 ${you ? "" : "flex-row-reverse"}`}>
         {Array.from({ length: ROUNDS_TO_WIN }).map((_, i) => (
-          <motion.span
+          <span
             key={i}
-            animate={
-              pulse && i === wins - 1
-                ? { scale: [1, 1.45, 1], boxShadow: ["0 0 0 0 rgba(196,30,58,0)", "0 0 16px 4px rgba(196,30,58,0.7)", "0 0 0 0 rgba(196,30,58,0)"] }
-                : {}
-            }
-            transition={{ duration: 0.55 }}
-            className={`h-2.5 w-2.5 border ${
-              i < wins
-                ? "border-[color:var(--accent)] bg-[color:var(--accent)]"
+            className={`h-1.5 w-3 border ${
+              i < life
+                ? "border-[color:var(--gain)] bg-[color:var(--gain)]"
                 : "border-[color:var(--line)] bg-transparent"
             }`}
           />
         ))}
       </div>
-      <span className="font-mono text-[10px] tabular-nums text-[color:var(--fog)]">
-        {wins}/{ROUNDS_TO_WIN}
-      </span>
     </div>
   );
 }
@@ -193,7 +194,7 @@ export function TimeSnatchArena({
   const [displayYou, setDisplayYou] = useState<number | null>(null);
   const [displayOpp, setDisplayOpp] = useState<number | null>(null);
   const [suspenseTick, setSuspenseTick] = useState(0);
-  const [pipPulse, setPipPulse] = useState(false);
+  const [lifeHitSide, setLifeHitSide] = useState<"you" | "opp" | null>(null);
   const settledRef = useRef(false);
   const onSettledRef = useRef(onSettled);
   onSettledRef.current = onSettled;
@@ -214,6 +215,8 @@ export function TimeSnatchArena({
   const oppBank = seat === "a" ? match.bankB : match.bankA;
   const myWins = seat === "a" ? match.winsA : match.winsB;
   const oppWins = seat === "a" ? match.winsB : match.winsA;
+  const myLife = matchLifeRemaining(oppWins);
+  const oppLife = matchLifeRemaining(myWins);
   const myPending = seat === "a" ? match.pendingCommitA : match.pendingCommitB;
 
   const commitMax = myBank;
@@ -227,7 +230,9 @@ export function TimeSnatchArena({
     seat === "a" ? "a" : "b",
     stakeT,
     seat === "a" ? myBank : oppBank,
-    seat === "a" ? oppBank : myBank
+    seat === "a" ? oppBank : myBank,
+    seat === "a" ? myWins + 1 : oppWins,
+    seat === "a" ? oppWins : myWins + 1
   );
 
   // Allocation-phase heartbeat + BGM tension.
@@ -266,6 +271,23 @@ export function TimeSnatchArena({
       setCommitStr(String(myBank));
     }
   }, [myBank, commitStr]);
+
+  // Empty hand → auto-forfeit (hand 0 loses immediately).
+  useEffect(() => {
+    if (
+      match.status !== "active" ||
+      phase !== "idle" ||
+      myPending ||
+      myBank >= 1 ||
+      cinemaLock.current
+    ) {
+      return;
+    }
+    const id = window.setTimeout(() => {
+      void onCommitRef.current();
+    }, 280);
+    return () => window.clearTimeout(id);
+  }, [match.status, phase, myPending, myBank]);
 
   // Reset per-turn timer when a new commit window opens.
   useEffect(() => {
@@ -357,10 +379,12 @@ export function TimeSnatchArena({
 
       setPhase("verdict");
       setMatch(payload.after);
-      setPipPulse(true);
       const youWinRound =
         (seat === "a" && payload.result === "a_wins") ||
         (seat === "b" && payload.result === "b_wins");
+      if (payload.result !== "tie") {
+        setLifeHitSide(youWinRound ? "opp" : "you");
+      }
       const roundResult: BestSnatchRound["result"] =
         payload.result === "tie"
           ? "tie"
@@ -398,7 +422,7 @@ export function TimeSnatchArena({
       else if (youWinRound) playSnatchSfx("winRound");
       else playSnatchSfx("loseRound");
       await sleep(980);
-      setPipPulse(false);
+      setLifeHitSide(null);
 
       setPhase("idle");
       setReveal(null);
@@ -439,7 +463,9 @@ export function TimeSnatchArena({
           outcome,
           stakeT,
           json.match.bankA,
-          json.match.bankB
+          json.match.bankB,
+          json.match.winsA,
+          json.match.winsB
         );
         const lost =
           (seat === "a" && outcome === "b") ||
@@ -510,8 +536,10 @@ export function TimeSnatchArena({
   );
 
   const onCommit = useCallback(async () => {
-    if (busy || myPending || myBank < 1 || phase !== "idle" || cinemaLock.current)
-      return;
+    if (busy || myPending || phase !== "idle" || cinemaLock.current) return;
+    // Bank 0 → forfeit hand (server accepts commit 0).
+    const sendCommit = myBank < 1 ? 0 : commitVal;
+    if (myBank >= 1 && sendCommit < 1) return;
     unlockSnatchSfx();
     bgm?.unlock();
     setBusy(true);
@@ -521,7 +549,7 @@ export function TimeSnatchArena({
       const res = await fetch("/api/snatch/command", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ matchId: match.id, commit: commitVal }),
+        body: JSON.stringify({ matchId: match.id, commit: sendCommit }),
         cache: "no-store",
       });
       const json = (await res.json().catch(() => null)) as
@@ -610,7 +638,12 @@ export function TimeSnatchArena({
       </header>
 
       <section className="relative z-[2] grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1.5 px-2.5 py-1">
-        <WinPips wins={myWins} label={youLabel} you pulse={pipPulse} />
+        <LifeReadout
+          life={myLife}
+          label={youLabel}
+          you
+          hit={lifeHitSide === "you"}
+        />
         <motion.div
           key={match.roundNumber}
           initial={{ scale: 0.7, opacity: 0 }}
@@ -619,20 +652,20 @@ export function TimeSnatchArena({
         >
           VS
         </motion.div>
-        <WinPips
-          wins={oppWins}
+        <LifeReadout
+          life={oppLife}
           label={seat === "a" ? t("snatchOppB") : t("snatchOppA")}
-          pulse={pipPulse}
+          hit={lifeHitSide === "opp"}
         />
       </section>
 
       <section className="relative z-[2] grid shrink-0 grid-cols-2 gap-2 px-2.5 pb-0.5">
         <BankMeter
           bank={myBank}
-          label={t("snatchBankYou")}
+          label={t("snatchHandBank")}
           tense={phase === "idle"}
         />
-        <BankMeter bank={oppBank} label={t("snatchBankOpp")} />
+        <BankMeter bank={oppBank} label={t("snatchHandBank")} />
       </section>
 
       <p className="relative z-[2] shrink-0 truncate px-2.5 pb-0.5 text-[9px] text-[color:var(--muted)]">
@@ -831,14 +864,23 @@ export function TimeSnatchArena({
               <div className="text-center">
                 <motion.p
                   key={suspenseTick}
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
+                  initial={{ opacity: 0, scale: 0.86, y: 8 }}
+                  animate={{ opacity: 1, scale: [1, 1.06, 1], y: 0 }}
+                  transition={{ duration: 0.28 }}
                   className="font-display text-3xl tracking-[0.28em] text-[color:var(--ink)]"
                 >
                   {phase === "locking"
                     ? t("snatchCinemaLock")
-                    : t("snatchCinemaSuspense")}
+                    : suspenseTick >= 3
+                      ? t("snatchCinemaAnticipate")
+                      : t("snatchCinemaSuspense")}
                 </motion.p>
+                <motion.div
+                  aria-hidden
+                  className="mx-auto mt-4 h-1 w-40 origin-center bg-[color:var(--accent)]"
+                  animate={{ scaleX: [0.35, 1, 0.55], opacity: [0.4, 1, 0.55] }}
+                  transition={{ repeat: Infinity, duration: 0.7 }}
+                />
                 <div className="mt-6 flex justify-center gap-2">
                   {Array.from({ length: 5 }).map((_, i) => (
                     <motion.span
@@ -926,26 +968,37 @@ export function TimeSnatchArena({
             ) : null}
 
             {phase === "verdict" && reveal ? (
-              <motion.p
-                initial={{ opacity: 0, scale: 0.6, y: 20 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                transition={springSoft}
-                className={`mt-8 border px-5 py-3 font-display text-3xl tracking-[0.12em] ${
-                  reveal.result === "tie"
-                    ? "border-[color:var(--line)] text-[color:var(--ink)]"
+              <div className="relative mt-8 flex flex-col items-center">
+                {reveal.result !== "tie" ? (
+                  <motion.div
+                    aria-hidden
+                    initial={{ opacity: 0, scale: 0.4 }}
+                    animate={{ opacity: [0, 1, 0], scale: [0.4, 1.8, 2.4] }}
+                    transition={{ duration: 0.55 }}
+                    className="pointer-events-none absolute inset-0 -m-10 rounded-full bg-[radial-gradient(circle,rgba(248,113,113,0.55),transparent_65%)]"
+                  />
+                ) : null}
+                <motion.p
+                  initial={{ opacity: 0, scale: 0.6, y: 20 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  transition={springSoft}
+                  className={`relative border px-5 py-3 font-display text-3xl tracking-[0.12em] ${
+                    reveal.result === "tie"
+                      ? "border-[color:var(--line)] text-[color:var(--ink)]"
+                      : (seat === "a" && reveal.result === "a_wins") ||
+                          (seat === "b" && reveal.result === "b_wins")
+                        ? "border-[color:var(--gain)] bg-[color:var(--gain)]/25 text-[color:var(--gain)] shadow-[0_0_28px_rgba(93,204,160,0.45)]"
+                        : "border-[color:var(--accent)] bg-[color:var(--accent)]/30 text-[color:var(--accent)] shadow-[0_0_28px_rgba(248,113,113,0.4)]"
+                  }`}
+                >
+                  {reveal.result === "tie"
+                    ? t("snatchRoundTie")
                     : (seat === "a" && reveal.result === "a_wins") ||
                         (seat === "b" && reveal.result === "b_wins")
-                      ? "border-[color:var(--gain)] bg-[color:var(--gain)]/25 text-[color:var(--gain)]"
-                      : "border-[color:var(--accent)] bg-[color:var(--accent)]/30 text-[color:var(--accent)]"
-                }`}
-              >
-                {reveal.result === "tie"
-                  ? t("snatchRoundTie")
-                  : (seat === "a" && reveal.result === "a_wins") ||
-                      (seat === "b" && reveal.result === "b_wins")
-                    ? t("snatchRoundWin")
-                    : t("snatchRoundLose")}
-              </motion.p>
+                      ? t("snatchHitDamage")
+                      : t("snatchRoundLose")}
+                </motion.p>
+              </div>
             ) : null}
           </motion.div>
         ) : null}

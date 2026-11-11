@@ -236,7 +236,7 @@ export function HomeRetentionBlocks({
   };
 
   return (
-    <>
+    <div className="contents">
       <HomeReturnPops
         loginReward={loginToast}
         onDismissLogin={() => {
@@ -268,7 +268,7 @@ export function HomeRetentionBlocks({
       />
 
       <BestSnatchPanel entries={best} onChange={() => setBest(listBestSnatch())} />
-    </>
+    </div>
   );
 }
 
