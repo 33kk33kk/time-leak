@@ -334,8 +334,8 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
       <section className="relative pr-12">
         <div className="flex flex-wrap items-end gap-2">
           <p
-            data-brand-landing
-            className="font-display text-5xl leading-none tracking-[0.08em] text-[color:var(--ink)] [[data-splash-morph]_&]:opacity-0"
+            data-brand-landing="home"
+            className="font-display text-5xl leading-none tracking-[0.08em] text-[color:var(--ink)]"
           >
             {t("brand")}
           </p>

@@ -48,32 +48,46 @@ export function LaunchSplash({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     if (phase !== "out") return;
 
+    const pickTarget = (): HTMLElement | null => {
+      // Prefer Home hero TIME — never the chrome header chip.
+      const home = document.querySelector(
+        'p.font-display[data-brand-landing="home"]'
+      );
+      if (home instanceof HTMLElement) return home;
+      const gate = document.querySelector(
+        'p.font-display[data-brand-landing="gate"]'
+      );
+      return gate instanceof HTMLElement ? gate : null;
+    };
+
     const measure = () => {
       const logo = logoRef.current;
-      const target = document.querySelector("[data-brand-landing]");
-      if (!(logo instanceof HTMLElement) || !(target instanceof HTMLElement)) {
+      const target = pickTarget();
+      if (!(logo instanceof HTMLElement) || !target) {
         setFlyTo(null);
         return;
       }
+      // Top-left origin: map splash glyph box flush onto landing glyph box.
       const a = logo.getBoundingClientRect();
       const b = target.getBoundingClientRect();
-      if (a.width < 1 || b.width < 1) {
-        // Target may still be laying out under fading children — retry.
-        return;
-      }
-      const dx = b.left + b.width / 2 - (a.left + a.width / 2);
-      const dy = b.top + b.height / 2 - (a.top + a.height / 2);
-      const scale = Math.max(0.28, Math.min(1.15, b.height / a.height));
-      setFlyTo({ x: dx, y: dy, scale });
+      if (a.width < 1 || a.height < 1 || b.width < 1 || b.height < 1) return;
+      const scale = Math.max(0.2, Math.min(1.2, b.height / a.height));
+      setFlyTo({
+        x: b.left - a.left,
+        y: b.top - a.top,
+        scale,
+      });
     };
 
     measure();
-    const t1 = window.setTimeout(measure, 40);
-    const t2 = window.setTimeout(measure, 120);
+    const t1 = window.setTimeout(measure, 32);
+    const t2 = window.setTimeout(measure, 100);
+    const t3 = window.setTimeout(measure, 220);
     window.addEventListener("resize", measure);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
+      window.clearTimeout(t3);
       window.removeEventListener("resize", measure);
     };
   }, [phase]);
@@ -141,17 +155,33 @@ export function LaunchSplash({ children }: { children: ReactNode }) {
             <div className="relative z-[1] flex flex-col items-center px-6 text-center">
               <motion.p
                 ref={logoRef}
-                className="font-display text-[4.6rem] leading-none tracking-[0.14em] text-[color:var(--ink)] will-change-transform"
-                initial={{ opacity: 0, scale: 0.88, y: 18, x: 0 }}
+                className="font-display text-[4.6rem] leading-none text-[color:var(--ink)] will-change-transform"
+                originX={0}
+                originY={0}
+                initial={{
+                  opacity: 0,
+                  scale: 0.88,
+                  y: 18,
+                  x: 0,
+                  letterSpacing: "0.14em",
+                }}
                 animate={
                   phase === "out"
                     ? {
-                        opacity: flyTo ? [1, 1, 0.92] : 0,
+                        opacity: flyTo ? 1 : 0.85,
                         x: flyTo?.x ?? 0,
-                        y: flyTo?.y ?? -12,
+                        y: flyTo?.y ?? 0,
                         scale: flyTo?.scale ?? 0.72,
+                        // Match Home hero tracking so glyphs sit flush.
+                        letterSpacing: "0.08em",
                       }
-                    : { opacity: 1, scale: 1, x: 0, y: 0 }
+                    : {
+                        opacity: 1,
+                        scale: 1,
+                        x: 0,
+                        y: 0,
+                        letterSpacing: "0.14em",
+                      }
                 }
                 transition={
                   phase === "out"
