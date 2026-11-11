@@ -5,6 +5,7 @@ import { useI18n } from "@/components/I18nProvider";
 import { useLife, useLifeDisplayMs } from "@/components/LifeProvider";
 import { useBgm } from "@/components/BgmProvider";
 import { RankingBoard, type RankingBoardKind } from "@/components/RankingBoard";
+import { HomeRetentionBlocks } from "@/components/HomeRetentionBlocks";
 import {
   formatCountdownClock,
   formatDurationMs,
@@ -45,6 +46,12 @@ import {
   grantInventoryItem,
   setInventoryCount,
 } from "@/lib/inventory";
+import {
+  canChangeDisplayName,
+  readProfile,
+  setDisplayName,
+  type PlayerProfile,
+} from "@/lib/playerProfile";
 import { ASSET_IDS, type AssetId } from "@/lib/tradeAssets";
 
 function genreValueT(
@@ -103,6 +110,9 @@ export default function HomePage() {
   const [tradeConfirm, setTradeConfirm] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [insuranceCount, setInsuranceCount] = useState(0);
+  const [profile, setProfile] = useState<PlayerProfile>(() => readProfile());
+  const [nameDraft, setNameDraft] = useState("");
+  const [nameFlash, setNameFlash] = useState<string | null>(null);
   const [prestige, setPrestige] = useState<PrestigeSnapshot>(() => ({
     owned: [],
     titleId: null,
@@ -116,6 +126,9 @@ export default function HomePage() {
     setTradeConfirm(readTradeConfirmEnabled());
     setPrestige(readPrestigeSnapshot());
     setInsuranceCount(getInventoryCount("loss_insurance_30"));
+    const p = readProfile();
+    setProfile(p);
+    setNameDraft(p.displayName);
   }, []);
 
   useEffect(() => {
@@ -293,7 +306,10 @@ export default function HomePage() {
             </span>
           ) : null}
         </div>
-        <p className="eyebrow mt-3">{t("homeStatusTitle")}</p>
+        <p className="mt-2 truncate text-[14px] font-semibold text-[color:var(--ink)]">
+          {profile.displayName}
+        </p>
+        <p className="eyebrow mt-2">{t("homeStatusTitle")}</p>
       </section>
 
       <section className="relative mt-2 grid grid-cols-2 gap-2">
@@ -327,6 +343,18 @@ export default function HomePage() {
         </div>
       </section>
 
+      <HomeRetentionBlocks
+        hourlyIncomeT={incomeT}
+        assetsRank={
+          rankings.find((r) => r.userId === highlightId)?.rank ?? null
+        }
+        snatchRank={
+          snatchRankings.find((r) => r.userId === highlightId)?.rank ??
+          snatchOutside?.rank ??
+          null
+        }
+      />
+
       <section className="relative mt-3">
         {rankingsLoading ? (
           <p className="font-mono text-sm text-[color:var(--ink)]">
@@ -343,6 +371,7 @@ export default function HomePage() {
             rankings={activeRankings}
             outsideYou={activeOutside}
             highlightUserId={highlightId}
+            highlightDisplayName={profile.displayName}
             highlightTitle={
               prestige.titleId
                 ? t(getPrestigeItem(prestige.titleId)!.nameKey)
@@ -469,6 +498,62 @@ export default function HomePage() {
             <p className="text-xs text-[color:var(--ink)]/80">
               {t("homeSettingsHint")}
             </p>
+
+            <div className="mt-4">
+              <p className="text-[11px] uppercase tracking-[0.16em] text-[color:var(--ink)]">
+                {t("homeSettingsName")}
+              </p>
+              <p className="mt-1 text-xs text-[color:var(--ink)]/80">
+                {t("homeSettingsNameHint")}
+              </p>
+              <div className="mt-2 flex gap-2">
+                <input
+                  value={nameDraft}
+                  onChange={(e) => setNameDraft(e.target.value)}
+                  maxLength={16}
+                  className="min-h-11 min-w-0 flex-1 border border-[color:var(--line)] bg-[color:var(--surface)] px-2 text-sm text-[color:var(--ink)] outline-none focus:border-[color:var(--accent)]"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const res = setDisplayName(nameDraft);
+                    if (!res.ok) {
+                      setNameFlash(
+                        res.reason === "cooldown"
+                          ? t("homeSettingsNameErrorCooldown")
+                          : t("homeSettingsNameErrorLen")
+                      );
+                      return;
+                    }
+                    setProfile(res.profile);
+                    setNameDraft(res.profile.displayName);
+                    setNameFlash(t("homeSettingsNameSaved"));
+                  }}
+                  className="shrink-0 bg-[color:var(--accent)] px-3 text-[12px] font-bold text-[color:var(--death-ink)]"
+                >
+                  {t("homeSettingsNameSave")}
+                </button>
+              </div>
+              {(() => {
+                const gate = canChangeDisplayName();
+                if (gate.ok) return null;
+                return (
+                  <p className="mt-1 text-[11px] text-[color:var(--accent)]">
+                    {t("homeSettingsNameCooldown", {
+                      when: formatDurationSeconds(
+                        Math.max(0, Math.floor((gate.nextAtMs - Date.now()) / 1000)),
+                        locale
+                      ),
+                    })}
+                  </p>
+                );
+              })()}
+              {nameFlash ? (
+                <p className="mt-1 text-[12px] font-semibold text-[color:var(--gain)]">
+                  {nameFlash}
+                </p>
+              ) : null}
+            </div>
 
             <div className="mt-4">
               <p className="text-[11px] uppercase tracking-[0.16em] text-[color:var(--ink)]">
