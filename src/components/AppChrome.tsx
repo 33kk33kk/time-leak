@@ -6,14 +6,15 @@ import { useEffect } from "react";
 import { useI18n } from "@/components/I18nProvider";
 import { LifeChip } from "@/components/LifeChip";
 import { DeathOverlay } from "@/components/DeathOverlay";
+import { MainTabs } from "@/components/MainTabs";
 import { SceneAtmosphere } from "@/components/SceneAtmosphere";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
 import { markAppAway, markAppReturn } from "@/lib/idleReturnSignal";
 
-export function AppChrome({ children }: { children: React.ReactNode }) {
+export function AppChrome({ children: _children }: { children: React.ReactNode }) {
   const { t } = useI18n();
   const pathname = usePathname();
-  const isSnatch = pathname.startsWith("/snatch");
+  void _children; // Routes are markers; screens stay mounted in MainTabs.
 
   // Always-on away/return latch so idle claim works from any tab.
   useEffect(() => {
@@ -75,15 +76,9 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      {/* Nav is in-flow below main — no nav-height padding (avoids a dead gap). */}
-      <main
-        className={`relative z-10 mx-auto flex w-full min-h-0 flex-1 flex-col ${
-          isSnatch
-            ? "overflow-hidden"
-            : "overflow-y-auto overscroll-contain pb-3"
-        }`}
-      >
-        {children}
+      {/* Stable overflow host — each tab pane owns its own scroll. */}
+      <main className="relative z-10 mx-auto flex w-full min-h-0 flex-1 flex-col overflow-hidden">
+        <MainTabs />
       </main>
 
       {/* Bottom primary tabs — thumb-friendly */}
