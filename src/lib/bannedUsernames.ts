@@ -1,7 +1,7 @@
 /**
  * Game-style banned display-name filter (JA + EN).
  * Matched against a normalized form (lowercase, collapsed whitespace,
- * zero-width/control stripped, common leetspeak → letters).
+ * zero-width and controls stripped, common leetspeak to letters).
  */
 
 /** Exact-token bans (after normalize + space-split). */
@@ -189,7 +189,7 @@ function foldLeetspeak(s: string): string {
 }
 
 /**
- * Normalize for ban checks: strip ZW*/controls, collapse space, lower, leet.
+ * Normalize for ban checks: strip ZWJ/controls, collapse space, lower, leet.
  * Display storage still uses {@link normalizeDisplayName} separately.
  */
 export function normalizeForBanCheck(raw: string): string {
