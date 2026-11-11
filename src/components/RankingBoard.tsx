@@ -15,6 +15,8 @@ export type RankingBoardProps = {
   outsideYou?: RankingRow | null;
   highlightUserId?: string;
   highlightTitle?: string | null;
+  /** Shown for the sticky/list 「自分」 row. */
+  highlightDisplayName?: string | null;
   /** Approx visible rows before scrolling (~10). */
   viewportRows?: number;
 };
@@ -31,12 +33,14 @@ function RankingRowView({
   title,
   valueLabel,
   sticky,
+  youLabel,
 }: {
   row: RankingRow;
   isYou: boolean;
   title: string | null | undefined;
   valueLabel: string;
   sticky?: boolean;
+  youLabel?: string | null;
 }) {
   const { t } = useI18n();
   return (
@@ -59,7 +63,9 @@ function RankingRowView({
             #{row.rank}
           </span>
           <span className="truncate text-[13px] font-semibold">
-            {isYou ? t("rankingsYou") : row.displayName}
+            {isYou
+              ? youLabel?.trim() || t("rankingsYou")
+              : row.displayName}
           </span>
         </div>
         <p
@@ -115,6 +121,7 @@ export function RankingBoard({
   outsideYou = null,
   highlightUserId,
   highlightTitle,
+  highlightDisplayName,
   viewportRows = 10,
 }: RankingBoardProps) {
   const { t, locale } = useI18n();
@@ -226,6 +233,7 @@ export function RankingBoard({
                   isYou={isYou}
                   title={title}
                   valueLabel={valueFor(row)}
+                  youLabel={highlightDisplayName}
                 />
               );
             })}
@@ -244,6 +252,7 @@ export function RankingBoard({
                 sticky
                 title={highlightTitle ?? stickyYou.title}
                 valueLabel={valueFor(stickyYou)}
+                youLabel={highlightDisplayName}
               />
             </ol>
             {!youInList && outsideYou ? (

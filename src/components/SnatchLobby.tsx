@@ -36,6 +36,11 @@ import {
   getInventoryCount,
   lossInsuranceRefundT,
 } from "@/lib/inventory";
+import { saveBestSnatch } from "@/lib/bestSnatch";
+import {
+  addLifetimeEarnedT,
+  readProfile,
+} from "@/lib/playerProfile";
 
 const STAKE_PRESET_KEYS = [
   "snatchStakePreset10",
@@ -89,6 +94,13 @@ type Phase =
       deltaT: number;
       remainingTimeT: number;
       insuranceRefundT?: number;
+      /** Afterglow then return. */
+      afterglow: boolean;
+      stakeT: number;
+      winsYou: number;
+      winsOpp: number;
+      bankYou: number;
+      bankOpp: number;
     };
 
 function authHeaders(
@@ -594,6 +606,8 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
       winnerId: string | null;
       bankA: number;
       bankB: number;
+      winsA?: number;
+      winsB?: number;
       efficiency: number;
       multiplier: number;
       lifeWon: number;
@@ -664,6 +678,19 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
       }
 
       recordSnatchOutcome(outcome, netDelta);
+      if (outcome === "win" && chipDelta > 0) {
+        addLifetimeEarnedT(chipDelta);
+      }
+      const winsA =
+        typeof info.winsA === "number" ? info.winsA : prev.match.winsA;
+      const winsB =
+        typeof info.winsB === "number" ? info.winsB : prev.match.winsB;
+      const winsYou = prev.seat === "a" ? winsA : winsB;
+      const winsOpp = prev.seat === "a" ? winsB : winsA;
+      const bankYou =
+        prev.seat === "a" ? info.bankA : info.bankB;
+      const bankOpp =
+        prev.seat === "a" ? info.bankB : info.bankA;
       setPhase({
         kind: "result",
         session: prev.session,
@@ -672,6 +699,12 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         remainingTimeT,
         insuranceRefundT:
           insuranceRefundT > 0 ? insuranceRefundT : undefined,
+        afterglow: true,
+        stakeT: stake,
+        winsYou,
+        winsOpp,
+        bankYou,
+        bankOpp,
       });
     },
     [life]
@@ -703,18 +736,25 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
   }
 
   if (phase.kind === "result") {
-    const resultStake = formatDurationSeconds(
-      phase.session.stakeT ?? stakeT,
-      locale
-    );
+    const resultStake = formatDurationSeconds(phase.stakeT || stakeT, locale);
     const label =
       phase.outcome === "win"
         ? t("snatchWin", { stake: resultStake })
         : phase.outcome === "lose"
           ? t("snatchLose", { stake: resultStake })
           : t("snatchDraw");
+    const afterglowCopy =
+      phase.outcome === "win"
+        ? t("snatchAfterglowWin")
+        : phase.outcome === "lose"
+          ? t("snatchAfterglowLose")
+          : t("snatchAfterglowDraw");
+    const youName = readProfile().displayName;
     return (
       <div className="flex h-full min-h-0 flex-col justify-center overflow-hidden px-1">
+        <p className="text-[12px] font-semibold text-[color:var(--accent)]">
+          {youName}
+        </p>
         <p className="font-display text-4xl tracking-[0.04em] text-[color:var(--ink)]">
           {t("snatchResult")}
         </p>
@@ -725,7 +765,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
               ? "text-[color:var(--gain)]"
               : phase.deltaT < 0
                 ? "text-[color:var(--danger)]"
-                : "text-[color:var(--fog)]"
+                : "text-[color:var(--ink)]"
           }`}
         >
           {formatDeltaSeconds(phase.deltaT, locale)}
@@ -737,16 +777,54 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
             })}
           </p>
         ) : null}
-        <p className="mt-2 font-mono text-sm tabular-nums text-[color:var(--fog)]">
+        <p className="mt-2 font-mono text-sm tabular-nums text-[color:var(--ink)]/85">
           {t("snatchLifeNow")}{" "}
           {formatCountdownClock(Math.max(0, phase.remainingTimeT * 1000))}
         </p>
+        {phase.afterglow ? (
+          <p className="mt-4 animate-pulse text-[14px] font-semibold leading-snug text-[color:var(--accent)]">
+            {afterglowCopy}
+          </p>
+        ) : null}
         <button
           type="button"
-          onClick={() => void loadSession()}
-          className="btn-primary mt-6 min-h-12 w-full"
+          onClick={() => {
+            saveBestSnatch({
+              stakeT: phase.stakeT,
+              outcome: phase.outcome,
+              deltaT: phase.deltaT,
+              winsYou: phase.winsYou,
+              winsOpp: phase.winsOpp,
+              bankYou: phase.bankYou,
+              bankOpp: phase.bankOpp,
+              rounds: [],
+              isPublic: false,
+            });
+            setFlash(t("homeBestSnatchSaved"));
+          }}
+          className="mt-4 min-h-11 w-full border border-[color:var(--accent)] text-[13px] font-bold text-[color:var(--accent)]"
         >
-          {t("snatchReturnLobby")}
+          {t("homeBestSnatchSave")}
+        </button>
+        {flash ? (
+          <p className="mt-1 text-center text-[12px] text-[color:var(--gain)]">
+            {flash}
+          </p>
+        ) : null}
+        <button
+          type="button"
+          onClick={() => {
+            if (phase.afterglow) {
+              setPhase({ ...phase, afterglow: false });
+              return;
+            }
+            void loadSession();
+          }}
+          className="btn-primary mt-3 min-h-12 w-full"
+        >
+          {phase.afterglow
+            ? t("snatchAfterglowContinue")
+            : t("snatchReturnLobby")}
         </button>
       </div>
     );
@@ -761,6 +839,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         seat={phase.seat}
         stakeT={phase.match.stakeT}
         insuranceArmed={phase.insuranceArmed}
+        youDisplayName={readProfile().displayName}
         onSettled={onSettled}
         onReturnToLobby={() => void loadSession()}
       />

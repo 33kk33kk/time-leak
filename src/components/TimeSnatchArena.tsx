@@ -29,6 +29,8 @@ export type TimeSnatchArenaProps = {
   stakeT?: number;
   /** Lobby already consumed a 敗北30%保証 for this match. */
   insuranceArmed?: boolean;
+  /** Player display name for self labels (rankings / Home profile). */
+  youDisplayName?: string | null;
   className?: string;
   onSettled?: (info: {
     outcome: MatchOutcome | null;
@@ -36,6 +38,8 @@ export type TimeSnatchArenaProps = {
     winnerId: string | null;
     bankA: number;
     bankB: number;
+    winsA: number;
+    winsB: number;
     efficiency: number;
     multiplier: number;
     lifeWon: number;
@@ -161,6 +165,7 @@ export function TimeSnatchArena({
   stakeT = SNATCH_STAKE_T,
   className = "",
   insuranceArmed = false,
+  youDisplayName = null,
   onSettled,
   onReturnToLobby,
 }: TimeSnatchArenaProps) {
@@ -168,6 +173,8 @@ export function TimeSnatchArena({
   const bgm = useBgmOptional();
   const stageShake = useAnimation();
   const stakeLabel = formatDurationSeconds(stakeT, locale);
+  const youLabel =
+    youDisplayName?.trim() || t("snatchYou");
 
   const [match, setMatch] = useState(initialMatch);
   const [commitStr, setCommitStr] = useState("10");
@@ -446,6 +453,8 @@ export function TimeSnatchArena({
               winnerId: json.match!.winnerId,
               bankA: json.match!.bankA,
               bankB: json.match!.bankB,
+              winsA: json.match!.winsA,
+              winsB: json.match!.winsB,
               efficiency: json.efficiency ?? payout.efficiency,
               multiplier: json.multiplier ?? payout.multiplier,
               lifeWon,
@@ -574,7 +583,7 @@ export function TimeSnatchArena({
       </header>
 
       <section className="relative z-[2] grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1.5 px-2.5 py-1">
-        <WinPips wins={myWins} label={t("snatchYou")} you pulse={pipPulse} />
+        <WinPips wins={myWins} label={youLabel} you pulse={pipPulse} />
         <motion.div
           key={match.roundNumber}
           initial={{ scale: 0.7, opacity: 0 }}
@@ -850,7 +859,7 @@ export function TimeSnatchArena({
                   className="border border-[color:var(--line)] bg-[color:var(--accent)]/30 py-6 text-center shadow-[0_0_40px_rgba(196,30,58,0.35)]"
                 >
                   <p className="text-[10px] uppercase tracking-[0.18em] text-[color:var(--muted)]">
-                    {t("snatchYou")}
+                    {youLabel}
                   </p>
                   <p className="mt-1 font-display text-6xl tabular-nums text-[color:var(--ink)]">
                     {displayYou ?? "?"}
