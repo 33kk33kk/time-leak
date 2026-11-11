@@ -1452,16 +1452,22 @@ function VsIntroScreen({
   onDone: () => void;
 }) {
   const { t } = useI18n();
+  // Parent re-renders every life tick; keep onDone stable so the timer isn't reset.
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
+  const advancedRef = useRef(false);
 
   useEffect(() => {
     unlockGameAudio();
     playGameSfx("uiSoft");
     const id = window.setTimeout(() => {
+      if (advancedRef.current) return;
+      advancedRef.current = true;
       playGameSfx("lock");
-      onDone();
+      onDoneRef.current();
     }, 2800);
     return () => window.clearTimeout(id);
-  }, [onDone]);
+  }, []);
 
   return (
     <div className="relative flex h-full min-h-0 flex-col items-center justify-center overflow-hidden px-3">
@@ -1469,41 +1475,13 @@ function VsIntroScreen({
         {t("snatchVsIntro")}
       </p>
 
-      <div className="relative flex h-[18rem] w-full max-w-[340px] items-center justify-center">
-        {/* Self — slightly left-below */}
+      {/* Diagonal stack — no absolute overlap on VS */}
+      <div className="flex w-full max-w-[320px] flex-col gap-3">
         <motion.div
-          initial={{ opacity: 0, x: -36, y: 40, scale: 0.86 }}
-          animate={{ opacity: 1, x: -52, y: 36, scale: 1 }}
+          initial={{ opacity: 0, x: 28, y: -18, scale: 0.9 }}
+          animate={{ opacity: 1, x: 12, y: 0, scale: 1 }}
           transition={springSoft}
-          className="absolute z-[1] w-[9.5rem] border border-[color:var(--accent)]/50 bg-[color:var(--accent)]/15 px-2.5 py-3 text-left"
-        >
-          <p className="truncate text-[11px] font-bold text-[color:var(--accent)]">
-            {youName}
-          </p>
-          <p className="mt-1 font-mono text-lg tabular-nums text-[color:var(--ink)]">
-            {t("snatchRatingLabel")} {youRating}
-          </p>
-          <p className="mt-0.5 text-[10px] text-[color:var(--fog)]">
-            {t("snatchBestStreak", { n: youBestStreak })}
-          </p>
-        </motion.div>
-
-        {/* VS center */}
-        <motion.p
-          initial={{ opacity: 0, scale: 0.5 }}
-          animate={{ opacity: 1, scale: [0.5, 1.2, 1] }}
-          transition={{ duration: 0.55, ease: "easeOut" }}
-          className="relative z-[2] font-display text-5xl tracking-[0.18em] text-[color:var(--accent)]"
-        >
-          VS
-        </motion.p>
-
-        {/* Opp — slightly right-above */}
-        <motion.div
-          initial={{ opacity: 0, x: 36, y: -40, scale: 0.86 }}
-          animate={{ opacity: 1, x: 52, y: -36, scale: 1 }}
-          transition={{ ...springSoft, delay: 0.08 }}
-          className="absolute z-[1] w-[9.5rem] border border-[color:var(--line)] bg-[color:var(--surface)] px-2.5 py-3 text-right"
+          className="ml-auto w-[11.5rem] border border-[color:var(--line)] bg-[color:var(--surface)] px-2.5 py-3 text-right"
         >
           <p className="truncate text-[11px] font-bold text-[color:var(--ink)]">
             {oppName}
@@ -1515,13 +1493,39 @@ function VsIntroScreen({
             {t("snatchBestStreak", { n: oppBestStreak })}
           </p>
         </motion.div>
+
+        <motion.p
+          initial={{ opacity: 0, scale: 0.5 }}
+          animate={{ opacity: 1, scale: [0.5, 1.18, 1] }}
+          transition={{ duration: 0.55, ease: "easeOut" }}
+          className="py-1 text-center font-display text-5xl tracking-[0.18em] text-[color:var(--accent)]"
+        >
+          VS
+        </motion.p>
+
+        <motion.div
+          initial={{ opacity: 0, x: -28, y: 18, scale: 0.9 }}
+          animate={{ opacity: 1, x: -12, y: 0, scale: 1 }}
+          transition={{ ...springSoft, delay: 0.06 }}
+          className="mr-auto w-[11.5rem] border border-[color:var(--accent)]/50 bg-[color:var(--accent)]/15 px-2.5 py-3 text-left"
+        >
+          <p className="truncate text-[11px] font-bold text-[color:var(--accent)]">
+            {youName}
+          </p>
+          <p className="mt-1 font-mono text-lg tabular-nums text-[color:var(--ink)]">
+            {t("snatchRatingLabel")} {youRating}
+          </p>
+          <p className="mt-0.5 text-[10px] text-[color:var(--fog)]">
+            {t("snatchBestStreak", { n: youBestStreak })}
+          </p>
+        </motion.div>
       </div>
 
       <motion.p
         initial={{ opacity: 0 }}
         animate={{ opacity: [0, 1, 1, 0] }}
         transition={{ duration: 2.6, times: [0, 0.2, 0.85, 1] }}
-        className="mt-6 font-display text-sm tracking-[0.28em] text-[color:var(--fog)]"
+        className="mt-8 font-display text-sm tracking-[0.28em] text-[color:var(--fog)]"
       >
         {t("snatchVsReady")}
       </motion.p>

@@ -504,7 +504,7 @@ const ja = {
   assetAMZN: "アマジョン",
   assetMETA: "メッタ",
   assetMSFT: "ミニマムソフト",
-  assetBTC: "ビットコィン",
+  assetBTC: "ブットコイン",
   assetETH: "エセリウム",
   assetSOL: "ソレナ",
   assetDOGE: "ドージコィン",
