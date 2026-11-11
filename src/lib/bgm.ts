@@ -3,13 +3,19 @@
  * Default unmuted; volumes tuned so Try Live hears music after first tap.
  */
 
+import {
+  AUDIO_LEVEL_GAIN,
+  readBgmVolumeLevel,
+  type AudioLevel,
+} from "@/lib/gameAudio";
+
 export const BGM_MUTE_KEY = "time-leak.bgmMuted";
 export const BGM_SRC_OGG = "/audio/time-tension-loop.ogg";
 export const BGM_SRC_MP3 = "/audio/time-tension-loop.mp3";
 
 export type BgmIntensity = "soft" | "normal" | "climax";
 
-/** Audible levels (~0.35–0.5). Climax ducks slightly but stays hearable. */
+/** Base audible levels (~0.35–0.5) before user volume multiplier. */
 const VOLUME: Record<BgmIntensity, number> = {
   soft: 0.38,
   normal: 0.48,
@@ -35,9 +41,13 @@ export function writeBgmMuted(muted: boolean): void {
   }
 }
 
-export function volumeFor(intensity: BgmIntensity, muted: boolean): number {
+export function volumeFor(
+  intensity: BgmIntensity,
+  muted: boolean,
+  level: AudioLevel = readBgmVolumeLevel()
+): number {
   if (muted) return 0;
-  return VOLUME[intensity];
+  return VOLUME[intensity] * AUDIO_LEVEL_GAIN[level];
 }
 
 /** Scene defaults — arena may raise to climax during reveal. */

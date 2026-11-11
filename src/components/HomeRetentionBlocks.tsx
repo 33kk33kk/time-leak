@@ -34,6 +34,7 @@ import {
 import { listBestSnatch, type BestSnatchEntry } from "@/lib/bestSnatch";
 import { addLifetimeEarnedT } from "@/lib/playerProfile";
 import { consumeRankDelta } from "@/lib/rankMemory";
+import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
 import type { MessageKey } from "@/lib/i18n/messages";
 
 const ITEM_NAME: Record<InventoryItemId, MessageKey> = {
@@ -79,6 +80,10 @@ export function HomeRetentionBlocks({
     setStreak(readLoginStreak().streak);
     const toast = peekLoginToast();
     if (claim.claimed || toast) setLoginToast(toast);
+    if (claim.claimed) {
+      unlockGameAudio();
+      playGameSfx("loginReward");
+    }
 
     const accrued = touchOnlinePresence(hourlyIncomeT);
     setIdle(accrued);
@@ -136,6 +141,8 @@ export function HomeRetentionBlocks({
     const { claimedT, state } = claimIdleDividends(hourlyIncomeT);
     setIdle(state);
     if (claimedT > 0) {
+      unlockGameAudio();
+      playGameSfx("dividendClaim");
       life.adjustLifeSeconds(claimedT);
       addLifetimeEarnedT(claimedT);
       setClaimToastT(claimedT);

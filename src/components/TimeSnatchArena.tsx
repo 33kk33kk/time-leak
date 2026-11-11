@@ -290,7 +290,7 @@ export function TimeSnatchArena({
       if (busy || myPending || commitMax < 1) return;
       const next = Math.min(commitMax, Math.max(1, commitVal + delta));
       setCommitStr(String(next));
-      playSnatchSfx("tick");
+      playSnatchSfx(Math.abs(delta) >= 10 ? "step" : "tick");
     },
     [busy, myPending, commitMax, commitVal]
   );

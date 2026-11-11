@@ -20,10 +20,27 @@ import {
   writeBgmMuted,
   type BgmIntensity,
 } from "@/lib/bgm";
+import {
+  applySfxMasterGain,
+  readBgmVolumeLevel,
+  readSfxMuted,
+  readSfxVolumeLevel,
+  unlockGameAudio,
+  writeBgmVolumeLevel,
+  writeSfxMuted,
+  writeSfxVolumeLevel,
+  type AudioLevel,
+} from "@/lib/gameAudio";
 
 type BgmContextValue = {
   muted: boolean;
   setMuted: (muted: boolean) => void;
+  bgmVolume: AudioLevel;
+  setBgmVolume: (level: AudioLevel) => void;
+  sfxMuted: boolean;
+  setSfxMuted: (muted: boolean) => void;
+  sfxVolume: AudioLevel;
+  setSfxVolume: (level: AudioLevel) => void;
   intensity: BgmIntensity;
   setIntensity: (intensity: BgmIntensity) => void;
   unlock: () => void;
@@ -48,31 +65,37 @@ export function BgmProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const mutedRef = useRef(false);
+  const bgmVolRef = useRef<AudioLevel>(1);
   const intensityRef = useRef<BgmIntensity>("soft");
   const unlockedRef = useRef(false);
   const arenaOverrideRef = useRef(false);
   const [muted, setMutedState] = useState(false);
+  const [bgmVolume, setBgmVolumeState] = useState<AudioLevel>(1);
+  const [sfxMuted, setSfxMutedState] = useState(false);
+  const [sfxVolume, setSfxVolumeState] = useState<AudioLevel>(1);
   const [intensity, setIntensityState] = useState<BgmIntensity>("soft");
   const [unlocked, setUnlocked] = useState(false);
 
   mutedRef.current = muted;
+  bgmVolRef.current = bgmVolume;
   intensityRef.current = intensity;
 
   useEffect(() => {
-    // Hydrate mute preference; default remains ON when unset.
     setMutedState(readBgmMuted());
+    setBgmVolumeState(readBgmVolumeLevel());
+    setSfxMutedState(readSfxMuted());
+    setSfxVolumeState(readSfxVolumeLevel());
   }, []);
 
   useEffect(() => {
     const audio = new Audio();
     audio.loop = true;
     audio.preload = "auto";
-    // Chromium is most reliable with mp3; ogg as progressive enhancement.
     const canOgg =
       typeof audio.canPlayType === "function" &&
       audio.canPlayType('audio/ogg; codecs="vorbis"') === "probably";
     audio.src = canOgg ? BGM_SRC_OGG : BGM_SRC_MP3;
-    audio.volume = volumeFor("soft", false);
+    audio.volume = volumeFor("soft", false, 1);
     audioRef.current = audio;
     void audio.load();
     return () => {
@@ -86,7 +109,11 @@ export function BgmProvider({ children }: { children: ReactNode }) {
   const applyVolume = useCallback(() => {
     const audio = audioRef.current;
     if (!audio) return;
-    audio.volume = volumeFor(intensityRef.current, mutedRef.current);
+    audio.volume = volumeFor(
+      intensityRef.current,
+      mutedRef.current,
+      bgmVolRef.current
+    );
   }, []);
 
   const playIfAllowed = useCallback(() => {
@@ -103,6 +130,7 @@ export function BgmProvider({ children }: { children: ReactNode }) {
 
   const unlock = useCallback(() => {
     const audio = audioRef.current;
+    unlockGameAudio();
     if (!audio) return;
     unlockedRef.current = true;
     setUnlocked(true);
@@ -143,19 +171,23 @@ export function BgmProvider({ children }: { children: ReactNode }) {
     } else {
       playIfAllowed();
     }
-  }, [muted, unlocked, intensity, applyVolume, playIfAllowed]);
+  }, [muted, unlocked, intensity, bgmVolume, applyVolume, playIfAllowed]);
 
   const setMuted = useCallback((next: boolean) => {
     writeBgmMuted(next);
     mutedRef.current = next;
     setMutedState(next);
     if (!next) {
-      // Turning BGM ON counts as a gesture path — try play immediately.
       unlockedRef.current = true;
       setUnlocked(true);
+      unlockGameAudio();
       const audio = audioRef.current;
       if (audio) {
-        audio.volume = volumeFor(intensityRef.current, false);
+        audio.volume = volumeFor(
+          intensityRef.current,
+          false,
+          bgmVolRef.current
+        );
         void audio.play().catch(() => {});
       }
     } else {
@@ -163,10 +195,33 @@ export function BgmProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const setBgmVolume = useCallback(
+    (level: AudioLevel) => {
+      writeBgmVolumeLevel(level);
+      bgmVolRef.current = level;
+      setBgmVolumeState(level);
+      applyVolume();
+      if (!mutedRef.current) playIfAllowed();
+    },
+    [applyVolume, playIfAllowed]
+  );
+
+  const setSfxMuted = useCallback((next: boolean) => {
+    writeSfxMuted(next);
+    setSfxMutedState(next);
+    unlockGameAudio();
+  }, []);
+
+  const setSfxVolume = useCallback((level: AudioLevel) => {
+    writeSfxVolumeLevel(level);
+    setSfxVolumeState(level);
+    unlockGameAudio();
+    applySfxMasterGain(level);
+  }, []);
+
   const setIntensity = useCallback(
     (next: BgmIntensity) => {
       arenaOverrideRef.current = next === "climax" || next === "normal";
-      // Leaving snatch arena resets override via path effect when soft is set.
       if (next === "soft") arenaOverrideRef.current = false;
       intensityRef.current = next;
       setIntensityState(next);
@@ -176,8 +231,32 @@ export function BgmProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ muted, setMuted, intensity, setIntensity, unlock }),
-    [muted, setMuted, intensity, setIntensity, unlock]
+    () => ({
+      muted,
+      setMuted,
+      bgmVolume,
+      setBgmVolume,
+      sfxMuted,
+      setSfxMuted,
+      sfxVolume,
+      setSfxVolume,
+      intensity,
+      setIntensity,
+      unlock,
+    }),
+    [
+      muted,
+      setMuted,
+      bgmVolume,
+      setBgmVolume,
+      sfxMuted,
+      setSfxMuted,
+      sfxVolume,
+      setSfxVolume,
+      intensity,
+      setIntensity,
+      unlock,
+    ]
   );
 
   return <BgmContext.Provider value={value}>{children}</BgmContext.Provider>;

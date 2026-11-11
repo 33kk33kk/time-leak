@@ -41,6 +41,7 @@ import {
   addLifetimeEarnedT,
   readProfile,
 } from "@/lib/playerProfile";
+import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
 
 const STAKE_PRESET_KEYS = [
   "snatchStakePreset10",
@@ -239,6 +240,8 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
       refreshInsuranceCount();
       return false;
     }
+    unlockGameAudio();
+    playGameSfx("insuranceConsume");
     insuranceArmedRef.current = true;
     insuranceWantedRef.current = false;
     setInsuranceWanted(false);
@@ -800,6 +803,8 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
               rounds: [],
               isPublic: false,
             });
+            unlockGameAudio();
+            playGameSfx("bestSave");
             setFlash(t("homeBestSnatchSaved"));
           }}
           className="mt-4 min-h-11 w-full border border-[color:var(--accent)] text-[13px] font-bold text-[color:var(--accent)]"
@@ -1072,6 +1077,8 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
             if (insuranceCount < 1) return;
             const next = !insuranceWanted;
             insuranceWantedRef.current = next;
+            unlockGameAudio();
+            playGameSfx("insuranceToggle");
             setInsuranceWanted(next);
           }}
           className={`group relative flex w-full min-h-11 items-center justify-between gap-2 overflow-hidden border px-3 py-2 text-left transition active:scale-[0.98] disabled:cursor-not-allowed disabled:active:scale-100 ${

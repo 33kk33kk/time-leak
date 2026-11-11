@@ -6,6 +6,7 @@ import { useI18n } from "@/components/I18nProvider";
 import { LifeChip } from "@/components/LifeChip";
 import { DeathOverlay } from "@/components/DeathOverlay";
 import { SceneAtmosphere } from "@/components/SceneAtmosphere";
+import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
 
 export function AppChrome({ children }: { children: React.ReactNode }) {
   const { t } = useI18n();
@@ -82,10 +83,15 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
                 key={link.href}
                 href={link.href}
                 prefetch={false}
+                onClick={() => {
+                  if (active) return;
+                  unlockGameAudio();
+                  playGameSfx("tabSwitch");
+                }}
                 className={`relative flex min-h-11 items-center justify-center px-1 text-center text-[13px] font-semibold tracking-wide transition ${
                   active
                     ? "text-[color:var(--death-ink)]"
-                    : "text-[color:var(--muted)] active:text-[color:var(--ink)]"
+                    : "text-[color:var(--ink)]/85 active:text-[color:var(--ink)]"
                 }`}
               >
                 <span

@@ -52,6 +52,7 @@ import {
   setDisplayName,
   type PlayerProfile,
 } from "@/lib/playerProfile";
+import { playGameSfx } from "@/lib/gameAudio";
 import { ASSET_IDS, type AssetId } from "@/lib/tradeAssets";
 
 function genreValueT(
@@ -628,7 +629,7 @@ export default function HomePage() {
               <p className="text-[11px] uppercase tracking-[0.16em] text-[color:var(--ink)]">
                 {t("homeSettingsBgm")}
               </p>
-              <p className="mt-1 text-xs text-[color:var(--ink)]/75">
+              <p className="mt-1 text-xs text-[color:var(--ink)]/80">
                 {t("homeSettingsBgmHint")}
               </p>
               <div
@@ -654,6 +655,117 @@ export default function HomePage() {
                       className={`min-h-11 flex-1 px-3 py-2 transition ${
                         active
                           ? "bg-[color:var(--ink)] text-[color:var(--bg-0)]"
+                          : "bg-transparent text-[color:var(--ink)]/70"
+                      }`}
+                    >
+                      {t(key)}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-3 text-[11px] uppercase tracking-[0.16em] text-[color:var(--ink)]">
+                {t("homeSettingsBgmVolume")}
+              </p>
+              <div
+                className="mt-2 flex overflow-hidden border border-[color:var(--line)] text-sm font-semibold"
+                role="group"
+                aria-label={t("homeSettingsBgmVolume")}
+              >
+                {(
+                  [
+                    [0, "homeSettingsVolLow"],
+                    [1, "homeSettingsVolMid"],
+                    [2, "homeSettingsVolHigh"],
+                  ] as const
+                ).map(([level, key]) => {
+                  const active = bgm.bgmVolume === level;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => {
+                        bgm.unlock();
+                        bgm.setBgmVolume(level);
+                      }}
+                      className={`min-h-11 flex-1 px-3 py-2 transition ${
+                        active
+                          ? "bg-[color:var(--accent)] text-[color:var(--death-ink)]"
+                          : "bg-transparent text-[color:var(--ink)]/70"
+                      }`}
+                    >
+                      {t(key)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="mt-5">
+              <p className="text-[11px] uppercase tracking-[0.16em] text-[color:var(--ink)]">
+                {t("homeSettingsSfx")}
+              </p>
+              <p className="mt-1 text-xs text-[color:var(--ink)]/80">
+                {t("homeSettingsSfxHint")}
+              </p>
+              <div
+                className="mt-2 flex overflow-hidden border border-[color:var(--line)] text-sm font-semibold"
+                role="group"
+                aria-label={t("homeSettingsSfx")}
+              >
+                {(
+                  [
+                    [false, "homeSettingsSfxOn"],
+                    [true, "homeSettingsSfxOff"],
+                  ] as const
+                ).map(([mute, key]) => {
+                  const active = bgm.sfxMuted === mute;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => {
+                        bgm.unlock();
+                        bgm.setSfxMuted(mute);
+                      }}
+                      className={`min-h-11 flex-1 px-3 py-2 transition ${
+                        active
+                          ? "bg-[color:var(--ink)] text-[color:var(--bg-0)]"
+                          : "bg-transparent text-[color:var(--ink)]/70"
+                      }`}
+                    >
+                      {t(key)}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-3 text-[11px] uppercase tracking-[0.16em] text-[color:var(--ink)]">
+                {t("homeSettingsSfxVolume")}
+              </p>
+              <div
+                className="mt-2 flex overflow-hidden border border-[color:var(--line)] text-sm font-semibold"
+                role="group"
+                aria-label={t("homeSettingsSfxVolume")}
+              >
+                {(
+                  [
+                    [0, "homeSettingsVolLow"],
+                    [1, "homeSettingsVolMid"],
+                    [2, "homeSettingsVolHigh"],
+                  ] as const
+                ).map(([level, key]) => {
+                  const active = bgm.sfxVolume === level;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => {
+                        bgm.unlock();
+                        bgm.setSfxVolume(level);
+                        playGameSfx("uiSoft");
+                      }}
+                      className={`min-h-11 flex-1 px-3 py-2 transition ${
+                        active
+                          ? "bg-[color:var(--accent)] text-[color:var(--death-ink)]"
                           : "bg-transparent text-[color:var(--ink)]/70"
                       }`}
                     >
