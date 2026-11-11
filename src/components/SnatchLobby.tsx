@@ -136,11 +136,9 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
   const [vipActive, setVipActive] = useState(false);
   const [titleLabel, setTitleLabel] = useState<string | null>(null);
   const [vipPrefOn, setVipPrefOn] = useState(false);
-  const [insuranceCount, setInsuranceCount] = useState(() =>
-    typeof window !== "undefined"
-      ? getInventoryCount("loss_insurance_30")
-      : 1
-  );
+  // SSR-safe; hydrate count after mount.
+  const [insuranceCount, setInsuranceCount] = useState(0);
+  const [youDisplayName, setYouDisplayName] = useState("自分");
   const [insuranceWanted, setInsuranceWanted] = useState(false);
   const insuranceWantedRef = useRef(false);
   /** Armed for the current match after consume-at-lock-in. */
@@ -210,6 +208,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
     const count = getInventoryCount("loss_insurance_30");
     setInsuranceCount(count);
     if (count < 1) setInsuranceWanted(false);
+    setYouDisplayName(readProfile().displayName);
   }, [t, life.flash]);
 
   const refreshInsuranceCount = useCallback(() => {
@@ -752,11 +751,10 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         : phase.outcome === "lose"
           ? t("snatchAfterglowLose")
           : t("snatchAfterglowDraw");
-    const youName = readProfile().displayName;
     return (
       <div className="flex h-full min-h-0 flex-col justify-center overflow-hidden px-1">
         <p className="text-[12px] font-semibold text-[color:var(--accent)]">
-          {youName}
+          {youDisplayName}
         </p>
         <p className="font-display text-4xl tracking-[0.04em] text-[color:var(--ink)]">
           {t("snatchResult")}
@@ -844,7 +842,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         seat={phase.seat}
         stakeT={phase.match.stakeT}
         insuranceArmed={phase.insuranceArmed}
-        youDisplayName={readProfile().displayName}
+        youDisplayName={youDisplayName}
         onSettled={onSettled}
         onReturnToLobby={() => void loadSession()}
       />

@@ -25,6 +25,11 @@ const DEFAULT_PROFILE: PlayerProfile = {
   nameSet: false,
 };
 
+/** SSR-safe seed — never reads localStorage. */
+export function defaultPlayerProfile(): PlayerProfile {
+  return { ...DEFAULT_PROFILE };
+}
+
 function readJson<T>(key: string): unknown {
   if (typeof window === "undefined") return null;
   try {

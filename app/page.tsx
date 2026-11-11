@@ -48,6 +48,7 @@ import {
 } from "@/lib/inventory";
 import {
   canChangeDisplayName,
+  defaultPlayerProfile,
   readProfile,
   setDisplayName,
   type PlayerProfile,
@@ -111,7 +112,11 @@ export default function HomePage() {
   const [tradeConfirm, setTradeConfirm] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [insuranceCount, setInsuranceCount] = useState(0);
-  const [profile, setProfile] = useState<PlayerProfile>(() => readProfile());
+  // SSR-safe default — hydrate from localStorage after mount (avoids 自分 vs saved name mismatch).
+  const [profile, setProfile] = useState<PlayerProfile>(() =>
+    defaultPlayerProfile()
+  );
+  const [profileReady, setProfileReady] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
   const [nameFlash, setNameFlash] = useState<string | null>(null);
   const [prestige, setPrestige] = useState<PrestigeSnapshot>(() => ({
@@ -130,6 +135,7 @@ export default function HomePage() {
     const p = readProfile();
     setProfile(p);
     setNameDraft(p.displayName);
+    setProfileReady(true);
   }, []);
 
   useEffect(() => {
@@ -307,8 +313,11 @@ export default function HomePage() {
             </span>
           ) : null}
         </div>
-        <p className="mt-2 truncate text-[14px] font-semibold text-[color:var(--ink)]">
-          {profile.displayName}
+        <p
+          className="mt-2 truncate text-[14px] font-semibold text-[color:var(--ink)]"
+          suppressHydrationWarning
+        >
+          {profileReady ? profile.displayName : "\u00a0"}
         </p>
         <p className="eyebrow mt-2">{t("homeStatusTitle")}</p>
       </section>
@@ -372,7 +381,9 @@ export default function HomePage() {
             rankings={activeRankings}
             outsideYou={activeOutside}
             highlightUserId={highlightId}
-            highlightDisplayName={profile.displayName}
+            highlightDisplayName={
+              profileReady ? profile.displayName : null
+            }
             highlightTitle={
               prestige.titleId
                 ? t(getPrestigeItem(prestige.titleId)!.nameKey)

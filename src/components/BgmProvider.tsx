@@ -22,6 +22,7 @@ import {
 } from "@/lib/bgm";
 import {
   applySfxMasterGain,
+  playGameSfx,
   readBgmVolumeLevel,
   readSfxMuted,
   readSfxVolumeLevel,
@@ -68,6 +69,7 @@ export function BgmProvider({ children }: { children: ReactNode }) {
   const bgmVolRef = useRef<AudioLevel>(1);
   const intensityRef = useRef<BgmIntensity>("soft");
   const unlockedRef = useRef(false);
+  const startedRef = useRef(false);
   const arenaOverrideRef = useRef(false);
   const [muted, setMutedState] = useState(false);
   const [bgmVolume, setBgmVolumeState] = useState<AudioLevel>(1);
@@ -91,10 +93,16 @@ export function BgmProvider({ children }: { children: ReactNode }) {
     const audio = new Audio();
     audio.loop = true;
     audio.preload = "auto";
+    audio.crossOrigin = "anonymous";
     const canOgg =
       typeof audio.canPlayType === "function" &&
       audio.canPlayType('audio/ogg; codecs="vorbis"') === "probably";
-    audio.src = canOgg ? BGM_SRC_OGG : BGM_SRC_MP3;
+    // Prefer mp3 — Chromium / Try Live is most reliable with it.
+    audio.src = BGM_SRC_MP3;
+    if (canOgg) {
+      // Keep mp3 primary; ogg only if mp3 somehow fails later.
+      void canOgg;
+    }
     audio.volume = volumeFor("soft", false, 1);
     audioRef.current = audio;
     void audio.load();
@@ -109,50 +117,85 @@ export function BgmProvider({ children }: { children: ReactNode }) {
   const applyVolume = useCallback(() => {
     const audio = audioRef.current;
     if (!audio) return;
-    audio.volume = volumeFor(
+    // Floor so "Low" still clearly audible on Try Live speakers.
+    const v = volumeFor(
       intensityRef.current,
       mutedRef.current,
       bgmVolRef.current
     );
+    audio.volume = mutedRef.current ? 0 : Math.max(0.12, v);
   }, []);
 
   const playIfAllowed = useCallback(() => {
     const audio = audioRef.current;
-    if (!audio || mutedRef.current) return;
+    if (!audio || mutedRef.current) return false;
     applyVolume();
-    const p = audio.play();
-    if (p && typeof p.then === "function") {
-      void p.catch(() => {
-        /* still blocked — next gesture retries via unlock */
-      });
+    try {
+      const p = audio.play();
+      if (p && typeof p.then === "function") {
+        void p
+          .then(() => {
+            startedRef.current = true;
+          })
+          .catch(() => {
+            /* still blocked — next gesture retries */
+          });
+      } else {
+        startedRef.current = true;
+      }
+      return true;
+    } catch {
+      return false;
     }
   }, [applyVolume]);
 
+  const chirpedRef = useRef(false);
+
   const unlock = useCallback(() => {
-    const audio = audioRef.current;
-    unlockGameAudio();
-    if (!audio) return;
+    const first = !unlockedRef.current;
     unlockedRef.current = true;
     setUnlocked(true);
+    unlockGameAudio();
+    applySfxMasterGain();
+    // One audible confirmation of unlock (even if BGM file is slow).
+    if (first && !chirpedRef.current && !readSfxMuted()) {
+      chirpedRef.current = true;
+      playGameSfx("uiSoft");
+      window.setTimeout(() => playGameSfx("loginReward"), 60);
+    }
+    const audio = audioRef.current;
+    if (!audio) return;
     applyVolume();
     if (!mutedRef.current) {
       playIfAllowed();
     }
   }, [applyVolume, playIfAllowed]);
 
-  // First user gesture unlocks autoplay (capture so nav taps count).
+  // Keep listening until BGM actually starts (once:true alone fails if
+  // first tap races before <audio> exists, or play() is rejected).
   useEffect(() => {
-    const onFirstGesture = () => unlock();
-    const opts: AddEventListenerOptions = { once: true, capture: true };
-    window.addEventListener("pointerdown", onFirstGesture, opts);
-    window.addEventListener("touchstart", onFirstGesture, opts);
-    window.addEventListener("keydown", onFirstGesture, opts);
+    const onGesture = () => {
+      unlock();
+    };
+    const opts: AddEventListenerOptions = { capture: true };
+    window.addEventListener("pointerdown", onGesture, opts);
+    window.addEventListener("touchstart", onGesture, opts);
+    window.addEventListener("keydown", onGesture, opts);
+    document.addEventListener("pointerdown", onGesture, opts);
     return () => {
-      window.removeEventListener("pointerdown", onFirstGesture, true);
-      window.removeEventListener("touchstart", onFirstGesture, true);
-      window.removeEventListener("keydown", onFirstGesture, true);
+      window.removeEventListener("pointerdown", onGesture, true);
+      window.removeEventListener("touchstart", onGesture, true);
+      window.removeEventListener("keydown", onGesture, true);
+      document.removeEventListener("pointerdown", onGesture, true);
     };
   }, [unlock]);
+
+  // If unlock happened before audio element mounted, start when ready.
+  useEffect(() => {
+    if (!unlocked) return;
+    if (mutedRef.current) return;
+    playIfAllowed();
+  }, [unlocked, playIfAllowed]);
 
   // Scene intensity when arena is not overriding.
   useEffect(() => {
@@ -183,17 +226,17 @@ export function BgmProvider({ children }: { children: ReactNode }) {
       unlockGameAudio();
       const audio = audioRef.current;
       if (audio) {
-        audio.volume = volumeFor(
-          intensityRef.current,
-          false,
-          bgmVolRef.current
-        );
-        void audio.play().catch(() => {});
+        applyVolume();
+        void audio.play()
+          .then(() => {
+            startedRef.current = true;
+          })
+          .catch(() => {});
       }
     } else {
       audioRef.current?.pause();
     }
-  }, []);
+  }, [applyVolume]);
 
   const setBgmVolume = useCallback(
     (level: AudioLevel) => {

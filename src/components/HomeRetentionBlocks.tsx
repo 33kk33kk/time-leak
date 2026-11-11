@@ -17,6 +17,8 @@ import {
   type IdleDividendState,
 } from "@/lib/idleDividends";
 import {
+  emptyActiveBuffs,
+  emptyInventoryCounts,
   readActiveBuffs,
   readInventory,
   useCapExtend,
@@ -57,8 +59,11 @@ export function HomeRetentionBlocks({
   const { t, locale } = useI18n();
   const life = useLife();
   const [idle, setIdle] = useState<IdleDividendState | null>(null);
-  const [counts, setCounts] = useState<InventoryCounts>(() => readInventory());
-  const [buffs, setBuffs] = useState<ActiveBuffs>(() => readActiveBuffs());
+  // SSR-safe zeros — hydrate from localStorage after mount.
+  const [counts, setCounts] = useState<InventoryCounts>(() =>
+    emptyInventoryCounts()
+  );
+  const [buffs, setBuffs] = useState<ActiveBuffs>(() => emptyActiveBuffs());
   const [invFlash, setInvFlash] = useState<string | null>(null);
   const [best, setBest] = useState<BestSnatchEntry[]>([]);
   const [loginToast, setLoginToast] = useState<ReturnType<

@@ -129,7 +129,10 @@ function getCtx(): AudioContext | null {
 }
 
 export function unlockGameAudio(): void {
-  getCtx();
+  const ac = getCtx();
+  if (ac && ac.state === "suspended") {
+    void ac.resume().catch(() => {});
+  }
 }
 
 export function applySfxMasterGain(level: AudioLevel = readSfxVolumeLevel()): void {

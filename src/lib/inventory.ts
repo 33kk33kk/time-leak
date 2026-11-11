@@ -77,6 +77,15 @@ function emptyCounts(): InventoryCounts {
   };
 }
 
+/** SSR-safe seed — zeros, never touches localStorage. */
+export function emptyInventoryCounts(): InventoryCounts {
+  return emptyCounts();
+}
+
+export function emptyActiveBuffs(): ActiveBuffs {
+  return { ...EMPTY_BUFFS };
+}
+
 function normalizeCounts(raw: unknown): InventoryCounts {
   const base = emptyCounts();
   if (!raw || typeof raw !== "object") return { ...DEFAULT_COUNTS };

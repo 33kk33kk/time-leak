@@ -15,11 +15,11 @@ export const BGM_SRC_MP3 = "/audio/time-tension-loop.mp3";
 
 export type BgmIntensity = "soft" | "normal" | "climax";
 
-/** Base audible levels (~0.35–0.5) before user volume multiplier. */
+/** Base audible levels before user volume multiplier (Try Live-tuned). */
 const VOLUME: Record<BgmIntensity, number> = {
-  soft: 0.38,
-  normal: 0.48,
-  climax: 0.42,
+  soft: 0.48,
+  normal: 0.58,
+  climax: 0.52,
 };
 
 export function readBgmMuted(): boolean {
