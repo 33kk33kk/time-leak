@@ -3,37 +3,37 @@
 @tailwind utilities;
 
 :root {
-  /* Chronometer Steel — cool stone ledger + blood-cardinal life currency */
-  --bg-0: #b8c0ca;
-  --bg-1: #8f9aa7;
-  --bg-2: #6d7a88;
-  --ink: #12151a;
-  --muted: #4a5560;
-  /* Readable secondary / body on dark atmospheric scenes (Snatch). */
+  /* Death-tension ledger — constant dark mood across Home / Snatch / Invest */
+  --bg-0: #10141a;
+  --bg-1: #161b22;
+  --bg-2: #0a0c10;
+  --ink: #e8edf4;
+  --muted: #9aa5b4;
+  /* Readable secondary / body on dark atmospheric scenes. */
   --fog: #e8edf4;
   --haze: #c9d2de;
   --accent: #c41e3a;
   --accent-deep: #8a1428;
-  --line: rgba(18, 21, 26, 0.16);
-  --chip-bg: rgba(236, 240, 244, 0.9);
-  --header-bg: rgba(197, 204, 212, 0.9);
-  --surface: rgba(236, 240, 244, 0.68);
-  --surface-strong: rgba(248, 250, 252, 0.92);
-  --danger: #c41e3a;
-  --gain: #1a6b4a;
+  --line: rgba(232, 237, 244, 0.14);
+  --chip-bg: rgba(18, 21, 26, 0.78);
+  --header-bg: rgba(14, 17, 22, 0.94);
+  --surface: rgba(28, 34, 42, 0.72);
+  --surface-strong: rgba(18, 22, 28, 0.96);
+  --danger: #e0455f;
+  --gain: #5dcca0;
   --death-bg: #6e0f22;
   --death-ink: #f3f0ea;
-  --genre-stocks: #1a4a72;
-  --genre-crypto: #6e5a14;
-  --genre-re: #6a3224;
-  --market-panel: rgba(242, 245, 248, 0.94);
-  --market-inset: rgba(18, 21, 26, 0.05);
-  --steel: #2a323c;
+  --genre-stocks: #5a9ad4;
+  --genre-crypto: #d4b44a;
+  --genre-re: #d4886a;
+  --market-panel: rgba(14, 17, 22, 0.9);
+  --market-inset: rgba(245, 247, 250, 0.06);
+  --steel: #9aa5b4;
   --bone: #eceff2;
   --noise: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
-  --grid: url("data:image/svg+xml,%3Csvg width='40' height='40' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M40 0H0V40' fill='none' stroke='%2312151a' stroke-opacity='0.07'/%3E%3C/svg%3E");
-  --ticks: url("data:image/svg+xml,%3Csvg width='8' height='24' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0V8M0 16V24' stroke='%2312151a' stroke-opacity='0.08'/%3E%3C/svg%3E");
-  --floor: url("data:image/svg+xml,%3Csvg width='80' height='80' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 80L40 0L80 80' fill='none' stroke='%2312151a' stroke-opacity='0.05'/%3E%3C/svg%3E");
+  --grid: url("data:image/svg+xml,%3Csvg width='40' height='40' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M40 0H0V40' fill='none' stroke='%23e8edf4' stroke-opacity='0.05'/%3E%3C/svg%3E");
+  --ticks: url("data:image/svg+xml,%3Csvg width='8' height='24' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0V8M0 16V24' stroke='%23e8edf4' stroke-opacity='0.06'/%3E%3C/svg%3E");
+  --floor: url("data:image/svg+xml,%3Csvg width='80' height='80' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 80L40 0L80 80' fill='none' stroke='%23e8edf4' stroke-opacity='0.04'/%3E%3C/svg%3E");
 }
 
 html,
@@ -86,7 +86,7 @@ body {
   flex-direction: column;
   overflow: hidden;
   overscroll-behavior: contain;
-  background: #8f9aa7;
+  background: #12161c;
   /* Contain fixed overlays (modals / death / atmosphere) to the phone. */
   transform: translateZ(0);
   isolation: isolate;
@@ -124,7 +124,7 @@ body {
 }
 
 ::selection {
-  background: rgba(196, 30, 58, 0.3);
+  background: rgba(196, 30, 58, 0.35);
   color: var(--ink);
 }
 
@@ -145,9 +145,9 @@ body {
   font-family: var(--font-mono), ui-monospace, monospace;
 }
 
-/* —— Atmospheric layers (cheap: no blur / blend / 3D transforms) —— */
+/* —— Atmospheric layers (cheap: no blur / blend / 3D / crossfade) —— */
 .bg-atm-base {
-  background: linear-gradient(168deg, #c8d0d8 0%, #8f9aa7 48%, #667584 100%);
+  background: linear-gradient(168deg, #1a2028 0%, #12161c 48%, #0a0c10 100%);
 }
 
 .bg-atm-texture {
@@ -158,49 +158,15 @@ body {
 .bg-atm-vignette {
   background: radial-gradient(
     ellipse at 50% 40%,
-    transparent 40%,
-    rgba(18, 21, 26, 0.22) 100%
+    transparent 35%,
+    rgba(0, 0, 0, 0.55) 100%
   );
 }
 
-.bg-atm-home-wash {
+.bg-atm-death-wash {
   background:
-    radial-gradient(900px 520px at 80% -8%, rgba(196, 30, 58, 0.32), transparent 58%),
-    radial-gradient(640px 480px at 8% 100%, rgba(42, 50, 60, 0.28), transparent 55%);
-}
-
-.bg-atm-invest-wash {
-  background:
-    radial-gradient(1000px 480px at 90% 0%, rgba(26, 74, 114, 0.3), transparent 55%),
-    radial-gradient(720px 440px at 10% 100%, rgba(30, 48, 64, 0.26), transparent 55%);
-}
-
-.bg-atm-invest-board {
-  background: repeating-linear-gradient(
-    90deg,
-    transparent,
-    transparent 39px,
-    rgba(18, 21, 26, 0.06) 39px,
-    rgba(18, 21, 26, 0.06) 40px
-  );
-}
-
-.bg-atm-snatch-wash {
-  background: linear-gradient(180deg, #7a8490 0%, #58626e 40%, #3a4450 100%);
-}
-
-.bg-atm-snatch-hot {
-  background:
-    radial-gradient(720px 460px at 50% 8%, rgba(196, 30, 58, 0.42), transparent 58%),
-    radial-gradient(900px 560px at 50% 110%, rgba(10, 12, 16, 0.45), transparent 52%);
-}
-
-.bg-atm-snatch-vignette {
-  background: radial-gradient(
-    ellipse at 50% 42%,
-    transparent 30%,
-    rgba(10, 12, 16, 0.45) 100%
-  );
+    radial-gradient(900px 520px at 80% -8%, rgba(196, 30, 58, 0.28), transparent 58%),
+    radial-gradient(640px 480px at 8% 100%, rgba(0, 0, 0, 0.45), transparent 55%);
 }
 
 @layer components {
@@ -237,7 +203,7 @@ body {
 
   .btn-steel {
     min-height: 3rem;
-    border: 1px solid rgba(18, 21, 26, 0.25);
+    border: 1px solid rgba(232, 237, 244, 0.22);
     background: var(--surface);
     padding: 0.75rem 1rem;
     font-size: 0.875rem;
@@ -277,77 +243,29 @@ body {
 
   .stake-mark {
     background:
-      linear-gradient(145deg, rgba(196, 30, 58, 0.22), rgba(236, 240, 244, 0.5) 48%, rgba(42, 50, 60, 0.1)),
-      linear-gradient(180deg, transparent, rgba(18, 21, 26, 0.05));
+      linear-gradient(
+        145deg,
+        rgba(196, 30, 58, 0.38),
+        rgba(18, 21, 26, 0.55) 48%,
+        rgba(42, 50, 60, 0.4)
+      ),
+      linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.2));
   }
 
   .chrome-glass {
     background: linear-gradient(
       180deg,
-      rgba(236, 240, 244, 0.96),
-      rgba(197, 204, 212, 0.92)
+      rgba(18, 22, 28, 0.96),
+      rgba(12, 15, 20, 0.94)
     );
   }
 }
 
-/* Snatch tab: denser header glass against darker arena wash */
-body:has([data-mood="snatch"]) .chrome-glass,
-[data-mood="snatch"] ~ .chrome-glass {
-  background: linear-gradient(
-    180deg,
-    rgba(236, 240, 244, 0.94),
-    rgba(176, 184, 194, 0.88)
-  );
-}
-
-/*
- * Snatch content scenes sit on a dark wash — remap ink/muted so body copy
- * and secondary labels stay high-contrast (near-white / soft bone).
- * Scoped to [data-scene="snatch"] so the light header chrome keeps ledger tones.
- */
+/* Snatch content keeps the same death tokens; slight hot edge only. */
 [data-scene="snatch"] {
-  --ink: #f5f7fa;
-  --muted: var(--fog);
-  --line: rgba(245, 247, 250, 0.22);
-  --surface: rgba(10, 12, 16, 0.42);
-  --surface-strong: rgba(8, 10, 14, 0.68);
-  --market-panel: rgba(12, 14, 18, 0.55);
-  --market-inset: rgba(245, 247, 250, 0.1);
-  --chip-bg: rgba(18, 21, 26, 0.55);
-  --gain: #5dcca0;
   color: var(--ink);
 }
 
 [data-scene="snatch"] .eyebrow {
   color: var(--fog);
 }
-
-[data-scene="snatch"] .stake-mark {
-  background:
-    linear-gradient(
-      145deg,
-      rgba(196, 30, 58, 0.38),
-      rgba(18, 21, 26, 0.55) 48%,
-      rgba(42, 50, 60, 0.4)
-    ),
-    linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.2));
-}
-
-[data-scene="snatch"] .panel {
-  border-color: var(--line);
-  background: var(--market-panel);
-}
-
-[data-scene="snatch"] .btn-steel {
-  border-color: rgba(245, 247, 250, 0.28);
-  background: var(--surface);
-  color: var(--ink);
-}
-
-[data-scene="snatch"] .btn-ghost {
-  color: var(--fog);
-}
-[data-scene="snatch"] .btn-ghost:hover {
-  color: var(--accent);
-}
-

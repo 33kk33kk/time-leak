@@ -51,6 +51,8 @@ const STAKE_PRESET_KEYS = [
 
 export type SnatchLobbyProps = {
   accessToken?: string;
+  /** False while Snatch pane is keep-alive-hidden. */
+  active?: boolean;
 };
 
 type Phase =
@@ -116,10 +118,10 @@ function authHeaders(
   return headers;
 }
 
-export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
+export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
   const { t, locale } = useI18n();
   const life = useLife();
-  const lifeDisplayMs = useLifeDisplayMs(life.ready && !life.isDead);
+  const lifeDisplayMs = useLifeDisplayMs(life.ready && !life.isDead && active);
   const lifeRef = useRef(life);
   lifeRef.current = life;
   const [stakeT, setStakeT] = useState<number>(SNATCH_STAKE_T);

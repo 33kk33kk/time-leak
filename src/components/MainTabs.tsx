@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { HomeScreen } from "@/components/HomeScreen";
 import { InvestPanel } from "@/components/InvestPanel";
@@ -14,73 +13,65 @@ export function tabFromPath(pathname: string): MainTabId {
   return "home";
 }
 
+function paneClass(active: boolean, scroll: "auto" | "hidden"): string {
+  // Keep all panes mounted. Inactive panes skip paint via content-visibility
+  // (cheaper than opacity crossfade / layout thrash) while preserving scroll.
+  if (active) {
+    return scroll === "auto"
+      ? "flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pb-3"
+      : "flex min-h-0 flex-1 flex-col overflow-hidden";
+  }
+  return scroll === "auto"
+    ? "pointer-events-none absolute inset-0 overflow-y-auto [content-visibility:hidden] [contain-intrinsic-size:auto_844px]"
+    : "pointer-events-none absolute inset-0 overflow-hidden [content-visibility:hidden] [contain-intrinsic-size:auto_844px]";
+}
+
 /**
- * Keep visited Home / Snatch / Invest panes mounted so bottom-tab switches
- * don't remount screens (root cause of Home→* flash: full page remount +
- * scroll reset + Home-only atmosphere hard-cut). First visit mounts once;
- * later switches only toggle visibility.
+ * Eager keep-alive for Home / Snatch / Invest.
+ * All three mount once on first paint so Home→* never cold-mounts a tab;
+ * switches only toggle visibility + content-visibility (no remount, no
+ * suspense boundary, no atmosphere hard-cut).
  */
 export function MainTabs() {
   const pathname = usePathname();
   const tab = tabFromPath(pathname);
-  const [mounted, setMounted] = useState<Record<MainTabId, boolean>>(() => ({
-    home: tab === "home",
-    snatch: tab === "snatch",
-    invest: tab === "invest",
-  }));
-
-  useEffect(() => {
-    setMounted((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
-  }, [tab]);
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-      {mounted.home ? (
-        <div
-          className={
-            tab === "home"
-              ? "flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pb-3"
-              : "pointer-events-none invisible absolute inset-0 overflow-y-auto"
-          }
-          aria-hidden={tab !== "home"}
-          data-main-tab="home"
-        >
-          <HomeScreen />
-        </div>
-      ) : null}
+      <div
+        className={paneClass(tab === "home", "auto")}
+        aria-hidden={tab !== "home"}
+        inert={tab !== "home" ? true : undefined}
+        data-main-tab="home"
+        data-tab-active={tab === "home" ? "1" : "0"}
+      >
+        <HomeScreen active={tab === "home"} />
+      </div>
 
-      {mounted.snatch ? (
-        <div
-          className={
-            tab === "snatch"
-              ? "flex min-h-0 flex-1 flex-col overflow-hidden"
-              : "pointer-events-none invisible absolute inset-0 overflow-hidden"
-          }
-          aria-hidden={tab !== "snatch"}
-          data-main-tab="snatch"
-          data-scene="snatch"
-        >
-          <div className="snatch-fit px-3 pt-2 sm:px-4">
-            <SnatchLobby />
-          </div>
+      <div
+        className={paneClass(tab === "snatch", "hidden")}
+        aria-hidden={tab !== "snatch"}
+        inert={tab !== "snatch" ? true : undefined}
+        data-main-tab="snatch"
+        data-scene="snatch"
+        data-tab-active={tab === "snatch" ? "1" : "0"}
+      >
+        <div className="snatch-fit px-3 pt-2 sm:px-4">
+          <SnatchLobby active={tab === "snatch"} />
         </div>
-      ) : null}
+      </div>
 
-      {mounted.invest ? (
-        <div
-          className={
-            tab === "invest"
-              ? "flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pb-3"
-              : "pointer-events-none invisible absolute inset-0 overflow-y-auto"
-          }
-          aria-hidden={tab !== "invest"}
-          data-main-tab="invest"
-        >
-          <div className="relative px-3 pb-4 pt-2 sm:px-4">
-            <InvestPanel />
-          </div>
+      <div
+        className={paneClass(tab === "invest", "auto")}
+        aria-hidden={tab !== "invest"}
+        inert={tab !== "invest" ? true : undefined}
+        data-main-tab="invest"
+        data-tab-active={tab === "invest" ? "1" : "0"}
+      >
+        <div className="relative px-3 pb-4 pt-2 sm:px-4">
+          <InvestPanel active={tab === "invest"} />
         </div>
-      ) : null}
+      </div>
     </div>
   );
 }

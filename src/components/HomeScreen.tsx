@@ -85,10 +85,15 @@ function hourlyIncomeT(
   return sum;
 }
 
-export function HomeScreen() {
+export type HomeScreenProps = {
+  /** False while Home pane is keep-alive-hidden — pause clocks / soft refresh. */
+  active?: boolean;
+};
+
+export function HomeScreen({ active = true }: HomeScreenProps) {
   const { t, locale, setLocale } = useI18n();
   const life = useLife();
-  const homeLifeMs = useLifeDisplayMs(life.ready && !life.isDead);
+  const homeLifeMs = useLifeDisplayMs(life.ready && !life.isDead && active);
   const bgm = useBgm();
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -147,12 +152,19 @@ export function HomeScreen() {
   }, [life.ready, life.flash, life.holdings]);
 
   useEffect(() => {
+    if (!active) return;
+    setNowMs(Date.now());
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [active]);
 
-  // Soft refresh achievements when returning to Home.
+  // Soft refresh achievements when returning to Home pane / document.
   useEffect(() => {
+    if (!active) return;
+    setSnatch(readSnatchStats());
+    setRealizedPnl(readRealizedPnlT());
+    setStartedAt(readStartedAt() ?? ensureStartedAt());
+    setPrestige(readPrestigeSnapshot());
     const onVis = () => {
       if (document.visibilityState === "visible") {
         setSnatch(readSnatchStats());
@@ -162,7 +174,7 @@ export function HomeScreen() {
     };
     document.addEventListener("visibilitychange", onVis);
     return () => document.removeEventListener("visibilitychange", onVis);
-  }, []);
+  }, [active]);
 
   const loadMarket = useCallback(async () => {
     if (!life.ready) return;
@@ -235,7 +247,7 @@ export function HomeScreen() {
       key: "homeAssetCash",
       value: cashT,
       accent: "var(--accent)",
-      wash: "rgba(180, 20, 42, 0.08)",
+      wash: "rgba(196, 30, 58, 0.16)",
     },
     {
       key: "homeAssetStocks",
@@ -354,6 +366,7 @@ export function HomeScreen() {
       </section>
 
       <HomeRetentionBlocks
+        active={active}
         hourlyIncomeT={incomeT}
         assetsRank={
           rankings.find((r) => r.userId === highlightId)?.rank ?? null

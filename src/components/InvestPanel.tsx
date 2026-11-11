@@ -72,6 +72,8 @@ import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
 
 export type InvestPanelProps = {
   accessToken?: string;
+  /** False while Invest pane is keep-alive-hidden — pause mock ticks. */
+  active?: boolean;
 };
 
 type LoadState =
@@ -150,7 +152,7 @@ function uncertaintyLabelKey(
 
 const PUSH_EASE = [0.32, 0.72, 0, 1] as const;
 
-export function InvestPanel({ accessToken }: InvestPanelProps) {
+export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
   const { t, locale } = useI18n();
   const life = useLife();
   const pathname = usePathname();
@@ -282,7 +284,7 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
   const mode = state.status === "ready" ? state.mode : null;
 
   useEffect(() => {
-    if (mode !== "mock") {
+    if (mode !== "mock" || !active) {
       if (tickRef.current) {
         clearInterval(tickRef.current);
         tickRef.current = null;
@@ -305,7 +307,7 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
         tickRef.current = null;
       }
     };
-  }, [mode]);
+  }, [mode, active]);
 
   const holdingsRef = useRef(life.holdings);
   holdingsRef.current = life.holdings;
@@ -315,6 +317,8 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
   adjustLifeRef.current = life.adjustLifeSeconds;
 
   useEffect(() => {
+    // Dividends still accrue while Invest is hidden — only skip UI flash spam
+    // by keeping the payer alive; mock price ticks already pause when inactive.
     if (state.status !== "ready" || isDeadRef.current) return;
 
     const tryPay = () => {
@@ -335,11 +339,13 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
         if (payout > 0) {
           queueMicrotask(() => {
             adjustLifeRef.current(payout);
-            setFlash(
-              t("investDividendFlash", {
-                amount: formatDurationSeconds(payout, locale),
-              })
-            );
+            if (active) {
+              setFlash(
+                t("investDividendFlash", {
+                  amount: formatDurationSeconds(payout, locale),
+                })
+              );
+            }
           });
         }
         writeLastDividendAt(last + intervals * DIVIDEND_INTERVAL_MS);
@@ -355,7 +361,7 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
         dividendRef.current = null;
       }
     };
-  }, [state.status, locale, t]);
+  }, [state.status, locale, t, active]);
 
   async function executeTrade(
     assetId: AssetId,

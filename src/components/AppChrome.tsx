@@ -106,14 +106,14 @@ export function AppChrome({ children: _children }: { children: React.ReactNode }
                 className={`relative flex min-h-11 items-center justify-center px-1 text-center text-[13px] font-semibold tracking-wide transition ${
                   active
                     ? "text-[color:var(--death-ink)]"
-                    : "text-[color:var(--ink)]/85 active:text-[color:var(--ink)]"
+                    : "text-[color:var(--ink)]/80 active:text-[color:var(--ink)]"
                 }`}
               >
                 <span
                   className={`absolute inset-0 ${
                     active
                       ? "bg-[color:var(--accent)]"
-                      : "bg-[color:var(--surface)]"
+                      : "bg-[color:var(--surface-strong)]"
                   }`}
                 />
                 <span className="relative z-[1]">{link.label}</span>

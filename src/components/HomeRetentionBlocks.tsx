@@ -36,7 +36,6 @@ import {
   claimDailyLogin,
   clearLoginToast,
   peekLoginToast,
-  readLoginStreak,
 } from "@/lib/loginStreak";
 import { listBestSnatch, type BestSnatchEntry } from "@/lib/bestSnatch";
 import { addLifetimeEarnedT } from "@/lib/playerProfile";
@@ -60,12 +59,15 @@ export type HomeRetentionBlocksProps = {
   hourlyIncomeT: number;
   assetsRank: number | null;
   snatchRank: number | null;
+  /** False while Home pane is keep-alive-hidden — pause soft ticks. */
+  active?: boolean;
 };
 
 export function HomeRetentionBlocks({
   hourlyIncomeT,
   assetsRank,
   snatchRank,
+  active = true,
 }: HomeRetentionBlocksProps) {
   const { t } = useI18n();
   const life = useLife();
@@ -82,7 +84,6 @@ export function HomeRetentionBlocks({
   >>(null);
   const [claimToastT, setClaimToastT] = useState<number | null>(null);
   const [rankChips, setRankChips] = useState<string[]>([]);
-  const [streak, setStreak] = useState(0);
   /** Claim sheet only after resume / focus-from-away — never a permanent Home tab. */
   const [showIdleClaim, setShowIdleClaim] = useState(false);
   const hourlyRef = useRef(hourlyIncomeT);
@@ -100,11 +101,10 @@ export function HomeRetentionBlocks({
     if (state.accruedT >= 1) setShowIdleClaim(true);
   }, []);
 
-  // Login claim + idle accrue + rank delta on Home enter.
+  // Login claim + idle accrue + rank delta when Home is active.
   useEffect(() => {
-    if (!life.ready) return;
+    if (!life.ready || !active) return;
     const claim = claimDailyLogin();
-    setStreak(readLoginStreak().streak);
     const toast = peekLoginToast();
     if (claim.claimed || toast) setLoginToast(toast);
     if (claim.claimed) {
@@ -150,7 +150,7 @@ export function HomeRetentionBlocks({
     if (consumeIdleReturnPending()) {
       if (accrued.accruedT >= 1) setShowIdleClaim(true);
     }
-  }, [life.ready, hourlyIncomeT, assetsRank, snatchRank, t, refreshInv]);
+  }, [life.ready, active, hourlyIncomeT, assetsRank, snatchRank, t, refreshInv]);
 
   // Cold document open after being offline — once per JS session.
   useEffect(() => {
@@ -165,17 +165,17 @@ export function HomeRetentionBlocks({
     }
   }, [life.ready, hourlyIncomeT]);
 
-  // Soft online presence tick while Home is open (silent — no claim sheet).
+  // Soft online presence tick while Home pane is visible.
   useEffect(() => {
-    if (!life.ready) return;
+    if (!life.ready || !active) return;
     const id = window.setInterval(() => {
       setIdle(touchOnlinePresence(hourlyIncomeT));
       setBuffs(readActiveBuffs());
     }, 15_000);
     return () => window.clearInterval(id);
-  }, [life.ready, hourlyIncomeT]);
+  }, [life.ready, active, hourlyIncomeT]);
 
-  // Live return while Home is mounted.
+  // Live return while Home is keep-alive-mounted (works even if pane hidden).
   useEffect(() => {
     if (!life.ready) return;
     return subscribeIdleReturn(() => {
@@ -248,20 +248,6 @@ export function HomeRetentionBlocks({
         rankChips={rankChips}
         onDismissRank={() => setRankChips([])}
       />
-
-      <section className="mt-3 border border-[color:var(--gain)]/50 bg-[color:var(--gain)]/10 px-2.5 py-2">
-        <p className="text-[12px] font-bold text-[color:var(--gain)]">
-          {t("homeShieldOn")}
-        </p>
-        <p className="mt-0.5 text-[11px] text-[color:var(--ink)]">
-          {t("homeShieldHint")}
-          {streak > 0 ? (
-            <span className="ml-2 text-[color:var(--accent)]">
-              {t("homeLoginStreak", { streak })}
-            </span>
-          ) : null}
-        </p>
-      </section>
 
       <HomeInventoryPanel
         counts={counts}
