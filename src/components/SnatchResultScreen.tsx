@@ -31,6 +31,8 @@ export type SnatchResultScreenProps = {
   bankYou: number;
   bankOpp: number;
   rounds?: BestSnatchRound[];
+  youName?: string;
+  oppName?: string;
   insuranceRefundT?: number;
   onContinue: () => void;
   onReturnLobby: () => void;
@@ -86,6 +88,8 @@ export function SnatchResultScreen({
   bankYou,
   bankOpp,
   rounds = [],
+  youName = "自分",
+  oppName = "相手",
   insuranceRefundT,
   onContinue,
   onReturnLobby,
@@ -363,6 +367,8 @@ export function SnatchResultScreen({
               bankYou,
               bankOpp,
               rounds,
+              youName,
+              oppName,
               baseVictory,
               bankBonus,
               isPublic: false,

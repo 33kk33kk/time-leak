@@ -20,7 +20,12 @@ import { formatDurationSeconds } from "@/lib/formatDuration";
 import { lossInsuranceRefundT } from "@/lib/inventory";
 import { springSoft, stampIn } from "@/lib/motion";
 import { playSnatchSfx, unlockSnatchSfx } from "@/lib/snatchSfx";
-import type { BestSnatchRound } from "@/lib/bestSnatch";
+import {
+  clearMatchRoundTape,
+  persistMatchRoundTape,
+  readMatchRoundTape,
+  type BestSnatchRound,
+} from "@/lib/bestSnatch";
 
 export type TimeSnatchArenaProps = {
   match: SnatchMatchRow;
@@ -194,7 +199,16 @@ export function TimeSnatchArena({
   onSettledRef.current = onSettled;
   const cinemaLock = useRef(false);
   /** Round timeline for Best Snatch replay. */
-  const roundLogRef = useRef<BestSnatchRound[]>([]);
+  const roundLogRef = useRef<BestSnatchRound[]>(
+    readMatchRoundTape(initialMatch.id)
+  );
+
+  useEffect(() => {
+    const taped = readMatchRoundTape(initialMatch.id);
+    if (taped.length > roundLogRef.current.length) {
+      roundLogRef.current = taped;
+    }
+  }, [initialMatch.id]);
 
   const myBank = seat === "a" ? match.bankA : match.bankB;
   const oppBank = seat === "a" ? match.bankB : match.bankA;
@@ -365,7 +379,7 @@ export function TimeSnatchArena({
         seat === "a" ? payload.after.bankA : payload.after.bankB;
       const bankOppAfter =
         seat === "a" ? payload.after.bankB : payload.after.bankA;
-      roundLogRef.current = [
+      const nextTape: BestSnatchRound[] = [
         ...roundLogRef.current,
         {
           round: roundLogRef.current.length + 1,
@@ -378,6 +392,8 @@ export function TimeSnatchArena({
           winsOppAfter,
         },
       ];
+      roundLogRef.current = nextTape;
+      persistMatchRoundTape(payload.after.id, nextTape);
       if (payload.result === "tie") playSnatchSfx("tie");
       else if (youWinRound) playSnatchSfx("winRound");
       else playSnatchSfx("loseRound");
@@ -460,6 +476,11 @@ export function TimeSnatchArena({
         await shake(won ? 7 : 5);
         if (!settledRef.current) {
           settledRef.current = true;
+          const fromRef = [...roundLogRef.current];
+          const fromTape = readMatchRoundTape(json.match!.id);
+          const rounds =
+            fromRef.length >= fromTape.length ? fromRef : fromTape;
+          clearMatchRoundTape(json.match!.id);
           onSettledRef.current?.({
             outcome,
             seat,
@@ -477,7 +498,7 @@ export function TimeSnatchArena({
             insuranceRefundT:
               insuranceRefundT > 0 ? insuranceRefundT : undefined,
             remainingTimeT: json.remainingTimeT,
-            rounds: [...roundLogRef.current],
+            rounds,
           });
         }
       } catch {

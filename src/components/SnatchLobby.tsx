@@ -41,7 +41,10 @@ import {
   readProfile,
 } from "@/lib/playerProfile";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
-import type { BestSnatchRound } from "@/lib/bestSnatch";
+import {
+  rivalDisplayName,
+  type BestSnatchRound,
+} from "@/lib/bestSnatch";
 
 const STAKE_PRESET_KEYS = [
   "snatchStakePreset10",
@@ -106,6 +109,8 @@ type Phase =
       bankYou: number;
       bankOpp: number;
       rounds: BestSnatchRound[];
+      youName: string;
+      oppName: string;
     };
 
 function authHeaders(
@@ -738,6 +743,12 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         prev.seat === "a" ? info.bankA : info.bankB;
       const bankOpp =
         prev.seat === "a" ? info.bankB : info.bankA;
+      const youName =
+        youDisplayName.trim() || (locale === "en" ? "You" : "自分");
+      const oppName = rivalDisplayName(
+        prev.match.id,
+        locale === "en" ? "en" : "ja"
+      );
       setPhase({
         kind: "result",
         session: prev.session,
@@ -755,9 +766,11 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         bankYou,
         bankOpp,
         rounds: Array.isArray(info.rounds) ? info.rounds : [],
+        youName,
+        oppName,
       });
     },
-    [life]
+    [life, locale, youDisplayName]
   );
 
   if (!life.ready || phase.kind === "loading") {
@@ -800,6 +813,8 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         bankYou={phase.bankYou}
         bankOpp={phase.bankOpp}
         rounds={phase.rounds}
+        youName={phase.youName}
+        oppName={phase.oppName}
         insuranceRefundT={phase.insuranceRefundT}
         onContinue={() => void loadSession()}
         onReturnLobby={() => void loadSession()}

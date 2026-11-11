@@ -57,15 +57,12 @@ export function BestSnatchPanel({ entries, onChange }: BestSnatchPanelProps) {
               className="border border-[color:var(--line)] bg-[color:var(--surface)] px-2.5 py-2"
             >
               <div className="flex items-center justify-between gap-2">
-                <p className="text-[13px] font-semibold text-[color:var(--ink)]">
-                  {e.outcome === "win"
-                    ? t("snatchVictory")
-                    : e.outcome === "lose"
-                      ? t("snatchDefeat")
-                      : t("snatchDrawTitle")}
-                  <span className="ml-2 font-mono text-[11px] text-[color:var(--accent)]">
-                    {formatDurationSeconds(e.deltaT, locale, { signed: true })}
+                <p className="min-w-0 truncate text-[13px] font-semibold text-[color:var(--ink)]">
+                  {e.youName}
+                  <span className="mx-1 font-mono text-[10px] font-normal text-[color:var(--ink)]/50">
+                    vs
                   </span>
+                  {e.oppName}
                 </p>
                 <button
                   type="button"
@@ -74,17 +71,27 @@ export function BestSnatchPanel({ entries, onChange }: BestSnatchPanelProps) {
                     playGameSfx("uiSoft");
                     setReplay(e);
                   }}
-                  className="min-h-8 border border-[color:var(--accent)] px-2 text-[11px] font-bold text-[color:var(--accent)]"
+                  className="min-h-8 shrink-0 border border-[color:var(--accent)] px-2 text-[11px] font-bold text-[color:var(--accent)]"
                 >
                   {t("homeBestSnatchReplay")}
                 </button>
               </div>
+              <p className="mt-0.5 text-[12px] font-semibold text-[color:var(--ink)]">
+                {e.outcome === "win"
+                  ? t("snatchVictory")
+                  : e.outcome === "lose"
+                    ? t("snatchDefeat")
+                    : t("snatchDrawTitle")}
+                <span className="ml-2 font-mono text-[11px] font-normal text-[color:var(--accent)]">
+                  {formatDurationSeconds(e.deltaT, locale, { signed: true })}
+                </span>
+              </p>
               <p className="mt-0.5 font-mono text-[10px] text-[color:var(--ink)]/80">
                 {formatDurationSeconds(e.stakeT, locale)} · {e.winsYou}–
                 {e.winsOpp}
                 {e.rounds.length > 0
                   ? ` · ${e.rounds.length}${t("bestReplayRoundsShort")}`
-                  : ""}
+                  : ` · ${t("bestReplayEmptyTape")}`}
               </p>
               <button
                 type="button"

@@ -1,21 +1,25 @@
 /**
  * Best Snatch highlights — up to 3 saved matches (overwrite allowed).
- * Private by default; public flag stored for future spectate.
+ * v2 stores a full turn timeline + names for usable replay.
  */
 
-export const BEST_SNATCH_KEY = "time-leak.bestSnatch.v1";
+export const BEST_SNATCH_KEY = "time-leak.bestSnatch.v2";
+export const BEST_SNATCH_KEY_LEGACY = "time-leak.bestSnatch.v1";
 export const BEST_SNATCH_MAX = 3 as const;
 
 export type BestSnatchRound = {
   round: number;
+  /** Points committed this turn. */
   commitYou: number;
   commitOpp: number;
+  /** Who won the turn from your POV. */
   result: "win" | "lose" | "tie";
-  /** Optional bank / score after this round (newer saves). */
-  bankYouAfter?: number;
-  bankOppAfter?: number;
-  winsYouAfter?: number;
-  winsOppAfter?: number;
+  /** Running round-wins after this turn. */
+  winsYouAfter: number;
+  winsOppAfter: number;
+  /** Remaining duel bank after this turn. */
+  bankYouAfter: number;
+  bankOppAfter: number;
 };
 
 export type BestSnatchEntry = {
@@ -29,12 +33,75 @@ export type BestSnatchEntry = {
   bankYou: number;
   bankOpp: number;
   rounds: BestSnatchRound[];
+  youName: string;
+  oppName: string;
   /** Win payout split when saved from a win (ghost display only). */
   baseVictory?: number;
   bankBonus?: number;
-  /** Private storage first; public reserved for later spectate. */
   isPublic: boolean;
 };
+
+const RIVAL_POOL = [
+  "影野",
+  "刹那",
+  "零士",
+  "紅蓮",
+  "夜叉",
+  "蒼月",
+  "黒羽",
+  "白狼",
+  "雷切",
+  "冥王",
+] as const;
+
+const RIVAL_POOL_EN = [
+  "Kageno",
+  "Setsuna",
+  "Reiji",
+  "Guren",
+  "Yasha",
+  "Sougetsu",
+  "Kuroha",
+  "Byakuro",
+  "Raikiri",
+  "Meioh",
+] as const;
+
+/** Stable fictional rival label from a match/room seed. */
+export function rivalDisplayName(
+  seed: string,
+  locale: "ja" | "en" = "ja"
+): string {
+  let h = 0;
+  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
+  const pool = locale === "en" ? RIVAL_POOL_EN : RIVAL_POOL;
+  return pool[h % pool.length]!;
+}
+
+function normalizeRound(raw: unknown, index: number): BestSnatchRound | null {
+  if (!raw || typeof raw !== "object") return null;
+  const rr = raw as Record<string, unknown>;
+  const result =
+    rr.result === "win" || rr.result === "lose" || rr.result === "tie"
+      ? rr.result
+      : null;
+  if (!result) return null;
+  const commitYou = Math.max(0, Math.floor(Number(rr.commitYou) || 0));
+  const commitOpp = Math.max(0, Math.floor(Number(rr.commitOpp) || 0));
+  return {
+    round:
+      typeof rr.round === "number" && Number.isFinite(rr.round)
+        ? Math.floor(rr.round)
+        : index + 1,
+    commitYou,
+    commitOpp,
+    result,
+    winsYouAfter: Math.max(0, Math.floor(Number(rr.winsYouAfter) || 0)),
+    winsOppAfter: Math.max(0, Math.floor(Number(rr.winsOppAfter) || 0)),
+    bankYouAfter: Math.max(0, Math.floor(Number(rr.bankYouAfter) || 0)),
+    bankOppAfter: Math.max(0, Math.floor(Number(rr.bankOppAfter) || 0)),
+  };
+}
 
 function normalizeEntry(raw: unknown): BestSnatchEntry | null {
   if (!raw || typeof raw !== "object") return null;
@@ -43,32 +110,8 @@ function normalizeEntry(raw: unknown): BestSnatchEntry | null {
   const roundsRaw = Array.isArray(o.rounds) ? o.rounds : [];
   const rounds: BestSnatchRound[] = [];
   for (let i = 0; i < roundsRaw.length; i++) {
-    const r = roundsRaw[i];
-    if (!r || typeof r !== "object") continue;
-    const rr = r as Record<string, unknown>;
-    const result =
-      rr.result === "win" || rr.result === "lose" || rr.result === "tie"
-        ? rr.result
-        : null;
-    if (!result) continue;
-    const row: BestSnatchRound = {
-      round:
-        typeof rr.round === "number" && Number.isFinite(rr.round)
-          ? Math.floor(rr.round)
-          : i + 1,
-      commitYou: Math.max(0, Math.floor(Number(rr.commitYou) || 0)),
-      commitOpp: Math.max(0, Math.floor(Number(rr.commitOpp) || 0)),
-      result,
-    };
-    if (typeof rr.bankYouAfter === "number")
-      row.bankYouAfter = Math.floor(rr.bankYouAfter);
-    if (typeof rr.bankOppAfter === "number")
-      row.bankOppAfter = Math.floor(rr.bankOppAfter);
-    if (typeof rr.winsYouAfter === "number")
-      row.winsYouAfter = Math.floor(rr.winsYouAfter);
-    if (typeof rr.winsOppAfter === "number")
-      row.winsOppAfter = Math.floor(rr.winsOppAfter);
-    rounds.push(row);
+    const row = normalizeRound(roundsRaw[i], i);
+    if (row) rounds.push(row);
   }
 
   const outcome =
@@ -76,20 +119,32 @@ function normalizeEntry(raw: unknown): BestSnatchEntry | null {
       ? o.outcome
       : "draw";
 
+  const stakeT = Math.max(0, Math.floor(Number(o.stakeT) || 0));
+  const winsYou = Math.max(0, Math.floor(Number(o.winsYou) || 0));
+  const winsOpp = Math.max(0, Math.floor(Number(o.winsOpp) || 0));
+
   return {
     id: o.id,
     savedAtMs:
       typeof o.savedAtMs === "number" && Number.isFinite(o.savedAtMs)
         ? o.savedAtMs
         : Date.now(),
-    stakeT: Math.max(0, Math.floor(Number(o.stakeT) || 0)),
+    stakeT,
     outcome,
     deltaT: Math.floor(Number(o.deltaT) || 0),
-    winsYou: Math.max(0, Math.floor(Number(o.winsYou) || 0)),
-    winsOpp: Math.max(0, Math.floor(Number(o.winsOpp) || 0)),
+    winsYou,
+    winsOpp,
     bankYou: Math.max(0, Math.floor(Number(o.bankYou) || 0)),
     bankOpp: Math.max(0, Math.floor(Number(o.bankOpp) || 0)),
     rounds,
+    youName:
+      typeof o.youName === "string" && o.youName.trim()
+        ? o.youName.trim().slice(0, 16)
+        : "自分",
+    oppName:
+      typeof o.oppName === "string" && o.oppName.trim()
+        ? o.oppName.trim().slice(0, 16)
+        : rivalDisplayName(o.id),
     baseVictory:
       typeof o.baseVictory === "number"
         ? Math.max(0, Math.floor(o.baseVictory))
@@ -102,20 +157,31 @@ function normalizeEntry(raw: unknown): BestSnatchEntry | null {
   };
 }
 
-function readAll(): BestSnatchEntry[] {
+function readRaw(key: string): unknown[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = window.localStorage.getItem(BEST_SNATCH_KEY);
+    const raw = window.localStorage.getItem(key);
     if (!raw) return [];
-    const arr = JSON.parse(raw) as unknown[];
-    if (!Array.isArray(arr)) return [];
-    return arr
-      .map(normalizeEntry)
-      .filter((e): e is BestSnatchEntry => e != null)
-      .slice(0, BEST_SNATCH_MAX);
+    const arr = JSON.parse(raw) as unknown;
+    return Array.isArray(arr) ? arr : [];
   } catch {
     return [];
   }
+}
+
+function readAll(): BestSnatchEntry[] {
+  const primary = readRaw(BEST_SNATCH_KEY)
+    .map(normalizeEntry)
+    .filter((e): e is BestSnatchEntry => e != null);
+  if (primary.length > 0) return primary.slice(0, BEST_SNATCH_MAX);
+
+  // One-shot migrate legacy v1 (often empty rounds).
+  const legacy = readRaw(BEST_SNATCH_KEY_LEGACY)
+    .map(normalizeEntry)
+    .filter((e): e is BestSnatchEntry => e != null)
+    .slice(0, BEST_SNATCH_MAX);
+  if (legacy.length > 0) writeAll(legacy);
+  return legacy;
 }
 
 function writeAll(entries: BestSnatchEntry[]): void {
@@ -151,39 +217,14 @@ export function saveBestSnatch(
     savedAtMs: entry.savedAtMs ?? Date.now(),
     isPublic: Boolean(entry.isPublic),
     rounds: entry.rounds ?? [],
+    youName: (entry.youName || "自分").trim().slice(0, 16),
+    oppName: (entry.oppName || rivalDisplayName(entry.id ?? "x")).trim().slice(0, 16),
   };
   const next = [full, ...readAll().filter((e) => e.id !== full.id)].slice(
     0,
     BEST_SNATCH_MAX
   );
   writeAll(next);
-  return full;
-}
-
-export function overwriteBestSnatchSlot(
-  slotIndex: number,
-  entry: Omit<BestSnatchEntry, "id" | "savedAtMs"> & {
-    id?: string;
-    savedAtMs?: number;
-  }
-): BestSnatchEntry {
-  const list = readAll();
-  const full: BestSnatchEntry = {
-    ...entry,
-    id: entry.id ?? crypto.randomUUID(),
-    savedAtMs: entry.savedAtMs ?? Date.now(),
-    isPublic: Boolean(entry.isPublic),
-    rounds: entry.rounds ?? [],
-  };
-  const next = [...list];
-  if (slotIndex >= 0 && slotIndex < next.length) {
-    next[slotIndex] = full;
-  } else if (next.length < BEST_SNATCH_MAX) {
-    next.push(full);
-  } else {
-    next[BEST_SNATCH_MAX - 1] = full;
-  }
-  writeAll(next.slice(0, BEST_SNATCH_MAX));
   return full;
 }
 
@@ -196,4 +237,49 @@ export function setBestSnatchPublic(id: string, isPublic: boolean): void {
 
 export function deleteBestSnatch(id: string): void {
   writeAll(readAll().filter((e) => e.id !== id));
+}
+
+/** Mid-match round tape backup so remounts don't lose the timeline. */
+export function persistMatchRoundTape(
+  matchId: string,
+  rounds: BestSnatchRound[]
+): void {
+  if (typeof window === "undefined" || !matchId) return;
+  try {
+    window.sessionStorage.setItem(
+      `time-leak.snatchTape.${matchId}`,
+      JSON.stringify(rounds)
+    );
+  } catch {
+    /* */
+  }
+}
+
+export function readMatchRoundTape(matchId: string): BestSnatchRound[] {
+  if (typeof window === "undefined" || !matchId) return [];
+  try {
+    const raw = window.sessionStorage.getItem(
+      `time-leak.snatchTape.${matchId}`
+    );
+    if (!raw) return [];
+    const arr = JSON.parse(raw) as unknown;
+    if (!Array.isArray(arr)) return [];
+    const out: BestSnatchRound[] = [];
+    for (let i = 0; i < arr.length; i++) {
+      const row = normalizeRound(arr[i], i);
+      if (row) out.push(row);
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+export function clearMatchRoundTape(matchId: string): void {
+  if (typeof window === "undefined" || !matchId) return;
+  try {
+    window.sessionStorage.removeItem(`time-leak.snatchTape.${matchId}`);
+  } catch {
+    /* */
+  }
 }
