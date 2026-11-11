@@ -82,6 +82,11 @@ body::-webkit-scrollbar,
   height: 0;
 }
 
+/* Splash TIME morph: hide landing brand while the flying mark is in transit. */
+html[data-splash-morph="1"] [data-brand-landing] {
+  opacity: 0 !important;
+}
+
 /* Chronos land — blue pulse/scale on header 残り chip. */
 @keyframes life-chip-absorb-pulse {
   0% {

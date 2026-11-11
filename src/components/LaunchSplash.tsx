@@ -1,21 +1,28 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 
-/** Brand hold, then soft dissolve into gate/home. */
+/** Brand hold, then soft dissolve + TIME morph into home/gate brand. */
 const HOLD_MS = 2800;
 const FADE_MS = 3500;
 
+type FlyTo = {
+  x: number;
+  y: number;
+  scale: number;
+};
+
 /**
- * Cold-start splash: TIME as hero brand signal, then soft-crossfades into
- * username gate / main app. Never a permanent block.
- * Children mount underneath and gently fade in as the splash dissolves.
+ * Cold-start splash: TIME as hero brand signal, then morphs into the
+ * Home / username-gate brand mark while the scrim fades.
  */
 export function LaunchSplash({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   const [phase, setPhase] = useState<"hold" | "out" | "done">("hold");
+  const [flyTo, setFlyTo] = useState<FlyTo | null>(null);
+  const logoRef = useRef<HTMLParagraphElement | null>(null);
 
   useEffect(() => {
     const hold = window.setTimeout(() => setPhase("out"), HOLD_MS);
@@ -26,6 +33,49 @@ export function LaunchSplash({ children }: { children: ReactNode }) {
     if (phase !== "out") return;
     const done = window.setTimeout(() => setPhase("done"), FADE_MS);
     return () => window.clearTimeout(done);
+  }, [phase]);
+
+  // Hide destination brand while TIME is in flight (avoid double logo).
+  useEffect(() => {
+    const root = document.documentElement;
+    if (phase === "out") root.dataset.splashMorph = "1";
+    else delete root.dataset.splashMorph;
+    return () => {
+      delete root.dataset.splashMorph;
+    };
+  }, [phase]);
+
+  useLayoutEffect(() => {
+    if (phase !== "out") return;
+
+    const measure = () => {
+      const logo = logoRef.current;
+      const target = document.querySelector("[data-brand-landing]");
+      if (!(logo instanceof HTMLElement) || !(target instanceof HTMLElement)) {
+        setFlyTo(null);
+        return;
+      }
+      const a = logo.getBoundingClientRect();
+      const b = target.getBoundingClientRect();
+      if (a.width < 1 || b.width < 1) {
+        // Target may still be laying out under fading children — retry.
+        return;
+      }
+      const dx = b.left + b.width / 2 - (a.left + a.width / 2);
+      const dy = b.top + b.height / 2 - (a.top + a.height / 2);
+      const scale = Math.max(0.28, Math.min(1.15, b.height / a.height));
+      setFlyTo({ x: dx, y: dy, scale });
+    };
+
+    measure();
+    const t1 = window.setTimeout(measure, 40);
+    const t2 = window.setTimeout(measure, 120);
+    window.addEventListener("resize", measure);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.removeEventListener("resize", measure);
+    };
   }, [phase]);
 
   const revealing = phase === "out" || phase === "done";
@@ -39,7 +89,7 @@ export function LaunchSplash({ children }: { children: ReactNode }) {
         transition={{
           duration: FADE_MS / 1000,
           ease: [0.22, 1, 0.36, 1],
-          delay: phase === "out" ? 0.08 : 0,
+          delay: phase === "out" ? 0.05 : 0,
         }}
       >
         {children}
@@ -49,19 +99,28 @@ export function LaunchSplash({ children }: { children: ReactNode }) {
         {phase !== "done" ? (
           <motion.div
             key="launch-splash"
-            initial={{ opacity: 1 }}
-            animate={{ opacity: phase === "out" ? 0 : 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: FADE_MS / 1000, ease: [0.33, 1, 0.32, 1] }}
-            className="absolute inset-0 z-[100] flex flex-col items-center justify-center overflow-hidden bg-[#0a0c10]"
+            className="absolute inset-0 z-[100] flex flex-col items-center justify-center overflow-hidden"
             aria-hidden={phase === "out"}
           >
+            {/* Scrim — fades independently so TIME can fly clear of it. */}
+            <motion.div
+              className="absolute inset-0 bg-[#0a0c10]"
+              initial={{ opacity: 1 }}
+              animate={{ opacity: phase === "out" ? 0 : 1 }}
+              transition={{ duration: FADE_MS / 1000, ease: [0.33, 1, 0.32, 1] }}
+            />
             <motion.div
               aria-hidden
               className="pointer-events-none absolute inset-0"
               initial={{ opacity: 0.55 }}
-              animate={{ opacity: [0.55, 0.85, 0.65] }}
-              transition={{ duration: 1.55, ease: "easeInOut" }}
+              animate={{
+                opacity: phase === "out" ? 0 : [0.55, 0.85, 0.65],
+              }}
+              transition={
+                phase === "out"
+                  ? { duration: FADE_MS / 1000, ease: [0.33, 1, 0.32, 1] }
+                  : { duration: 1.55, ease: "easeInOut" }
+              }
               style={{
                 background:
                   "radial-gradient(ellipse at 50% 38%, rgba(110,15,34,0.55), transparent 58%), linear-gradient(180deg, #141018 0%, #0a0c10 55%, #12080c 100%)",
@@ -73,7 +132,7 @@ export function LaunchSplash({ children }: { children: ReactNode }) {
               className="pointer-events-none absolute inset-x-0 top-[18%] h-px origin-center bg-[color:var(--accent)]"
               initial={{ scaleX: 0, opacity: 0 }}
               animate={{
-                scaleX: phase === "out" ? 0.35 : 1,
+                scaleX: phase === "out" ? 0.2 : 1,
                 opacity: phase === "out" ? 0 : [0, 1, 0.55],
               }}
               transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
@@ -81,16 +140,25 @@ export function LaunchSplash({ children }: { children: ReactNode }) {
 
             <div className="relative z-[1] flex flex-col items-center px-6 text-center">
               <motion.p
-                className="font-display text-[4.6rem] leading-none tracking-[0.14em] text-[color:var(--ink)]"
-                initial={{ opacity: 0, scale: 0.88, y: 18 }}
+                ref={logoRef}
+                className="font-display text-[4.6rem] leading-none tracking-[0.14em] text-[color:var(--ink)] will-change-transform"
+                initial={{ opacity: 0, scale: 0.88, y: 18, x: 0 }}
                 animate={
                   phase === "out"
-                    ? { opacity: 0, scale: 1.04, y: -6 }
-                    : { opacity: 1, scale: 1, y: 0 }
+                    ? {
+                        opacity: flyTo ? [1, 1, 0.92] : 0,
+                        x: flyTo?.x ?? 0,
+                        y: flyTo?.y ?? -12,
+                        scale: flyTo?.scale ?? 0.72,
+                      }
+                    : { opacity: 1, scale: 1, x: 0, y: 0 }
                 }
                 transition={
                   phase === "out"
-                    ? { duration: FADE_MS / 1000, ease: [0.22, 1, 0.36, 1] }
+                    ? {
+                        duration: FADE_MS / 1000,
+                        ease: [0.22, 1, 0.36, 1],
+                      }
                     : {
                         type: "spring",
                         stiffness: 220,
@@ -113,7 +181,7 @@ export function LaunchSplash({ children }: { children: ReactNode }) {
                 }
                 transition={{
                   delay: phase === "out" ? 0 : 0.45,
-                  duration: phase === "out" ? 0.45 : 0.5,
+                  duration: phase === "out" ? 0.55 : 0.5,
                   ease: [0.22, 1, 0.36, 1],
                 }}
               />
@@ -122,12 +190,12 @@ export function LaunchSplash({ children }: { children: ReactNode }) {
                 initial={{ opacity: 0, y: 6 }}
                 animate={
                   phase === "out"
-                    ? { opacity: 0, y: -4 }
+                    ? { opacity: 0, y: -8 }
                     : { opacity: 1, y: 0 }
                 }
                 transition={{
                   delay: phase === "out" ? 0 : 0.62,
-                  duration: 0.4,
+                  duration: phase === "out" ? 0.55 : 0.4,
                 }}
               >
                 {t("launchSplashTag")}

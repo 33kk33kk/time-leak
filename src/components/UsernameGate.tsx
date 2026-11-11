@@ -78,7 +78,10 @@ export function UsernameGate({ children }: { children: ReactNode }) {
       />
       <div className="relative z-[1] flex min-h-0 flex-1 flex-col justify-center px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-[calc(1.5rem+env(safe-area-inset-top))]">
         <motion.div {...stampIn} transition={springSoft}>
-          <p className="font-display text-5xl tracking-[0.1em] text-[color:var(--ink)]">
+          <p
+            data-brand-landing
+            className="font-display text-5xl tracking-[0.1em] text-[color:var(--ink)] [[data-splash-morph]_&]:opacity-0"
+          >
             {t("brand")}
           </p>
           <p className="mt-3 text-[15px] font-semibold leading-snug text-[color:var(--ink)]">
