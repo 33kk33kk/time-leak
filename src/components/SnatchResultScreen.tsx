@@ -32,35 +32,42 @@ export type SnatchResultScreenProps = {
   onReturnLobby: () => void;
 };
 
+type Point = { x: number; y: number };
+
 type FlyOrb = {
   id: string;
-  label: string;
   amountT: number;
-  from: { x: number; y: number };
-  to: { x: number; y: number };
+  from: Point;
+  to: Point;
 };
 
-function chipCenter(): { x: number; y: number } | null {
+/** `.phone-frame` uses transform, so `fixed` is frame-local — convert viewport → frame. */
+function toPhonePoint(clientX: number, clientY: number): Point {
+  const frame = document.querySelector(".phone-frame");
+  if (!(frame instanceof HTMLElement)) return { x: clientX, y: clientY };
+  const r = frame.getBoundingClientRect();
+  return { x: clientX - r.left, y: clientY - r.top };
+}
+
+function lifeChipPhoneCenter(): Point | null {
   const el = document.querySelector("[data-life-chip]");
   if (!(el instanceof HTMLElement)) return null;
   const r = el.getBoundingClientRect();
-  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  return toPhonePoint(r.left + r.width / 2, r.top + r.height / 2);
 }
 
 function pulseLifeChip() {
   const el = document.querySelector("[data-life-chip]");
   if (!(el instanceof HTMLElement)) return;
   el.classList.remove("life-chip-absorb");
-  // Retrigger CSS animation.
   void el.offsetWidth;
   el.classList.add("life-chip-absorb");
   window.setTimeout(() => el.classList.remove("life-chip-absorb"), 700);
 }
 
 /**
- * Single post-match screen: win shows pure stake payout + bank bonus, then
- * sucks both into the header 残り chip. Loss/draw stay static. Lobby return
- * is always available (no intermediate chooser).
+ * Single post-match screen. Win: show pure + bonus, merge into one total,
+ * fly that total into the header 残り chip and increment it. Loss: static.
  */
 export function SnatchResultScreen({
   outcome,
@@ -83,12 +90,14 @@ export function SnatchResultScreen({
   const [flash, setFlash] = useState<string | null>(null);
   const [absorbDone, setAbsorbDone] = useState(outcome !== "win");
   const [hideWinLines, setHideWinLines] = useState(false);
-  const [orbs, setOrbs] = useState<FlyOrb[]>([]);
-  const pureRef = useRef<HTMLDivElement | null>(null);
-  const bonusRef = useRef<HTMLDivElement | null>(null);
+  const [mergedLabel, setMergedLabel] = useState(false);
+  const [orb, setOrb] = useState<FlyOrb | null>(null);
+  const stackRef = useRef<HTMLDivElement | null>(null);
   const finalizedRef = useRef(false);
   const startedRef = useRef(false);
-  const creditedOrbsRef = useRef(new Set<string>());
+  const creditedRef = useRef(false);
+
+  const totalPayout = baseVictory + bankBonus;
 
   const finalizeLife = useCallback(() => {
     if (finalizedRef.current) return;
@@ -102,7 +111,6 @@ export function SnatchResultScreen({
 
   useEffect(() => {
     return () => {
-      // Leaving mid-animation must not leave life short of the settle balance.
       if (outcome === "win" && !finalizedRef.current) {
         life.syncFromServer({
           remainingTimeT: Math.max(0, Math.floor(remainingTimeT)),
@@ -121,48 +129,42 @@ export function SnatchResultScreen({
     const timers: number[] = [];
 
     const run = async () => {
+      // Let both payout rows settle on screen.
       await new Promise<void>((r) => {
-        timers.push(window.setTimeout(r, 520));
+        timers.push(window.setTimeout(r, 700));
       });
       if (cancelled) return;
 
-      const target = chipCenter();
-      const pureBox = pureRef.current?.getBoundingClientRect();
-      const bonusBox = bonusRef.current?.getBoundingClientRect();
-      if (!target || !pureBox) {
-        life.adjustLifeSeconds(baseVictory + bankBonus);
-        pulseLifeChip();
+      // Combine visually, then fly the single total into 残り.
+      setMergedLabel(true);
+      await new Promise<void>((r) => {
+        timers.push(window.setTimeout(r, 420));
+      });
+      if (cancelled) return;
+
+      const target = lifeChipPhoneCenter();
+      const stack = stackRef.current?.getBoundingClientRect();
+      if (!target || !stack || !(totalPayout > 0)) {
+        if (totalPayout > 0) {
+          life.adjustLifeSeconds(totalPayout);
+          pulseLifeChip();
+        }
+        setHideWinLines(true);
         finalizeLife();
         return;
       }
 
-      const queue: FlyOrb[] = [
-        {
-          id: "pure",
-          label: t("snatchPureWin"),
-          amountT: baseVictory,
-          from: {
-            x: pureBox.left + pureBox.width / 2,
-            y: pureBox.top + pureBox.height / 2,
-          },
-          to: target,
-        },
-      ];
-      if (bankBonus > 0 && bonusBox) {
-        queue.push({
-          id: "bonus",
-          label: t("snatchBankBonusLine"),
-          amountT: bankBonus,
-          from: {
-            x: bonusBox.left + bonusBox.width / 2,
-            y: bonusBox.top + bonusBox.height / 2,
-          },
-          to: target,
-        });
-      }
-
+      const from = toPhonePoint(
+        stack.left + stack.width / 2,
+        stack.top + stack.height / 2
+      );
       setHideWinLines(true);
-      setOrbs(queue);
+      setOrb({
+        id: "combined",
+        amountT: totalPayout,
+        from,
+        to: target,
+      });
     };
 
     void run();
@@ -170,35 +172,20 @@ export function SnatchResultScreen({
       cancelled = true;
       for (const id of timers) window.clearTimeout(id);
     };
-  }, [
-    outcome,
-    baseVictory,
-    bankBonus,
-    t,
-    life,
-    finalizeLife,
-  ]);
+  }, [outcome, totalPayout, life, finalizeLife]);
 
-  const onOrbComplete = useCallback(
-    (orb: FlyOrb) => {
-      if (creditedOrbsRef.current.has(orb.id)) return;
-      creditedOrbsRef.current.add(orb.id);
-      if (orb.amountT > 0) {
-        life.adjustLifeSeconds(orb.amountT);
-        pulseLifeChip();
-        unlockGameAudio();
-        playGameSfx(orb.id === "bonus" ? "bestSave" : "tabSwitch");
-      }
-      setOrbs((prev) => {
-        const next = prev.filter((o) => o.id !== orb.id);
-        if (next.length === 0) {
-          window.setTimeout(() => finalizeLife(), 120);
-        }
-        return next;
-      });
-    },
-    [life, finalizeLife]
-  );
+  const onOrbComplete = useCallback(() => {
+    if (creditedRef.current) return;
+    creditedRef.current = true;
+    if (totalPayout > 0) {
+      life.adjustLifeSeconds(totalPayout);
+      pulseLifeChip();
+      unlockGameAudio();
+      playGameSfx("bestSave");
+    }
+    setOrb(null);
+    window.setTimeout(() => finalizeLife(), 140);
+  }, [life, finalizeLife, totalPayout]);
 
   const title =
     outcome === "win"
@@ -248,47 +235,66 @@ export function SnatchResultScreen({
 
         {outcome === "win" ? (
           <div className="mt-4 space-y-2">
-            <AnimatePresence>
-              {!hideWinLines ? (
-                <>
-                  <motion.div
-                    key="pure"
-                    ref={pureRef}
-                    initial={{ opacity: 0, y: 12 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.88 }}
-                    className="flex items-baseline justify-between gap-3 border border-[color:var(--gain)]/45 bg-[color:var(--gain)]/10 px-3 py-2.5"
-                  >
-                    <span className="text-[12px] font-semibold text-[color:var(--ink)]">
-                      {t("snatchPureWin")}
-                      <span className="ml-1 text-[color:var(--haze)]">×1.5</span>
-                    </span>
-                    <span className="font-mono text-lg font-semibold tabular-nums text-[color:var(--gain)]">
-                      +{formatDurationSeconds(baseVictory, locale)}
-                    </span>
-                  </motion.div>
-                  <motion.div
-                    key="bonus"
-                    ref={bonusRef}
-                    initial={{ opacity: 0, y: 12 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.88 }}
-                    transition={{ delay: 0.08 }}
-                    className="flex items-baseline justify-between gap-3 border border-[color:var(--accent)]/40 bg-[color:var(--accent)]/10 px-3 py-2.5"
-                  >
-                    <span className="text-[12px] font-semibold text-[color:var(--ink)]">
-                      {t("snatchBankBonusLine")}
-                      <span className="ml-1 text-[color:var(--haze)]">
-                        {bankPct(bankKept)}%
+            <div ref={stackRef} className="relative space-y-2">
+              <AnimatePresence mode="popLayout">
+                {!hideWinLines && !mergedLabel ? (
+                  <>
+                    <motion.div
+                      key="pure"
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                      className="flex items-baseline justify-between gap-3 border border-[color:var(--gain)]/45 bg-[color:var(--gain)]/10 px-3 py-2.5"
+                    >
+                      <span className="text-[12px] font-semibold text-[color:var(--ink)]">
+                        {t("snatchPureWin")}
+                        <span className="ml-1 text-[color:var(--haze)]">
+                          ×1.5
+                        </span>
                       </span>
+                      <span className="font-mono text-lg font-semibold tabular-nums text-[color:var(--gain)]">
+                        +{formatDurationSeconds(baseVictory, locale)}
+                      </span>
+                    </motion.div>
+                    <motion.div
+                      key="bonus"
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                      transition={{ delay: 0.06 }}
+                      className="flex items-baseline justify-between gap-3 border border-[color:var(--accent)]/40 bg-[color:var(--accent)]/10 px-3 py-2.5"
+                    >
+                      <span className="text-[12px] font-semibold text-[color:var(--ink)]">
+                        {t("snatchBankBonusLine")}
+                        <span className="ml-1 text-[color:var(--haze)]">
+                          {bankPct(bankKept)}%
+                        </span>
+                      </span>
+                      <span className="font-mono text-lg font-semibold tabular-nums text-[color:var(--accent)]">
+                        +{formatDurationSeconds(bankBonus, locale)}
+                      </span>
+                    </motion.div>
+                  </>
+                ) : null}
+
+                {!hideWinLines && mergedLabel ? (
+                  <motion.div
+                    key="merged"
+                    initial={{ opacity: 0, scale: 0.92 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.85 }}
+                    className="flex items-baseline justify-between gap-3 border border-[color:var(--gain)] bg-[color:var(--gain)]/15 px-3 py-3"
+                  >
+                    <span className="text-[12px] font-semibold text-[color:var(--ink)]">
+                      {t("snatchPayoutTotal")}
                     </span>
-                    <span className="font-mono text-lg font-semibold tabular-nums text-[color:var(--accent)]">
-                      +{formatDurationSeconds(bankBonus, locale)}
+                    <span className="font-mono text-xl font-bold tabular-nums text-[color:var(--gain)]">
+                      +{formatDurationSeconds(totalPayout, locale)}
                     </span>
                   </motion.div>
-                </>
-              ) : null}
-            </AnimatePresence>
+                ) : null}
+              </AnimatePresence>
+            </div>
 
             {!absorbDone ? (
               <p className="animate-pulse text-[12px] font-semibold text-[color:var(--accent)]">
@@ -391,7 +397,7 @@ export function SnatchResultScreen({
       </motion.div>
 
       <AnimatePresence>
-        {orbs.map((orb) => (
+        {orb ? (
           <motion.div
             key={orb.id}
             initial={{
@@ -401,22 +407,21 @@ export function SnatchResultScreen({
               scale: 1,
             }}
             animate={{
-              opacity: [1, 1, 0.2],
+              opacity: [1, 1, 0.25],
               left: orb.to.x,
               top: orb.to.y,
-              scale: [1, 1.1, 0.4],
+              scale: [1, 1.12, 0.35],
             }}
             transition={{
-              duration: 0.72,
-              delay: orb.id === "bonus" ? 0.18 : 0,
+              duration: 0.78,
               ease: [0.22, 1, 0.36, 1],
             }}
-            onAnimationComplete={() => onOrbComplete(orb)}
-            className="pointer-events-none fixed z-[90] -translate-x-1/2 -translate-y-1/2 whitespace-nowrap border border-[color:var(--gain)] bg-[color:var(--surface-strong)] px-2.5 py-1 font-mono text-sm font-semibold tabular-nums text-[color:var(--gain)] shadow-[0_0_24px_rgba(93,204,160,0.35)]"
+            onAnimationComplete={onOrbComplete}
+            className="pointer-events-none fixed z-[95] -translate-x-1/2 -translate-y-1/2 whitespace-nowrap border border-[color:var(--gain)] bg-[color:var(--surface-strong)] px-3 py-1.5 font-mono text-base font-bold tabular-nums text-[color:var(--gain)] shadow-[0_0_28px_rgba(93,204,160,0.45)]"
           >
             +{formatDurationSeconds(orb.amountT, locale)}
           </motion.div>
-        ))}
+        ) : null}
       </AnimatePresence>
     </div>
   );
