@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 
@@ -8,20 +14,28 @@ import { useI18n } from "@/components/I18nProvider";
 const HOLD_MS = 2800;
 const FADE_MS = 3500;
 
-type FlyTo = {
-  x: number;
-  y: number;
-  scale: number;
+type Box = {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  fontSize: number;
+  letterSpacing: string;
 };
 
 /**
- * Cold-start splash: TIME as hero brand signal, then morphs into the
- * Home / username-gate brand mark while the scrim fades.
+ * Cold-start splash: TIME as hero, then FLIP-morphs onto Home hero TIME
+ * (`data-brand-landing="home"`) while the scrim fades.
+ *
+ * Uses absolute coords relative to the splash root (inside `.phone-frame`)
+ * — not viewport translate — so letterbox scale cannot miss the target.
  */
 export function LaunchSplash({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   const [phase, setPhase] = useState<"hold" | "out" | "done">("hold");
-  const [flyTo, setFlyTo] = useState<FlyTo | null>(null);
+  const [fromBox, setFromBox] = useState<Box | null>(null);
+  const [toBox, setToBox] = useState<Box | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const logoRef = useRef<HTMLParagraphElement | null>(null);
 
   useEffect(() => {
@@ -35,7 +49,7 @@ export function LaunchSplash({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(done);
   }, [phase]);
 
-  // Hide destination brand while TIME is in flight (avoid double logo).
+  // Hide landing brand while the flying glyph is in transit.
   useEffect(() => {
     const root = document.documentElement;
     if (phase === "out") root.dataset.splashMorph = "1";
@@ -49,53 +63,88 @@ export function LaunchSplash({ children }: { children: ReactNode }) {
     if (phase !== "out") return;
 
     const pickTarget = (): HTMLElement | null => {
-      // Prefer Home hero TIME — never the chrome header chip.
       const home = document.querySelector(
         'p.font-display[data-brand-landing="home"]'
       );
-      if (home instanceof HTMLElement) return home;
+      if (home instanceof HTMLElement) {
+        // content-visibility:hidden panes can report empty boxes — skip those.
+        const r = home.getBoundingClientRect();
+        if (r.width >= 1 && r.height >= 1) return home;
+      }
       const gate = document.querySelector(
         'p.font-display[data-brand-landing="gate"]'
       );
       return gate instanceof HTMLElement ? gate : null;
     };
 
-    const measure = () => {
-      const logo = logoRef.current;
-      const target = pickTarget();
-      if (!(logo instanceof HTMLElement) || !target) {
-        setFlyTo(null);
-        return;
-      }
-      // Top-left origin: map splash glyph box flush onto landing glyph box.
-      const a = logo.getBoundingClientRect();
-      const b = target.getBoundingClientRect();
-      if (a.width < 1 || a.height < 1 || b.width < 1 || b.height < 1) return;
-      const scale = Math.max(0.2, Math.min(1.2, b.height / a.height));
-      setFlyTo({
-        x: b.left - a.left,
-        y: b.top - a.top,
-        scale,
-      });
+    const readBox = (
+      el: HTMLElement,
+      rootRect: DOMRect
+    ): Box | null => {
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) return null;
+      const cs = window.getComputedStyle(el);
+      const fontSize = parseFloat(cs.fontSize) || r.height;
+      return {
+        left: r.left - rootRect.left,
+        top: r.top - rootRect.top,
+        width: r.width,
+        height: r.height,
+        fontSize,
+        letterSpacing: cs.letterSpacing || "0.08em",
+      };
     };
 
-    measure();
-    const t1 = window.setTimeout(measure, 32);
-    const t2 = window.setTimeout(measure, 100);
-    const t3 = window.setTimeout(measure, 220);
-    window.addEventListener("resize", measure);
+    const measure = (): boolean => {
+      const root = rootRef.current;
+      const logo = logoRef.current;
+      const target = pickTarget();
+      if (!root || !(logo instanceof HTMLElement) || !target) return false;
+      const rootRect = root.getBoundingClientRect();
+      const from = readBox(logo, rootRect);
+      const to = readBox(target, rootRect);
+      if (!from || !to) return false;
+      setFromBox(from);
+      setToBox(to);
+      return true;
+    };
+
+    // Children start at opacity 0 but still lay out; retry until Home is found.
+    let tries = 0;
+    let raf = 0;
+    const tick = () => {
+      if (measure() || tries > 45) return;
+      tries += 1;
+      raf = window.requestAnimationFrame(tick);
+    };
+    tick();
+    const t1 = window.setTimeout(() => void measure(), 50);
+    const t2 = window.setTimeout(() => void measure(), 160);
+
     return () => {
+      window.cancelAnimationFrame(raf);
       window.clearTimeout(t1);
       window.clearTimeout(t2);
-      window.clearTimeout(t3);
-      window.removeEventListener("resize", measure);
     };
   }, [phase]);
 
+  // Hand off: reveal Home brand just before splash unmounts.
+  useEffect(() => {
+    if (phase !== "out") return;
+    const handoff = window.setTimeout(() => {
+      delete document.documentElement.dataset.splashMorph;
+    }, Math.max(0, FADE_MS - 180));
+    return () => window.clearTimeout(handoff);
+  }, [phase]);
+
   const revealing = phase === "out" || phase === "done";
+  const flying = phase === "out" && fromBox != null && toBox != null;
 
   return (
-    <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden">
+    <div
+      ref={rootRef}
+      className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden"
+    >
       <motion.div
         className="relative flex h-full min-h-0 flex-1 flex-col"
         initial={{ opacity: 0 }}
@@ -113,15 +162,17 @@ export function LaunchSplash({ children }: { children: ReactNode }) {
         {phase !== "done" ? (
           <motion.div
             key="launch-splash"
-            className="absolute inset-0 z-[100] flex flex-col items-center justify-center overflow-hidden"
+            className="absolute inset-0 z-[100] overflow-hidden"
             aria-hidden={phase === "out"}
           >
-            {/* Scrim — fades independently so TIME can fly clear of it. */}
             <motion.div
               className="absolute inset-0 bg-[#0a0c10]"
               initial={{ opacity: 1 }}
               animate={{ opacity: phase === "out" ? 0 : 1 }}
-              transition={{ duration: FADE_MS / 1000, ease: [0.33, 1, 0.32, 1] }}
+              transition={{
+                duration: FADE_MS / 1000,
+                ease: [0.33, 1, 0.32, 1],
+              }}
             />
             <motion.div
               aria-hidden
@@ -152,43 +203,24 @@ export function LaunchSplash({ children }: { children: ReactNode }) {
               transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
             />
 
-            <div className="relative z-[1] flex flex-col items-center px-6 text-center">
+            {/* Hold-state centered TIME (hidden once FLIP flyer takes over). */}
+            <div
+              className={`absolute inset-0 z-[1] flex flex-col items-center justify-center px-6 text-center ${
+                flying ? "opacity-0" : ""
+              }`}
+            >
               <motion.p
                 ref={logoRef}
-                className="font-display text-[4.6rem] leading-none text-[color:var(--ink)] will-change-transform"
-                originX={0}
-                originY={0}
-                initial={{
-                  opacity: 0,
-                  scale: 0.88,
-                  y: 18,
-                  x: 0,
-                  letterSpacing: "0.14em",
-                }}
+                className="font-display text-[4.6rem] leading-none tracking-[0.14em] text-[color:var(--ink)]"
+                initial={{ opacity: 0, scale: 0.88, y: 18 }}
                 animate={
                   phase === "out"
-                    ? {
-                        opacity: flyTo ? 1 : 0.85,
-                        x: flyTo?.x ?? 0,
-                        y: flyTo?.y ?? 0,
-                        scale: flyTo?.scale ?? 0.72,
-                        // Match Home hero tracking so glyphs sit flush.
-                        letterSpacing: "0.08em",
-                      }
-                    : {
-                        opacity: 1,
-                        scale: 1,
-                        x: 0,
-                        y: 0,
-                        letterSpacing: "0.14em",
-                      }
+                    ? { opacity: flying ? 0 : 0.5, scale: 1, y: 0 }
+                    : { opacity: 1, scale: 1, y: 0 }
                 }
                 transition={
                   phase === "out"
-                    ? {
-                        duration: FADE_MS / 1000,
-                        ease: [0.22, 1, 0.36, 1],
-                      }
+                    ? { duration: 0.2 }
                     : {
                         type: "spring",
                         stiffness: 220,
@@ -232,12 +264,48 @@ export function LaunchSplash({ children }: { children: ReactNode }) {
               </motion.p>
             </div>
 
+            {/* Absolute FLIP flyer — root-local left/top, no originX/originY. */}
+            {flying && fromBox && toBox ? (
+              <motion.p
+                key="brand-flyer"
+                aria-hidden
+                className="pointer-events-none absolute z-[2] m-0 font-display leading-none text-[color:var(--ink)] whitespace-nowrap"
+                initial={{
+                  left: fromBox.left,
+                  top: fromBox.top,
+                  fontSize: fromBox.fontSize,
+                  letterSpacing: "0.14em",
+                  opacity: 1,
+                }}
+                animate={{
+                  left: toBox.left,
+                  top: toBox.top,
+                  fontSize: toBox.fontSize,
+                  letterSpacing: toBox.letterSpacing,
+                  opacity: [1, 1, 1, 0],
+                }}
+                transition={{
+                  duration: FADE_MS / 1000,
+                  ease: [0.22, 1, 0.36, 1],
+                  opacity: {
+                    duration: FADE_MS / 1000,
+                    times: [0, 0.82, 0.92, 1],
+                  },
+                }}
+              >
+                {t("brand")}
+              </motion.p>
+            ) : null}
+
             <motion.div
               aria-hidden
               className="pointer-events-none absolute inset-x-0 bottom-0 h-40"
               initial={{ opacity: 0 }}
               animate={{ opacity: phase === "out" ? 0 : 0.7 }}
-              transition={{ delay: phase === "out" ? 0 : 0.3, duration: 0.8 }}
+              transition={{
+                delay: phase === "out" ? 0 : 0.3,
+                duration: 0.8,
+              }}
               style={{
                 background:
                   "linear-gradient(to top, rgba(196,30,58,0.18), transparent)",
