@@ -61,6 +61,27 @@ body {
   margin: 0;
 }
 
+/* Mobile-game feel: hide native OS/browser scrollbar chrome (Windows track/thumb/arrows).
+   Overflow still scrolls via wheel / touch / trackpad. */
+html,
+body,
+.phone-letterbox,
+.phone-frame,
+.phone-frame * {
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* legacy Edge */
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+.phone-letterbox::-webkit-scrollbar,
+.phone-frame::-webkit-scrollbar,
+.phone-frame *::-webkit-scrollbar {
+  display: none; /* Chromium / Safari / Edge */
+  width: 0;
+  height: 0;
+}
+
 /* —— iPhone viewport shell (classic portrait ≈390×844 / 9:19.5) —— */
 .phone-letterbox {
   box-sizing: border-box;
