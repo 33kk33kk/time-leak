@@ -606,6 +606,8 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
       winnerId: string | null;
       bankA: number;
       bankB: number;
+      winsA?: number;
+      winsB?: number;
       efficiency: number;
       multiplier: number;
       lifeWon: number;
@@ -679,10 +681,12 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
       if (outcome === "win" && chipDelta > 0) {
         addLifetimeEarnedT(chipDelta);
       }
-      const winsYou =
-        prev.seat === "a" ? prev.match.winsA : prev.match.winsB;
-      const winsOpp =
-        prev.seat === "a" ? prev.match.winsB : prev.match.winsA;
+      const winsA =
+        typeof info.winsA === "number" ? info.winsA : prev.match.winsA;
+      const winsB =
+        typeof info.winsB === "number" ? info.winsB : prev.match.winsB;
+      const winsYou = prev.seat === "a" ? winsA : winsB;
+      const winsOpp = prev.seat === "a" ? winsB : winsA;
       const bankYou =
         prev.seat === "a" ? info.bankA : info.bankB;
       const bankOpp =

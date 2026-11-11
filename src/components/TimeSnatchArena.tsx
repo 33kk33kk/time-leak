@@ -38,6 +38,8 @@ export type TimeSnatchArenaProps = {
     winnerId: string | null;
     bankA: number;
     bankB: number;
+    winsA: number;
+    winsB: number;
     efficiency: number;
     multiplier: number;
     lifeWon: number;
@@ -451,6 +453,8 @@ export function TimeSnatchArena({
               winnerId: json.match!.winnerId,
               bankA: json.match!.bankA,
               bankB: json.match!.bankB,
+              winsA: json.match!.winsA,
+              winsB: json.match!.winsB,
               efficiency: json.efficiency ?? payout.efficiency,
               multiplier: json.multiplier ?? payout.multiplier,
               lifeWon,
