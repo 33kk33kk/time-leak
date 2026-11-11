@@ -6,7 +6,8 @@ import { useI18n } from "@/components/I18nProvider";
 
 /** Longer brand hold so TIME reads as the hero before soft exit. */
 const HOLD_MS = 2800;
-const FADE_MS = 1100;
+/** Softer, slower dissolve into gate/home (hold unchanged). */
+const FADE_MS = 2000;
 
 /**
  * Cold-start splash: TIME as hero brand signal, then soft-crossfades into
