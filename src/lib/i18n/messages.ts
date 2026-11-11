@@ -378,6 +378,8 @@ const ja = {
   snatchInsuranceOff: "OFF",
   snatchInsuranceCount: "×{count}",
   snatchInsuranceNone: "未所持",
+  snatchInsuranceDetail: "保証の詳細",
+  snatchInsuranceDetailClose: "閉じる",
   snatchInsuranceRefund: "保証返還 +{amount}",
   homeSettingsInventory: "アイテム（デモ）",
   homeSettingsInventoryHint:
@@ -855,6 +857,8 @@ const en: Record<MessageKey, string> = {
   snatchInsuranceOff: "OFF",
   snatchInsuranceCount: "×{count}",
   snatchInsuranceNone: "Not owned",
+  snatchInsuranceDetail: "Cover details",
+  snatchInsuranceDetailClose: "Close",
   snatchInsuranceRefund: "Cover refund +{amount}",
   homeSettingsInventory: "Items (demo)",
   homeSettingsInventoryHint:

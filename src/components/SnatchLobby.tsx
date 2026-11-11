@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { TimeSnatchArena } from "@/components/TimeSnatchArena";
 import { SnatchResultScreen } from "@/components/SnatchResultScreen";
 import { useI18n } from "@/components/I18nProvider";
@@ -45,6 +46,7 @@ import {
   rivalDisplayName,
   type BestSnatchRound,
 } from "@/lib/bestSnatch";
+import { springSoft } from "@/lib/motion";
 
 const STAKE_PRESET_KEYS = [
   "snatchStakePreset10",
@@ -149,6 +151,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
   const [insuranceCount, setInsuranceCount] = useState(0);
   const [youDisplayName, setYouDisplayName] = useState("自分");
   const [insuranceWanted, setInsuranceWanted] = useState(false);
+  const [insuranceDetailOpen, setInsuranceDetailOpen] = useState(false);
   const insuranceWantedRef = useRef(false);
   /** Armed for the current match after consume-at-lock-in. */
   const insuranceArmedRef = useRef(false);
@@ -336,6 +339,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         return;
       }
       setFlash(null);
+      setInsuranceDetailOpen(false);
       void loadSession();
     };
     window.addEventListener("time-leak:tab-reset", onReset);
@@ -1053,65 +1057,218 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
       </section>
 
       <section className="shrink-0">
-        <button
-          type="button"
-          data-testid="snatch-insurance-toggle"
-          disabled={busy || insuranceCount < 1}
-          aria-pressed={insuranceWanted && insuranceCount >= 1}
-          aria-disabled={insuranceCount < 1}
-          onClick={() => {
-            if (insuranceCount < 1) return;
-            const next = !insuranceWanted;
-            insuranceWantedRef.current = next;
-            unlockGameAudio();
-            playGameSfx("insuranceToggle");
-            setInsuranceWanted(next);
-          }}
-          className={`group relative flex w-full min-h-11 items-center justify-between gap-2 overflow-hidden border px-3 py-2 text-left transition active:scale-[0.98] disabled:cursor-not-allowed disabled:active:scale-100 ${
-            insuranceCount < 1
-              ? "border-[color:var(--line)] bg-[color:var(--steel)]/40 opacity-45"
-              : insuranceWanted
-                ? "border-[color:var(--accent)] bg-[color:var(--accent)] text-[color:var(--death-ink)] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12)]"
-                : "border-[color:var(--ink)]/35 bg-[color:var(--surface)] text-[color:var(--ink)]"
-          }`}
-        >
-          <span
-            aria-hidden
-            className={`pointer-events-none absolute inset-0 opacity-0 transition group-active:opacity-100 ${
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            data-testid="snatch-insurance-toggle"
+            disabled={busy}
+            aria-pressed={insuranceWanted && insuranceCount >= 1}
+            aria-disabled={insuranceCount < 1}
+            aria-label={`${t("itemLossInsuranceShort")} ${t("snatchInsuranceCount", { count: insuranceCount })} ${
               insuranceCount < 1
-                ? ""
-                : "bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.22),transparent_55%)]"
-            }`}
-          />
-          <span className="relative min-w-0">
-            <span className="block text-[13px] font-semibold tracking-wide">
-              {t("snatchInsurance")}
-            </span>
-            <span
-              className={`mt-0.5 block text-[11px] leading-snug ${
-                insuranceWanted && insuranceCount >= 1
-                  ? "text-[color:var(--death-ink)]/85"
-                  : "text-[color:var(--ink)]/85"
-              }`}
-            >
-              {insuranceCount < 1
                 ? t("snatchInsuranceNone")
-                : t("snatchInsuranceHint")}
-            </span>
-          </span>
-          <span className="relative flex shrink-0 flex-col items-end gap-0.5">
-            <span className="font-mono text-[12px] font-bold tabular-nums">
-              {t("snatchInsuranceCount", { count: insuranceCount })}
-            </span>
-            <span className="text-[11px] font-bold tracking-wide">
-              {insuranceCount < 1
-                ? t("snatchInsuranceOff")
                 : insuranceWanted
                   ? t("snatchInsuranceOn")
-                  : t("snatchInsuranceOff")}
+                  : t("snatchInsuranceOff")
+            }`}
+            onClick={() => {
+              if (insuranceCount < 1) {
+                unlockGameAudio();
+                playGameSfx("uiSoft");
+                setInsuranceDetailOpen(true);
+                return;
+              }
+              const next = !insuranceWanted;
+              insuranceWantedRef.current = next;
+              unlockGameAudio();
+              playGameSfx("insuranceToggle");
+              setInsuranceWanted(next);
+            }}
+            className={`flex min-h-11 min-w-0 flex-1 items-center gap-2.5 border px-2.5 py-1.5 text-left transition active:scale-[0.98] disabled:cursor-not-allowed disabled:active:scale-100 ${
+              insuranceCount < 1
+                ? "border-[color:var(--line)] bg-[color:var(--steel)]/35 opacity-55"
+                : insuranceWanted
+                  ? "border-[color:var(--accent)] bg-[color:var(--accent)]/20 text-[color:var(--ink)]"
+                  : "border-[color:var(--ink)]/30 bg-[color:var(--surface)] text-[color:var(--ink)]"
+            }`}
+          >
+            <span
+              className="relative flex h-9 w-9 shrink-0 items-center justify-center border"
+              style={{
+                borderColor: "var(--accent)",
+                background:
+                  "color-mix(in srgb, var(--accent) 18%, #12161c)",
+                boxShadow:
+                  insuranceWanted && insuranceCount >= 1
+                    ? "0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)"
+                    : undefined,
+              }}
+              aria-hidden
+            >
+              <svg viewBox="0 0 40 40" width="28" height="28" className="block">
+                <path
+                  d="M20 5 L32 10 V20 C32 28 26 33 20 35 C14 33 8 28 8 20 V10 Z"
+                  fill="none"
+                  stroke="var(--accent)"
+                  strokeWidth="2.2"
+                />
+                <text
+                  x="20"
+                  y="23"
+                  textAnchor="middle"
+                  fill="var(--accent)"
+                  fontSize="11"
+                  fontWeight="700"
+                  fontFamily="var(--font-mono)"
+                >
+                  30%
+                </text>
+              </svg>
+              <span className="absolute -right-1.5 -top-1.5 min-w-[1.15rem] border border-[color:var(--accent)] bg-[color:var(--surface-strong)] px-0.5 text-center font-mono text-[9px] font-bold tabular-nums leading-4 text-[color:var(--accent)]">
+                {t("snatchInsuranceCount", { count: insuranceCount })}
+              </span>
             </span>
-          </span>
-        </button>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[12px] font-semibold tracking-wide text-[color:var(--ink)]">
+                {t("itemLossInsuranceShort")}
+              </span>
+              <span
+                className={`mt-0.5 block font-mono text-[11px] font-bold tracking-wide ${
+                  insuranceWanted && insuranceCount >= 1
+                    ? "text-[color:var(--accent)]"
+                    : "text-[color:var(--ink)]/70"
+                }`}
+              >
+                {insuranceCount < 1
+                  ? t("snatchInsuranceNone")
+                  : insuranceWanted
+                    ? t("snatchInsuranceOn")
+                    : t("snatchInsuranceOff")}
+              </span>
+            </span>
+          </button>
+          <button
+            type="button"
+            aria-label={t("snatchInsuranceDetail")}
+            onClick={() => {
+              unlockGameAudio();
+              playGameSfx("uiSoft");
+              setInsuranceDetailOpen(true);
+            }}
+            className="flex h-11 w-11 shrink-0 items-center justify-center border border-[color:var(--line)] bg-[color:var(--surface)] text-[13px] font-bold text-[color:var(--ink)]/80"
+          >
+            ?
+          </button>
+        </div>
+
+        <AnimatePresence>
+          {insuranceDetailOpen ? (
+            <motion.div
+              key="ins-detail"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-[75] flex items-center justify-center px-5"
+              role="dialog"
+              aria-modal="true"
+              aria-label={t("snatchInsurance")}
+            >
+              <button
+                type="button"
+                aria-label={t("snatchInsuranceDetailClose")}
+                className="absolute inset-0 bg-black/70"
+                onClick={() => setInsuranceDetailOpen(false)}
+              />
+              <motion.div
+                initial={{ opacity: 0.92, y: 12, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 8 }}
+                transition={springSoft}
+                className="relative z-[1] w-full max-w-[320px] border border-[color:var(--accent)]/40 bg-[color:var(--surface-strong)] px-4 py-4 shadow-[0_18px_48px_rgba(0,0,0,0.55)]"
+              >
+                <div className="flex items-start gap-3">
+                  <span
+                    className="flex h-12 w-12 shrink-0 items-center justify-center border"
+                    style={{
+                      borderColor: "var(--accent)",
+                      background:
+                        "color-mix(in srgb, var(--accent) 18%, #12161c)",
+                    }}
+                    aria-hidden
+                  >
+                    <svg viewBox="0 0 40 40" width="32" height="32">
+                      <path
+                        d="M20 5 L32 10 V20 C32 28 26 33 20 35 C14 33 8 28 8 20 V10 Z"
+                        fill="none"
+                        stroke="var(--accent)"
+                        strokeWidth="2.2"
+                      />
+                      <text
+                        x="20"
+                        y="23"
+                        textAnchor="middle"
+                        fill="var(--accent)"
+                        fontSize="11"
+                        fontWeight="700"
+                        fontFamily="var(--font-mono)"
+                      >
+                        30%
+                      </text>
+                    </svg>
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[15px] font-bold text-[color:var(--ink)]">
+                      {t("snatchInsurance")}
+                    </p>
+                    <p className="mt-0.5 font-mono text-[11px] text-[color:var(--accent)]">
+                      {t("snatchInsuranceCount", { count: insuranceCount })}
+                      {" · "}
+                      {insuranceCount < 1
+                        ? t("snatchInsuranceNone")
+                        : insuranceWanted
+                          ? t("snatchInsuranceOn")
+                          : t("snatchInsuranceOff")}
+                    </p>
+                  </div>
+                </div>
+                <p className="mt-3 text-[13px] leading-snug text-[color:var(--ink)]/90">
+                  {t("snatchInsuranceHint")}
+                </p>
+                <div className="mt-4 flex gap-2">
+                  {insuranceCount >= 1 ? (
+                    <button
+                      type="button"
+                      data-testid="snatch-insurance-detail-toggle"
+                      onClick={() => {
+                        const next = !insuranceWanted;
+                        insuranceWantedRef.current = next;
+                        unlockGameAudio();
+                        playGameSfx("insuranceToggle");
+                        setInsuranceWanted(next);
+                      }}
+                      className={`min-h-11 flex-1 border text-[13px] font-bold ${
+                        insuranceWanted
+                          ? "border-[color:var(--accent)] bg-[color:var(--accent)]/20 text-[color:var(--accent)]"
+                          : "border-[color:var(--line)] text-[color:var(--ink)]"
+                      }`}
+                    >
+                      {insuranceWanted
+                        ? t("snatchInsuranceOn")
+                        : t("snatchInsuranceOff")}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => setInsuranceDetailOpen(false)}
+                    className="min-h-11 flex-1 border border-[color:var(--line)] text-[13px] font-semibold text-[color:var(--ink)]"
+                  >
+                    {t("snatchInsuranceDetailClose")}
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
       </section>
 
       <section className="panel shrink-0 text-[12px]">
