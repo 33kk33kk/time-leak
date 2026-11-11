@@ -38,6 +38,11 @@ export type SnatchResultScreenProps = {
   youName?: string;
   oppName?: string;
   insuranceRefundT?: number;
+  /**
+   * Dev/preview: play Chronos absorb without mutating life / Best economy.
+   * Chip still pulses visually.
+   */
+  preview?: boolean;
   onContinue: () => void;
   onReturnLobby: () => void;
 };
@@ -110,6 +115,7 @@ export function SnatchResultScreen({
   youName = "自分",
   oppName = "相手",
   insuranceRefundT,
+  preview = false,
   onContinue,
   onReturnLobby,
 }: SnatchResultScreenProps) {
@@ -134,16 +140,19 @@ export function SnatchResultScreen({
   const finalizeLife = useCallback(() => {
     if (finalizedRef.current) return;
     finalizedRef.current = true;
-    life.syncFromServer({
-      remainingTimeT: Math.max(0, Math.floor(remainingTimeT)),
-      ...(life.mode ? { mode: life.mode } : {}),
-    });
+    if (!preview) {
+      life.syncFromServer({
+        remainingTimeT: Math.max(0, Math.floor(remainingTimeT)),
+        ...(life.mode ? { mode: life.mode } : {}),
+      });
+    }
     setAbsorbDone(true);
     setChrono("done");
-  }, [life, remainingTimeT]);
+  }, [life, remainingTimeT, preview]);
 
   useEffect(() => {
     return () => {
+      if (preview) return;
       if (outcome === "win" && !finalizedRef.current) {
         life.syncFromServer({
           remainingTimeT: Math.max(0, Math.floor(remainingTimeT)),
@@ -152,7 +161,7 @@ export function SnatchResultScreen({
         finalizedRef.current = true;
       }
     };
-  }, [life, outcome, remainingTimeT]);
+  }, [life, outcome, remainingTimeT, preview]);
 
   // —— Chronos sequence (win only) ——
   useEffect(() => {
@@ -193,7 +202,8 @@ export function SnatchResultScreen({
       setChrono("land");
       if (!creditedRef.current && totalPayout > 0) {
         creditedRef.current = true;
-        life.adjustLifeSeconds(totalPayout);
+        // Preview: visual only — do not credit life.
+        if (!preview) life.adjustLifeSeconds(totalPayout);
       }
       pulseLifeChip();
       playGameSfx("chronosChime");
@@ -208,7 +218,7 @@ export function SnatchResultScreen({
       cancelled = true;
       for (const id of timers) window.clearTimeout(id);
     };
-  }, [outcome, totalPayout, life, finalizeLife, center.x]);
+  }, [outcome, totalPayout, life, finalizeLife, center.x, preview]);
 
   const persistBest = useCallback(
     (replaceId?: string) => {
@@ -258,6 +268,10 @@ export function SnatchResultScreen({
   );
 
   const onSaveBest = () => {
+    if (preview) {
+      setFlash(t("snatchChronosPreviewNoSave"));
+      return;
+    }
     finalizeLife();
     if (bestSnatchSlotsFull()) {
       setSlots(listBestSnatch());
@@ -308,6 +322,12 @@ export function SnatchResultScreen({
         transition={springSoft}
         className="flex flex-col"
       >
+        {preview ? (
+          <p className="mb-2 border border-cyan-400/50 bg-cyan-400/10 px-2 py-1 text-[11px] font-bold tracking-wide text-cyan-200">
+            {t("snatchChronosPreviewBadge")}
+          </p>
+        ) : null}
+
         <p
           className={`font-display text-[2.6rem] leading-none tracking-[0.06em] ${
             outcome === "win"

@@ -113,6 +113,8 @@ type Phase =
       rounds: BestSnatchRound[];
       youName: string;
       oppName: string;
+      /** Dev Chronos VFX preview — no economy. */
+      preview?: boolean;
     };
 
 function authHeaders(
@@ -822,6 +824,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         youName={phase.youName}
         oppName={phase.oppName}
         insuranceRefundT={phase.insuranceRefundT}
+        preview={Boolean(phase.preview)}
         onContinue={() => void loadSession()}
         onReturnLobby={() => void loadSession()}
       />
@@ -1348,6 +1351,85 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
             {t("snatchReady")}
           </p>
         ) : null}
+
+        {/* DEV — jump straight into win Chronos absorb (ghost, no life change). */}
+        <button
+          type="button"
+          data-testid="snatch-chronos-preview"
+          onClick={() => {
+            const baseVictory = Math.floor(stakeT * 1.5);
+            const bankBonus = Math.floor(stakeT * 0.35);
+            const net = baseVictory + bankBonus - stakeT;
+            unlockGameAudio();
+            playGameSfx("uiSoft");
+            setPhase({
+              kind: "result",
+              session,
+              outcome: "win",
+              deltaT: net,
+              remainingTimeT: Math.max(
+                0,
+                Math.floor(session.remainingTimeT)
+              ),
+              stakeT,
+              baseVictory,
+              bankBonus,
+              bankKept: 35,
+              winsYou: 3,
+              winsOpp: 1,
+              bankYou: 35,
+              bankOpp: 0,
+              rounds: [
+                {
+                  round: 1,
+                  commitYou: 12,
+                  commitOpp: 8,
+                  result: "win",
+                  winsYouAfter: 1,
+                  winsOppAfter: 0,
+                  bankYouAfter: 88,
+                  bankOppAfter: 92,
+                },
+                {
+                  round: 2,
+                  commitYou: 18,
+                  commitOpp: 22,
+                  result: "lose",
+                  winsYouAfter: 1,
+                  winsOppAfter: 1,
+                  bankYouAfter: 70,
+                  bankOppAfter: 70,
+                },
+                {
+                  round: 3,
+                  commitYou: 25,
+                  commitOpp: 15,
+                  result: "win",
+                  winsYouAfter: 2,
+                  winsOppAfter: 1,
+                  bankYouAfter: 45,
+                  bankOppAfter: 55,
+                },
+                {
+                  round: 4,
+                  commitYou: 10,
+                  commitOpp: 6,
+                  result: "win",
+                  winsYouAfter: 3,
+                  winsOppAfter: 1,
+                  bankYouAfter: 35,
+                  bankOppAfter: 49,
+                },
+              ],
+              youName: youDisplayName.trim() || (locale === "en" ? "You" : "自分"),
+              oppName: rivalDisplayName("chronos-preview", locale === "en" ? "en" : "ja"),
+              preview: true,
+            });
+          }}
+          className="mt-1 min-h-9 w-full border border-dashed border-cyan-400/50 bg-cyan-400/5 text-[11px] font-bold tracking-wide text-cyan-200"
+        >
+          {t("snatchChronosPreviewBtn")}
+        </button>
       </div>
     </div>
   );
