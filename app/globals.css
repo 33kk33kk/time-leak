@@ -61,7 +61,7 @@ body {
   margin: 0;
 }
 
-/* —— iPhone viewport shell (~390 CSS px usable width) —— */
+/* —— iPhone viewport shell (classic portrait ≈390×844 / 9:19.5) —— */
 .phone-letterbox {
   box-sizing: border-box;
   display: flex;
@@ -104,13 +104,18 @@ body {
 @media (min-width: 430px) {
   .phone-letterbox {
     align-items: center;
+    justify-content: center;
     padding: 12px 0;
   }
 
   .phone-frame {
+    /* Lock bezel to true iPhone portrait; shrink width if height is short. */
+    aspect-ratio: 390 / 844;
     height: min(100dvh - 24px, 844px);
+    width: auto;
+    max-width: min(390px, calc((100dvh - 24px) * 390 / 844));
     max-height: min(100dvh - 24px, 844px);
-    border-radius: 28px;
+    border-radius: 44px;
     box-shadow:
       0 0 0 2px #1a1a1a,
       0 0 0 5px #000,

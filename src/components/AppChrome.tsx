@@ -2,16 +2,36 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect } from "react";
 import { useI18n } from "@/components/I18nProvider";
 import { LifeChip } from "@/components/LifeChip";
 import { DeathOverlay } from "@/components/DeathOverlay";
 import { SceneAtmosphere } from "@/components/SceneAtmosphere";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
+import { markAppAway, markAppReturn } from "@/lib/idleReturnSignal";
 
 export function AppChrome({ children }: { children: React.ReactNode }) {
   const { t } = useI18n();
   const pathname = usePathname();
   const isSnatch = pathname.startsWith("/snatch");
+
+  // Always-on away/return latch so idle claim works from any tab.
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState === "hidden") markAppAway();
+      else markAppReturn();
+    };
+    const onBlur = () => markAppAway();
+    const onFocus = () => markAppReturn();
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, []);
 
   const links = [
     { href: "/", label: t("navHome") },

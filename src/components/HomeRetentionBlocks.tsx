@@ -1,12 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/components/I18nProvider";
 import { useLife } from "@/components/LifeProvider";
 import { HomeReturnPops } from "@/components/HomeReturnPops";
 import { HomeInventoryPanel } from "@/components/HomeInventoryPanel";
 import { BestSnatchPanel } from "@/components/BestSnatchPanel";
-import { formatDurationSeconds } from "@/lib/formatDuration";
 import {
   claimIdleDividends,
   clearClaimToast,
@@ -16,6 +15,12 @@ import {
   touchOnlinePresence,
   type IdleDividendState,
 } from "@/lib/idleDividends";
+import {
+  consumeIdleReturnPending,
+  peekIdleReturnPending,
+  subscribeIdleReturn,
+  suppressIdleClaimPrompt,
+} from "@/lib/idleReturnSignal";
 import {
   emptyActiveBuffs,
   emptyInventoryCounts,
@@ -45,6 +50,12 @@ const ITEM_NAME: Record<InventoryItemId, MessageKey> = {
   dividend_boost: "itemDivBoost",
 };
 
+/** Cold-open: only prompt if last online checkpoint is at least this old. */
+const COLD_RETURN_GAP_MS = 30_000;
+
+/** One cold-offer per JS session (survives SPA Home remounts). */
+let didColdIdleOffer = false;
+
 export type HomeRetentionBlocksProps = {
   hourlyIncomeT: number;
   assetsRank: number | null;
@@ -56,7 +67,7 @@ export function HomeRetentionBlocks({
   assetsRank,
   snatchRank,
 }: HomeRetentionBlocksProps) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const life = useLife();
   const [idle, setIdle] = useState<IdleDividendState | null>(null);
   // SSR-safe zeros — hydrate from localStorage after mount.
@@ -72,10 +83,21 @@ export function HomeRetentionBlocks({
   const [claimToastT, setClaimToastT] = useState<number | null>(null);
   const [rankChips, setRankChips] = useState<string[]>([]);
   const [streak, setStreak] = useState(0);
+  /** Claim sheet only after resume / focus-from-away — never a permanent Home tab. */
+  const [showIdleClaim, setShowIdleClaim] = useState(false);
+  const hourlyRef = useRef(hourlyIncomeT);
+  hourlyRef.current = hourlyIncomeT;
 
   const refreshInv = useCallback(() => {
     setCounts(readInventory());
     setBuffs(readActiveBuffs());
+  }, []);
+
+  const tryShowReturnClaim = useCallback(() => {
+    const state = touchOnlinePresence(hourlyRef.current);
+    setIdle(state);
+    setBuffs(readActiveBuffs());
+    if (state.accruedT >= 1) setShowIdleClaim(true);
   }, []);
 
   // Login claim + idle accrue + rank delta on Home enter.
@@ -123,9 +145,27 @@ export function HomeRetentionBlocks({
     setRankChips(chips);
     setBest(listBestSnatch());
     refreshInv();
+
+    // Consume a return latch that fired while on another tab.
+    if (consumeIdleReturnPending()) {
+      if (accrued.accruedT >= 1) setShowIdleClaim(true);
+    }
   }, [life.ready, hourlyIncomeT, assetsRank, snatchRank, t, refreshInv]);
 
-  // Soft online presence tick while Home is open.
+  // Cold document open after being offline — once per JS session.
+  useEffect(() => {
+    if (!life.ready || didColdIdleOffer) return;
+    didColdIdleOffer = true;
+    const before = readIdleDividendState();
+    const gap = Date.now() - before.lastOnlineAtMs;
+    const accrued = touchOnlinePresence(hourlyIncomeT);
+    setIdle(accrued);
+    if (gap >= COLD_RETURN_GAP_MS && accrued.accruedT >= 1) {
+      setShowIdleClaim(true);
+    }
+  }, [life.ready, hourlyIncomeT]);
+
+  // Soft online presence tick while Home is open (silent — no claim sheet).
   useEffect(() => {
     if (!life.ready) return;
     const id = window.setInterval(() => {
@@ -134,6 +174,16 @@ export function HomeRetentionBlocks({
     }, 15_000);
     return () => window.clearInterval(id);
   }, [life.ready, hourlyIncomeT]);
+
+  // Live return while Home is mounted.
+  useEffect(() => {
+    if (!life.ready) return;
+    return subscribeIdleReturn(() => {
+      if (!peekIdleReturnPending()) return;
+      if (!consumeIdleReturnPending()) return;
+      tryShowReturnClaim();
+    });
+  }, [life.ready, tryShowReturnClaim]);
 
   const cap = useMemo(
     () => idleCapT(hourlyIncomeT),
@@ -145,6 +195,8 @@ export function HomeRetentionBlocks({
   const onClaim = () => {
     const { claimedT, state } = claimIdleDividends(hourlyIncomeT);
     setIdle(state);
+    setShowIdleClaim(false);
+    suppressIdleClaimPrompt();
     if (claimedT > 0) {
       unlockGameAudio();
       playGameSfx("dividendClaim");
@@ -152,6 +204,11 @@ export function HomeRetentionBlocks({
       addLifetimeEarnedT(claimedT);
       setClaimToastT(claimedT);
     }
+  };
+
+  const onDismissIdle = () => {
+    setShowIdleClaim(false);
+    suppressIdleClaimPrompt();
   };
 
   const onUseItem = (id: InventoryItemId) => {
@@ -175,6 +232,14 @@ export function HomeRetentionBlocks({
           clearLoginToast();
           setLoginToast(null);
         }}
+        idleClaim={
+          showIdleClaim && accrued >= 1
+            ? { accruedT: accrued, capT: cap, full }
+            : null
+        }
+        onClaimIdle={onClaim}
+        onDismissIdle={onDismissIdle}
+        claimDisabled={life.isDead}
         claimedDividendT={claimToastT}
         onDismissDividend={() => {
           clearClaimToast();
@@ -196,51 +261,6 @@ export function HomeRetentionBlocks({
             </span>
           ) : null}
         </p>
-      </section>
-
-      <section className="panel relative mt-3 px-2.5 py-2">
-        <div className="flex items-center justify-between gap-2">
-          <p className="eyebrow">{t("homeIdleTitle")}</p>
-          {full ? (
-            <span className="text-[10px] font-bold text-[color:var(--danger)]">
-              {t("homeIdleFull")}
-            </span>
-          ) : null}
-        </div>
-        <div className="mt-1 flex items-baseline justify-between gap-2">
-          <div>
-            <p className="text-[10px] text-[color:var(--ink)]/80">
-              {t("homeIdleAccrued")}
-            </p>
-            <p className="font-mono text-lg tabular-nums text-[color:var(--accent)]">
-              {formatDurationSeconds(accrued, locale)}
-            </p>
-          </div>
-          <div className="text-right">
-            <p className="text-[10px] text-[color:var(--ink)]/80">
-              {t("homeIdleCap")}
-            </p>
-            <p className="font-mono text-sm tabular-nums text-[color:var(--ink)]">
-              {formatDurationSeconds(cap, locale)}
-            </p>
-          </div>
-        </div>
-        <div className="mt-2 h-1.5 overflow-hidden bg-[color:var(--line)]">
-          <div
-            className="h-full bg-[color:var(--accent)]"
-            style={{
-              width: `${Math.min(100, cap > 0 ? (accrued / cap) * 100 : 0)}%`,
-            }}
-          />
-        </div>
-        <button
-          type="button"
-          disabled={accrued < 1 || life.isDead}
-          onClick={onClaim}
-          className="btn-primary mt-2 min-h-10 w-full text-sm disabled:opacity-40"
-        >
-          {accrued < 1 ? t("homeIdleEmpty") : t("homeIdleClaim")}
-        </button>
       </section>
 
       <HomeInventoryPanel

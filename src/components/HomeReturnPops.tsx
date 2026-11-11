@@ -11,6 +11,12 @@ const ITEM_NAME: Record<InventoryItemId, MessageKey> = {
   dividend_boost: "itemDivBoost",
 };
 
+export type IdleClaimPrompt = {
+  accruedT: number;
+  capT: number;
+  full: boolean;
+};
+
 export type HomeReturnPopsProps = {
   loginReward: {
     streak: number;
@@ -18,6 +24,11 @@ export type HomeReturnPopsProps = {
     amount: number;
   } | null;
   onDismissLogin: () => void;
+  /** Pending claim prompt shown only on return-from-away (not a Home tab). */
+  idleClaim: IdleClaimPrompt | null;
+  onClaimIdle: () => void;
+  onDismissIdle: () => void;
+  claimDisabled?: boolean;
   claimedDividendT: number | null;
   onDismissDividend: () => void;
   rankChips: string[];
@@ -27,6 +38,10 @@ export type HomeReturnPopsProps = {
 export function HomeReturnPops({
   loginReward,
   onDismissLogin,
+  idleClaim,
+  onClaimIdle,
+  onDismissIdle,
+  claimDisabled = false,
   claimedDividendT,
   onDismissDividend,
   rankChips,
@@ -34,7 +49,17 @@ export function HomeReturnPops({
 }: HomeReturnPopsProps) {
   const { t, locale } = useI18n();
 
-  if (!loginReward && !(claimedDividendT != null && claimedDividendT > 0) && rankChips.length === 0) {
+  const hasIdle =
+    idleClaim != null && idleClaim.accruedT >= 1 && claimedDividendT == null;
+  const hasClaimed =
+    claimedDividendT != null && claimedDividendT > 0;
+
+  if (
+    !loginReward &&
+    !hasIdle &&
+    !hasClaimed &&
+    rankChips.length === 0
+  ) {
     return null;
   }
 
@@ -66,14 +91,84 @@ export function HomeReturnPops({
           </div>
         ) : null}
 
-        {claimedDividendT != null && claimedDividendT > 0 ? (
+        {hasIdle && idleClaim ? (
+          <div
+            role="dialog"
+            aria-label={t("homeIdleTitle")}
+            className="border border-[color:var(--gain)]/70 bg-[color:var(--surface-strong)] px-3 py-2.5 shadow-[0_8px_24px_rgba(0,0,0,0.35)]"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-bold tracking-wide text-[color:var(--gain)]">
+                {t("homeIdleTitle")}
+              </p>
+              {idleClaim.full ? (
+                <span className="text-[10px] font-bold text-[color:var(--danger)]">
+                  {t("homeIdleFull")}
+                </span>
+              ) : null}
+            </div>
+            <p className="mt-1 text-[12px] text-[color:var(--ink)]">
+              {t("homeIdleReturnHint")}
+            </p>
+            <div className="mt-2 flex items-baseline justify-between gap-2">
+              <div>
+                <p className="text-[10px] text-[color:var(--ink)]/80">
+                  {t("homeIdleAccrued")}
+                </p>
+                <p className="font-mono text-lg tabular-nums text-[color:var(--accent)]">
+                  {formatDurationSeconds(idleClaim.accruedT, locale)}
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-[10px] text-[color:var(--ink)]/80">
+                  {t("homeIdleCap")}
+                </p>
+                <p className="font-mono text-sm tabular-nums text-[color:var(--ink)]">
+                  {formatDurationSeconds(idleClaim.capT, locale)}
+                </p>
+              </div>
+            </div>
+            <div className="mt-2 h-1.5 overflow-hidden bg-[color:var(--line)]">
+              <div
+                className="h-full bg-[color:var(--accent)]"
+                style={{
+                  width: `${Math.min(
+                    100,
+                    idleClaim.capT > 0
+                      ? (idleClaim.accruedT / idleClaim.capT) * 100
+                      : 0
+                  )}%`,
+                }}
+              />
+            </div>
+            <div className="mt-2 flex gap-2">
+              <button
+                type="button"
+                onClick={onDismissIdle}
+                className="min-h-10 flex-1 border border-[color:var(--line)] text-[12px] font-bold text-[color:var(--ink)]"
+              >
+                {t("homeIdleDismiss")}
+              </button>
+              <button
+                type="button"
+                disabled={claimDisabled}
+                onClick={onClaimIdle}
+                className="btn-primary min-h-10 flex-[1.4] text-sm disabled:opacity-40"
+              >
+                {t("homeIdleClaim")}
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {hasClaimed ? (
           <div
             role="status"
             className="border border-[color:var(--gain)] bg-[color:var(--surface-strong)] px-3 py-2.5"
           >
             <p className="text-[13px] font-semibold text-[color:var(--gain)]">
               {t("homeIdleClaimed", {
-                amount: formatDurationSeconds(claimedDividendT, locale),
+                amount: formatDurationSeconds(claimedDividendT!, locale),
               })}
             </p>
             <button
