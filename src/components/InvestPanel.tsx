@@ -204,6 +204,20 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
     }
   }, [pathname, selected]);
 
+  // Tab → Invest default: close asset detail / confirm.
+  useEffect(() => {
+    const onReset = (e: Event) => {
+      const tab = (e as CustomEvent<{ tab?: string }>).detail?.tab;
+      if (tab && tab !== "invest") return;
+      setSelected(null);
+      setPending(null);
+      setTradeError(null);
+      setFlash(null);
+    };
+    window.addEventListener("time-leak:tab-reset", onReset);
+    return () => window.removeEventListener("time-leak:tab-reset", onReset);
+  }, []);
+
   const lifeTRef = useRef(life.remainingTimeT);
   lifeTRef.current = life.remainingTimeT;
 

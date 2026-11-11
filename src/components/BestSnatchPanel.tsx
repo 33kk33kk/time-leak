@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useI18n } from "@/components/I18nProvider";
 import { formatDurationSeconds } from "@/lib/formatDuration";
 import {
@@ -20,6 +20,16 @@ export type BestSnatchPanelProps = {
 export function BestSnatchPanel({ entries, onChange }: BestSnatchPanelProps) {
   const { t, locale } = useI18n();
   const [replay, setReplay] = useState<BestSnatchEntry | null>(null);
+
+  useEffect(() => {
+    const onReset = (e: Event) => {
+      const tab = (e as CustomEvent<{ tab?: string }>).detail?.tab;
+      if (tab && tab !== "home") return;
+      setReplay(null);
+    };
+    window.addEventListener("time-leak:tab-reset", onReset);
+    return () => window.removeEventListener("time-leak:tab-reset", onReset);
+  }, []);
 
   return (
     <section className="mt-4">

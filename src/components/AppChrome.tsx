@@ -10,6 +10,7 @@ import { MainTabs } from "@/components/MainTabs";
 import { SceneAtmosphere } from "@/components/SceneAtmosphere";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
 import { markAppAway, markAppReturn } from "@/lib/idleReturnSignal";
+import { emitTabReset, tabFromHref } from "@/lib/tabReset";
 
 export function AppChrome({ children: _children }: { children: React.ReactNode }) {
   const { t } = useI18n();
@@ -99,9 +100,12 @@ export function AppChrome({ children: _children }: { children: React.ReactNode }
                 href={link.href}
                 prefetch={false}
                 onClick={() => {
-                  if (active) return;
                   unlockGameAudio();
                   playGameSfx("tabSwitch");
+                  // Always reset the target tab to its default start screen
+                  // (even when already active). Snatch mid-match is protected
+                  // inside SnatchLobby.
+                  emitTabReset(tabFromHref(link.href));
                 }}
                 className={`relative flex min-h-11 items-center justify-center px-1 text-center text-[13px] font-semibold tracking-wide transition ${
                   active

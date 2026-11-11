@@ -152,6 +152,20 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
     };
   }, []);
 
+  // Bottom tab → Home default: close settings / scroll top.
+  useEffect(() => {
+    const onReset = (e: Event) => {
+      const tab = (e as CustomEvent<{ tab?: string }>).detail?.tab;
+      if (tab && tab !== "home") return;
+      setSettingsOpen(false);
+      setNameFlash(null);
+      const pane = document.querySelector('[data-main-tab="home"]');
+      if (pane instanceof HTMLElement) pane.scrollTop = 0;
+    };
+    window.addEventListener("time-leak:tab-reset", onReset);
+    return () => window.removeEventListener("time-leak:tab-reset", onReset);
+  }, []);
+
   useEffect(() => {
     if (!life.ready) return;
     setStartedAt(ensureStartedAt(Date.now()));

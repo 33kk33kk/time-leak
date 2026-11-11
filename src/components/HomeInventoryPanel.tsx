@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 import {
@@ -122,6 +122,17 @@ export function HomeInventoryPanel({
   const [open, setOpen] = useState(false);
   const [detailId, setDetailId] = useState<InventoryItemId | null>(null);
   const now = Date.now();
+
+  useEffect(() => {
+    const onReset = (e: Event) => {
+      const tab = (e as CustomEvent<{ tab?: string }>).detail?.tab;
+      if (tab && tab !== "home") return;
+      setDetailId(null);
+      setOpen(false);
+    };
+    window.addEventListener("time-leak:tab-reset", onReset);
+    return () => window.removeEventListener("time-leak:tab-reset", onReset);
+  }, []);
 
   const totalOwned = useMemo(
     () =>

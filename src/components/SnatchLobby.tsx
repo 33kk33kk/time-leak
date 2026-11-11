@@ -321,6 +321,22 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
     void loadSession();
   }, [life.ready, loadSession]);
 
+  // Tab → Snatch default lobby. Never yank out of an active duel.
+  useEffect(() => {
+    const onReset = (e: Event) => {
+      const tab = (e as CustomEvent<{ tab?: string }>).detail?.tab;
+      if (tab && tab !== "snatch") return;
+      const cur = phaseRef.current;
+      if (cur.kind === "arena" && cur.match.status === "active") {
+        return;
+      }
+      setFlash(null);
+      void loadSession();
+    };
+    window.addEventListener("time-leak:tab-reset", onReset);
+    return () => window.removeEventListener("time-leak:tab-reset", onReset);
+  }, [loadSession]);
+
   useEffect(() => {
     const onVis = () => {
       if (document.visibilityState === "visible") refreshInsuranceCount();

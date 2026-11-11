@@ -175,6 +175,17 @@ export function HomeRetentionBlocks({
     return () => window.clearInterval(id);
   }, [life.ready, active, hourlyIncomeT]);
 
+  // Tab → Home default: dismiss transient claim sheets.
+  useEffect(() => {
+    const onReset = (e: Event) => {
+      const tab = (e as CustomEvent<{ tab?: string }>).detail?.tab;
+      if (tab && tab !== "home") return;
+      setShowIdleClaim(false);
+    };
+    window.addEventListener("time-leak:tab-reset", onReset);
+    return () => window.removeEventListener("time-leak:tab-reset", onReset);
+  }, []);
+
   // Live return while Home is keep-alive-mounted (works even if pane hidden).
   useEffect(() => {
     if (!life.ready) return;
