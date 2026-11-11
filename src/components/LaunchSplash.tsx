@@ -4,10 +4,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 
-/** Longer brand hold so TIME reads as the hero before soft exit. */
-const HOLD_MS = 2800;
-/** Softer, slower dissolve into gate/home (hold unchanged). */
-const FADE_MS = 2000;
+/** Brand hold, then soft dissolve into gate/home. */
+const HOLD_MS = 2500;
+const FADE_MS = 3000;
 
 /**
  * Cold-start splash: TIME as hero brand signal, then soft-crossfades into
