@@ -535,12 +535,35 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
     setPending({ side, amount, costOrProceeds });
   }
 
-  function setMaxSell(held: number) {
-    if (!(held > 0)) return;
-    const rounded = Math.floor(held * 1e8) / 1e8;
+  function applyQty(next: number) {
+    const rounded = Math.floor(Math.max(0, next) * 1e8) / 1e8;
     setAmountStr(String(rounded));
     setPending(null);
     setTradeError(null);
+  }
+
+  function setMaxBuyQty(priceInT: number) {
+    const qty = maxBuyAmount(life.remainingTimeT, priceInT);
+    if (!(qty > 0)) return;
+    applyQty(qty);
+  }
+
+  function setMaxSellQty(held: number) {
+    // Always understandable: 0 holdings → qty 0 (sell stays disabled by rules).
+    applyQty(held > 0 ? held : 0);
+  }
+
+  /** Thumb steppers: ±1, clamped to buy-cap / held max (typed entry still free-form). */
+  function nudgeAmount(delta: number, priceInT: number, held: number) {
+    const cur = Number(amountStr);
+    const base = Number.isFinite(cur) && cur > 0 ? cur : 0;
+    const buyMax = maxBuyAmount(life.remainingTimeT, priceInT);
+    const hardMax = Math.max(buyMax, held, 0);
+    let next = Math.round((base + delta) * 1e8) / 1e8;
+    if (next < 1) next = delta < 0 ? 1 : Math.min(1, hardMax || 1);
+    if (hardMax > 0) next = Math.min(next, hardMax);
+    if (!(next > 0)) next = 1;
+    applyQty(next);
   }
 
   async function confirmTrade() {
@@ -665,6 +688,11 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
     activeId != null && amount > 0 && Number.isFinite(amount) && detailRow
       ? sellProceedsT(amount, detailRow.priceInT)
       : 0;
+  const detailBuyMaxQty = detailRow
+    ? maxBuyAmount(life.remainingTimeT, detailRow.priceInT)
+    : 0;
+  const qtyHardMax = Math.max(detailBuyMaxQty, detailAmt, 0);
+  const qtyCurrent = Number(amountStr);
 
   return (
     <div
@@ -1029,6 +1057,25 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
                 <label className="sr-only" htmlFor="invest-qty">
                   {t("investAmount")}
                 </label>
+                <button
+                  type="button"
+                  disabled={
+                    life.isDead ||
+                    busy ||
+                    !detailRow ||
+                    !(qtyCurrent > 1)
+                  }
+                  onClick={() => {
+                    if (!detailRow) return;
+                    unlockGameAudio();
+                    playGameSfx("uiSoft");
+                    nudgeAmount(-1, detailRow.priceInT, detailAmt);
+                  }}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center border border-[color:var(--ink)]/40 bg-[color:var(--surface-strong)] font-display text-xl leading-none text-[color:var(--ink)] transition active:scale-[0.96] active:border-[color:var(--accent)] active:text-[color:var(--accent)] disabled:cursor-not-allowed disabled:opacity-35"
+                  aria-label="−"
+                >
+                  −
+                </button>
                 <input
                   id="invest-qty"
                   type="number"
@@ -1041,14 +1088,54 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
                     setPending(null);
                   }}
                   disabled={life.isDead || busy}
-                  className="block h-9 min-w-0 flex-1 border border-[color:var(--line)] bg-[color:var(--surface-strong)] px-2 font-mono text-sm text-[color:var(--ink)] outline-none focus:border-[color:var(--accent)]"
+                  className="block h-10 min-w-0 flex-1 border border-[color:var(--line)] bg-[color:var(--surface-strong)] px-2 text-center font-mono text-base tabular-nums text-[color:var(--ink)] outline-none focus:border-[color:var(--accent)] [appearance:textfield] [&::-webkit-inner-spin-button]:m-0 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:m-0 [&::-webkit-outer-spin-button]:appearance-none"
                 />
                 <button
                   type="button"
-                  disabled={life.isDead || busy || detailAmt <= 0}
-                  onClick={() => setMaxSell(detailAmt)}
-                  className="h-9 shrink-0 border border-[color:var(--ink)]/30 bg-[color:var(--surface)] px-2.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[color:var(--ink)] disabled:cursor-not-allowed disabled:opacity-40"
-                  aria-label={t("investMaxSell")}
+                  disabled={
+                    life.isDead ||
+                    busy ||
+                    !detailRow ||
+                    !(qtyHardMax > 0) ||
+                    (Number.isFinite(qtyCurrent) && qtyCurrent >= qtyHardMax)
+                  }
+                  onClick={() => {
+                    if (!detailRow) return;
+                    unlockGameAudio();
+                    playGameSfx("uiSoft");
+                    nudgeAmount(1, detailRow.priceInT, detailAmt);
+                  }}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center border border-[color:var(--accent)]/60 bg-[color:var(--accent)]/15 font-display text-xl leading-none text-[color:var(--accent)] transition active:scale-[0.96] active:bg-[color:var(--accent)]/25 disabled:cursor-not-allowed disabled:opacity-35"
+                  aria-label="+"
+                >
+                  +
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  disabled={
+                    life.isDead || busy || !detailRow || detailBuyMaxQty <= 0
+                  }
+                  onClick={() => {
+                    if (!detailRow) return;
+                    unlockGameAudio();
+                    playGameSfx("uiSoft");
+                    setMaxBuyQty(detailRow.priceInT);
+                  }}
+                  className="h-10 border border-[color:var(--accent)]/55 bg-[color:var(--accent)]/12 px-2 text-[12px] font-bold tracking-wide text-[color:var(--accent)] transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {t("investMaxBuy")}
+                </button>
+                <button
+                  type="button"
+                  disabled={life.isDead || busy}
+                  onClick={() => {
+                    unlockGameAudio();
+                    playGameSfx("uiSoft");
+                    setMaxSellQty(detailAmt);
+                  }}
+                  className="h-10 border border-[color:var(--ink)]/40 bg-[color:var(--surface-strong)] px-2 text-[12px] font-bold tracking-wide text-[color:var(--ink)] transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {t("investMaxSell")}
                 </button>

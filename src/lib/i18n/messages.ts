@@ -173,7 +173,8 @@ const ja = {
   investTapToExpand: "タップで詳細",
   investCollapse: "閉じる",
   investSellable: "売却可能",
-  investMaxSell: "MAX",
+  investMaxBuy: "買う MAX",
+  investMaxSell: "売る MAX",
   investBuyLifeFloor:
     "購入後の残り寿命が1時間未満になるため買えません。使える寿命は「残り − 1時間」までです。",
   investBuyMaxHint: "購入上限",
@@ -604,7 +605,8 @@ const en: Record<MessageKey, string> = {
   investTapToExpand: "Tap for detail",
   investCollapse: "Collapse",
   investSellable: "Sellable",
-  investMaxSell: "MAX",
+  investMaxBuy: "Buy MAX",
+  investMaxSell: "Sell MAX",
   investBuyLifeFloor:
     "Cannot buy: that would leave less than 1 hour of life. Max spendable is remaining − 1 hour.",
   investBuyMaxHint: "Buy cap",
