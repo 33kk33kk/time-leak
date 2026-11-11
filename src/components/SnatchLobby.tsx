@@ -871,42 +871,62 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
     );
   }
 
-  if (phase.kind === "vsIntro") {
+  // VS intro ↔ arena: 2.5s crossfade (exit VS + enter arena overlap).
+  if (phase.kind === "vsIntro" || phase.kind === "arena") {
     return (
-      <VsIntroScreen
-        youName={phase.youName}
-        oppName={phase.oppName}
-        youRating={phase.youRating}
-        oppRating={phase.oppRating}
-        youBestStreak={phase.youBestStreak}
-        oppBestStreak={phase.oppBestStreak}
-        onDone={() => {
-          setPhase({
-            kind: "arena",
-            session: phase.session,
-            match: phase.match,
-            seat: phase.seat,
-            userId: phase.userId,
-            mode: phase.mode,
-            insuranceArmed: phase.insuranceArmed,
-          });
-        }}
-      />
-    );
-  }
-
-  if (phase.kind === "arena") {
-    return (
-      <TimeSnatchArena
-        className="h-full min-h-0 flex-1 border-0"
-        match={phase.match}
-        userId={phase.userId}
-        seat={phase.seat}
-        stakeT={phase.match.stakeT}
-        insuranceArmed={phase.insuranceArmed}
-        youDisplayName={youDisplayName}
-        onSettled={onSettled}
-      />
+      <div className="relative h-full min-h-0 flex-1 overflow-hidden">
+        <AnimatePresence mode="sync">
+          {phase.kind === "vsIntro" ? (
+            <motion.div
+              key="vs-intro"
+              className="absolute inset-0 z-10"
+              initial={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 2.5, ease: "easeInOut" }}
+            >
+              <VsIntroScreen
+                youName={phase.youName}
+                oppName={phase.oppName}
+                youRating={phase.youRating}
+                oppRating={phase.oppRating}
+                youBestStreak={phase.youBestStreak}
+                oppBestStreak={phase.oppBestStreak}
+                onDone={() => {
+                  setPhase({
+                    kind: "arena",
+                    session: phase.session,
+                    match: phase.match,
+                    seat: phase.seat,
+                    userId: phase.userId,
+                    mode: phase.mode,
+                    insuranceArmed: phase.insuranceArmed,
+                  });
+                }}
+              />
+            </motion.div>
+          ) : null}
+          {phase.kind === "arena" ? (
+            <motion.div
+              key="arena"
+              className="absolute inset-0"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 2.5, ease: "easeInOut" }}
+            >
+              <TimeSnatchArena
+                className="h-full min-h-0 flex-1 border-0"
+                match={phase.match}
+                userId={phase.userId}
+                seat={phase.seat}
+                stakeT={phase.match.stakeT}
+                insuranceArmed={phase.insuranceArmed}
+                youDisplayName={youDisplayName}
+                onSettled={onSettled}
+              />
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      </div>
     );
   }
 
