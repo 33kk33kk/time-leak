@@ -565,7 +565,9 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                         setNameFlash(
                           res.reason === "cooldown"
                             ? t("homeSettingsNameErrorCooldown")
-                            : t("homeSettingsNameErrorLen")
+                            : res.reason === "banned"
+                              ? t("homeSettingsNameErrorBanned")
+                              : t("homeSettingsNameErrorLen")
                         );
                         return;
                       }

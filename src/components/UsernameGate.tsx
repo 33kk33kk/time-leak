@@ -36,7 +36,9 @@ export function UsernameGate({ children }: { children: ReactNode }) {
       setError(
         res.reason === "cooldown"
           ? t("homeSettingsNameErrorCooldown")
-          : t("homeSettingsNameErrorLen")
+          : res.reason === "banned"
+            ? t("homeSettingsNameErrorBanned")
+            : t("homeSettingsNameErrorLen")
       );
       return;
     }

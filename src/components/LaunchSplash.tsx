@@ -4,12 +4,13 @@ import { useEffect, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 
-const HOLD_MS = 1500;
-const FADE_MS = 820;
+/** Longer brand hold so TIME reads as the hero before soft exit. */
+const HOLD_MS = 2800;
+const FADE_MS = 1100;
 
 /**
  * Cold-start splash: TIME as hero brand signal, then soft-crossfades into
- * username gate / main app. Short — never a permanent block.
+ * username gate / main app. Never a permanent block.
  * Children mount underneath and gently fade in as the splash dissolves.
  */
 export function LaunchSplash({ children }: { children: ReactNode }) {

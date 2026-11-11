@@ -52,6 +52,8 @@ const ja = {
   homeSettingsNameSave: "保存",
   homeSettingsNameCooldown: "あと {when} で変更可能",
   homeSettingsNameErrorLen: "2〜16文字で入力してほしい。",
+  homeSettingsNameErrorBanned:
+    "その名前は使えない。不適切・攻撃的な語や運営を装う名前は禁止だ。",
   homeSettingsNameErrorCooldown: "まだ変更できない。",
   homeSettingsNameSaved: "表示名を更新した。",
 
@@ -539,6 +541,8 @@ const en: Record<MessageKey, string> = {
   homeSettingsNameSave: "Save",
   homeSettingsNameCooldown: "Changeable in {when}",
   homeSettingsNameErrorLen: "Use 2–16 characters.",
+  homeSettingsNameErrorBanned:
+    "That name isn’t allowed. No slurs, sexual terms, or staff spoofing.",
   homeSettingsNameErrorCooldown: "Name change on cooldown.",
   homeSettingsNameSaved: "Display name updated.",
 
