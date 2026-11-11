@@ -134,13 +134,22 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
   }));
 
   useEffect(() => {
+    const hydrateProfile = () => {
+      const p = readProfile();
+      setProfile(p);
+      setNameDraft(p.displayName);
+      setProfileReady(true);
+    };
     setTradeConfirm(readTradeConfirmEnabled());
     setPrestige(readPrestigeSnapshot());
     setInsuranceCount(getInventoryCount("loss_insurance_30"));
-    const p = readProfile();
-    setProfile(p);
-    setNameDraft(p.displayName);
-    setProfileReady(true);
+    hydrateProfile();
+    window.addEventListener("time-leak:profile", hydrateProfile);
+    window.addEventListener("storage", hydrateProfile);
+    return () => {
+      window.removeEventListener("time-leak:profile", hydrateProfile);
+      window.removeEventListener("storage", hydrateProfile);
+    };
   }, []);
 
   useEffect(() => {
@@ -553,6 +562,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                     setProfile(res.profile);
                     setNameDraft(res.profile.displayName);
                     setNameFlash(t("homeSettingsNameSaved"));
+                    window.dispatchEvent(new Event("time-leak:profile"));
                   }}
                   className="shrink-0 bg-[color:var(--accent)] px-3 text-[12px] font-bold text-[color:var(--death-ink)]"
                 >

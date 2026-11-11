@@ -203,6 +203,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
   }, [applyStake, customMinutesStr, t]);
 
   useEffect(() => {
+    const syncName = () => setYouDisplayName(readProfile().displayName);
     const snap = readPrestigeSnapshot();
     const item = snap.titleId ? getPrestigeItem(snap.titleId) : null;
     setTitleLabel(item ? t(item.nameKey) : null);
@@ -210,7 +211,9 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
     const count = getInventoryCount("loss_insurance_30");
     setInsuranceCount(count);
     if (count < 1) setInsuranceWanted(false);
-    setYouDisplayName(readProfile().displayName);
+    syncName();
+    window.addEventListener("time-leak:profile", syncName);
+    return () => window.removeEventListener("time-leak:profile", syncName);
   }, [t, life.flash]);
 
   const refreshInsuranceCount = useCallback(() => {
