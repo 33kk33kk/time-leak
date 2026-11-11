@@ -773,8 +773,19 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
                     <button
                       type="button"
                       onClick={() => openDetail(row.assetId)}
-                      className="flex w-full items-center gap-2 px-2 py-1.5 text-left transition active:bg-[color:var(--market-inset)]"
-                      style={{ background: flavor.wash }}
+                      aria-label={
+                        owns
+                          ? `${t(assetMessageKey(row.assetId))} · ${t("investOwned")}`
+                          : t(assetMessageKey(row.assetId))
+                      }
+                      className="flex w-full items-center gap-2 py-1.5 pl-2 pr-2 text-left transition active:bg-[color:var(--market-inset)]"
+                      style={{
+                        background: flavor.wash,
+                        // Owned = left accent bar only — never a badge beside the name.
+                        boxShadow: owns
+                          ? `inset 3px 0 0 ${flavor.accent}`
+                          : undefined,
+                      }}
                     >
                       <span
                         className="flex h-8 w-8 shrink-0 items-center justify-center font-display text-base text-[color:var(--death-ink)]"
@@ -784,33 +795,35 @@ export function InvestPanel({ accessToken }: InvestPanelProps) {
                         {flavor.glyph}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-1.5">
-                          <span className="truncate text-[13px] font-semibold leading-tight text-[color:var(--ink)]">
-                            {t(assetMessageKey(row.assetId))}
-                          </span>
-                          {owns ? (
-                            <span
-                              className="shrink-0 px-1 text-[8px] font-bold uppercase tracking-wider text-[color:var(--death-ink)]"
-                              style={{ background: flavor.accent }}
-                            >
-                              {t("investOwned")}
-                            </span>
-                          ) : null}
+                        <span className="block text-[13px] font-semibold leading-tight text-[color:var(--ink)]">
+                          {t(assetMessageKey(row.assetId))}
                         </span>
                         <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-[color:var(--muted)]">
                           {ASSET_META[row.assetId].symbol}
                         </span>
                       </span>
-                      <span
-                        className={`w-14 shrink-0 ${
-                          up
-                            ? "text-[color:var(--gain)]"
-                            : "text-[color:var(--danger)]"
-                        }`}
-                      >
-                        <Sparkline values={series.slice(-16)} height={22} />
+                      <span className="flex w-[3.25rem] shrink-0 flex-col items-stretch gap-0.5">
+                        <span
+                          className={
+                            up
+                              ? "text-[color:var(--gain)]"
+                              : "text-[color:var(--danger)]"
+                          }
+                        >
+                          <Sparkline values={series.slice(-16)} height={20} />
+                        </span>
+                        {owns ? (
+                          <span
+                            className="text-center text-[8px] font-bold tracking-wider text-[color:var(--death-ink)]"
+                            style={{ background: flavor.accent }}
+                          >
+                            {t("investOwned")}
+                          </span>
+                        ) : (
+                          <span className="h-[12px]" aria-hidden />
+                        )}
                       </span>
-                      <span className="shrink-0 text-right">
+                      <span className="w-[3.6rem] shrink-0 text-right">
                         <span className="block font-mono text-[13px] font-semibold tabular-nums leading-none text-[color:var(--ink)]">
                           {formatPrice(row.priceInT)}
                         </span>

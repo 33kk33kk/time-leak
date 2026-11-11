@@ -24,9 +24,9 @@ create index if not exists profiles_is_dead_idx on public.profiles (is_dead)
 create table if not exists public.market_prices (
   asset_id text primary key
     check (asset_id in (
-      'STOCKS', 'CRYPTO', 'REAL_ESTATE',
-      'AAPL', 'TSLA', 'NVDA', 'GOOGL',
-      'BTC', 'ETH', 'SOL', 'DOGE'
+      'STOCKS', 'AAPL', 'TSLA', 'NVDA', 'GOOGL', 'AMZN', 'META', 'MSFT',
+      'CRYPTO', 'BTC', 'ETH', 'SOL', 'DOGE', 'XRP', 'ADA', 'AVAX',
+      'REAL_ESTATE', 'RE_TOKYO', 'RE_OSAKA', 'RE_OFFICE', 'RE_MALL', 'RE_LOGIS'
     )),
   price_in_t numeric not null
     check (price_in_t >= 0),
@@ -39,9 +39,9 @@ create table if not exists public.user_assets (
   user_id uuid not null references public.profiles (id) on delete cascade,
   asset_id text not null
     check (asset_id in (
-      'STOCKS', 'CRYPTO', 'REAL_ESTATE',
-      'AAPL', 'TSLA', 'NVDA', 'GOOGL',
-      'BTC', 'ETH', 'SOL', 'DOGE'
+      'STOCKS', 'AAPL', 'TSLA', 'NVDA', 'GOOGL', 'AMZN', 'META', 'MSFT',
+      'CRYPTO', 'BTC', 'ETH', 'SOL', 'DOGE', 'XRP', 'ADA', 'AVAX',
+      'REAL_ESTATE', 'RE_TOKYO', 'RE_OSAKA', 'RE_OFFICE', 'RE_MALL', 'RE_LOGIS'
     )),
   amount numeric not null default 0
     check (amount >= 0),
@@ -67,16 +67,27 @@ create index if not exists asset_rankings_total_assets_t_idx on public.asset_ran
 insert into public.market_prices (asset_id, price_in_t, updated_at)
 values
   ('STOCKS', 12.5, now()),
-  ('CRYPTO', 48.2, now()),
-  ('REAL_ESTATE', 220, now()),
   ('AAPL', 18.4, now()),
   ('TSLA', 22.1, now()),
   ('NVDA', 31.7, now()),
   ('GOOGL', 16.8, now()),
+  ('AMZN', 17.2, now()),
+  ('META', 19.6, now()),
+  ('MSFT', 21.3, now()),
+  ('CRYPTO', 48.2, now()),
   ('BTC', 96.5, now()),
   ('ETH', 54.2, now()),
   ('SOL', 28.9, now()),
-  ('DOGE', 3.4, now())
+  ('DOGE', 3.4, now()),
+  ('XRP', 8.7, now()),
+  ('ADA', 6.2, now()),
+  ('AVAX', 14.8, now()),
+  ('REAL_ESTATE', 220, now()),
+  ('RE_TOKYO', 186, now()),
+  ('RE_OSAKA', 142, now()),
+  ('RE_OFFICE', 168, now()),
+  ('RE_MALL', 124, now()),
+  ('RE_LOGIS', 158, now())
 on conflict (asset_id) do nothing;
 
 -- ---------------------------------------------------------------------------

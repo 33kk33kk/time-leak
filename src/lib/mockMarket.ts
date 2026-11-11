@@ -33,16 +33,27 @@ export const MOCK_DEMO_USER_ID = "00000000-0000-4000-8000-000000000001";
 /** Mock base prices in life-seconds per unit. */
 export const MOCK_BASE_PRICES: Record<AssetId, number> = {
   STOCKS: 12.5,
-  CRYPTO: 48.2,
-  REAL_ESTATE: 220,
   AAPL: 18.4,
   TSLA: 22.1,
   NVDA: 31.7,
   GOOGL: 16.8,
+  AMZN: 17.2,
+  META: 19.6,
+  MSFT: 21.3,
+  CRYPTO: 48.2,
   BTC: 96.5,
   ETH: 54.2,
   SOL: 28.9,
   DOGE: 3.4,
+  XRP: 8.7,
+  ADA: 6.2,
+  AVAX: 14.8,
+  REAL_ESTATE: 220,
+  RE_TOKYO: 186,
+  RE_OSAKA: 142,
+  RE_OFFICE: 168,
+  RE_MALL: 124,
+  RE_LOGIS: 158,
 };
 
 export function emptyHoldings(): Record<AssetId, number> {

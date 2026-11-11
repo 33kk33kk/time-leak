@@ -4,19 +4,33 @@
  * Production must call the Postgres RPCs for atomicity.
  */
 
-/** Index classes + named stock / crypto tickers. */
+/** Index classes + named stock / crypto / real-estate tickers. */
 export const ASSET_IDS = [
+  // Stocks (~8)
   "STOCKS",
-  "CRYPTO",
-  "REAL_ESTATE",
   "AAPL",
   "TSLA",
   "NVDA",
   "GOOGL",
+  "AMZN",
+  "META",
+  "MSFT",
+  // Crypto (~8)
+  "CRYPTO",
   "BTC",
   "ETH",
   "SOL",
   "DOGE",
+  "XRP",
+  "ADA",
+  "AVAX",
+  // Real estate (~6)
+  "REAL_ESTATE",
+  "RE_TOKYO",
+  "RE_OSAKA",
+  "RE_OFFICE",
+  "RE_MALL",
+  "RE_LOGIS",
 ] as const;
 
 export type AssetId = (typeof ASSET_IDS)[number];
@@ -28,16 +42,27 @@ export const ASSET_META: Record<
   { kind: AssetKind; symbol: string }
 > = {
   STOCKS: { kind: "index", symbol: "STOCKS" },
-  CRYPTO: { kind: "index", symbol: "CRYPTO" },
-  REAL_ESTATE: { kind: "real_estate", symbol: "RE" },
   AAPL: { kind: "stock", symbol: "AAPL" },
   TSLA: { kind: "stock", symbol: "TSLA" },
   NVDA: { kind: "stock", symbol: "NVDA" },
   GOOGL: { kind: "stock", symbol: "GOOGL" },
+  AMZN: { kind: "stock", symbol: "AMZN" },
+  META: { kind: "stock", symbol: "META" },
+  MSFT: { kind: "stock", symbol: "MSFT" },
+  CRYPTO: { kind: "index", symbol: "CRYPTO" },
   BTC: { kind: "crypto", symbol: "BTC" },
   ETH: { kind: "crypto", symbol: "ETH" },
   SOL: { kind: "crypto", symbol: "SOL" },
   DOGE: { kind: "crypto", symbol: "DOGE" },
+  XRP: { kind: "crypto", symbol: "XRP" },
+  ADA: { kind: "crypto", symbol: "ADA" },
+  AVAX: { kind: "crypto", symbol: "AVAX" },
+  REAL_ESTATE: { kind: "real_estate", symbol: "RE" },
+  RE_TOKYO: { kind: "real_estate", symbol: "TYO" },
+  RE_OSAKA: { kind: "real_estate", symbol: "OSA" },
+  RE_OFFICE: { kind: "real_estate", symbol: "OFF" },
+  RE_MALL: { kind: "real_estate", symbol: "MALL" },
+  RE_LOGIS: { kind: "real_estate", symbol: "LOG" },
 };
 
 export function isAssetId(value: string): value is AssetId {

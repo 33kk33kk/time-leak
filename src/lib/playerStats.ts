@@ -49,7 +49,8 @@ export function emptySnatchStats(): SnatchStats {
 
 export function genreOf(assetId: AssetId): InvestGenre {
   const kind = ASSET_META[assetId].kind;
-  if (kind === "crypto") return "crypto";
+  // CRYPTO is kind "index" but belongs on the crypto tab.
+  if (kind === "crypto" || assetId === "CRYPTO") return "crypto";
   if (kind === "real_estate") return "real_estate";
   // index STOCKS + named stocks
   return "stocks";
@@ -61,8 +62,9 @@ export function assetsInGenre(genre: InvestGenre): AssetId[] {
 
 export function paysDividend(assetId: AssetId): boolean {
   const kind = ASSET_META[assetId].kind;
-  return kind === "stock" || kind === "index" || kind === "real_estate";
-  // index STOCKS treated as stock-class dividend; CRYPTO index does not.
+  if (kind === "stock" || kind === "real_estate") return true;
+  // index STOCKS pays; CRYPTO index does not.
+  return kind === "index" && assetId === "STOCKS";
 }
 
 export function dividendKind(
