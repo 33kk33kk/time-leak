@@ -24,10 +24,14 @@ import {
 import {
   emptyActiveBuffs,
   emptyInventoryCounts,
+  grantMockAdInventory,
   readActiveBuffs,
+  readFutureEyeTip,
   readInventory,
   useCapExtend,
   useDividendBoost,
+  useFutureEye,
+  useTimePact,
   type ActiveBuffs,
   type InventoryCounts,
   type InventoryItemId,
@@ -47,6 +51,8 @@ const ITEM_NAME: Record<InventoryItemId, MessageKey> = {
   loss_insurance_30: "itemLossInsurance",
   dividend_cap_extend: "itemCapExtend",
   dividend_boost: "itemDivBoost",
+  future_eye: "itemFutureEye",
+  time_pact: "itemTimePact",
 };
 
 /** Cold-open: only prompt if last online checkpoint is at least this old. */
@@ -226,13 +232,26 @@ export function HomeRetentionBlocks({
     let ok = false;
     if (id === "dividend_cap_extend") ok = useCapExtend();
     if (id === "dividend_boost") ok = useDividendBoost();
+    if (id === "time_pact") ok = useTimePact();
+    if (id === "future_eye") {
+      if (readFutureEyeTip()) {
+        setInvFlash(t("investFutureEyeArmed", { asset: "—", dir: "…" }));
+        refreshInv();
+        return;
+      }
+      ok = useFutureEye() != null;
+    }
     refreshInv();
     if (ok) {
-      setInvFlash(
-        t("homeInventoryUsed", { item: t(ITEM_NAME[id]) })
-      );
+      setInvFlash(t("homeInventoryUsed", { item: t(ITEM_NAME[id]) }));
       setIdle(touchOnlinePresence(hourlyIncomeT));
     }
+  };
+
+  const onAdGrant = () => {
+    grantMockAdInventory();
+    refreshInv();
+    setInvFlash(t("itemAdGrantDone"));
   };
 
   return (
@@ -264,6 +283,7 @@ export function HomeRetentionBlocks({
         counts={counts}
         buffs={buffs}
         onUse={onUseItem}
+        onAdGrant={onAdGrant}
         flash={invFlash}
       />
 

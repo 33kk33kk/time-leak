@@ -70,6 +70,17 @@ import {
   type InvestGenre,
 } from "@/lib/playerStats";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
+import {
+  FUTURE_EYE_TIP_Z,
+  applyFutureEyeLifePenalty,
+  getInventoryCount,
+  isTimePactActive,
+  readActiveBuffs,
+  readFutureEyeTip,
+  resolveFutureEyeTip,
+  useFutureEye,
+  type FutureEyeTip,
+} from "@/lib/inventory";
 
 export type InvestPanelProps = {
   accessToken?: string;
@@ -171,6 +182,10 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
   const [costBasis, setCostBasis] = useState<CostBasisMap>(() =>
     typeof window === "undefined" ? ({} as CostBasisMap) : readCostBasis()
   );
+  const [eyeTip, setEyeTip] = useState<FutureEyeTip | null>(null);
+  const [eyeCount, setEyeCount] = useState(0);
+  const [pactLeftSec, setPactLeftSec] = useState(0);
+  const [buffNote, setBuffNote] = useState<string | null>(null);
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const dividendRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -188,6 +203,26 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
       document.removeEventListener("visibilitychange", sync);
     };
   }, []);
+
+  // Sync 未来の目 tip + 時を削る契約 countdown while Invest is active.
+  useEffect(() => {
+    if (!active) return;
+    const sync = () => {
+      setEyeTip(readFutureEyeTip());
+      setEyeCount(getInventoryCount("future_eye"));
+      const buffs = readActiveBuffs();
+      if (buffs.timePactUntilMs != null && buffs.timePactUntilMs > Date.now()) {
+        setPactLeftSec(
+          Math.max(0, Math.ceil((buffs.timePactUntilMs - Date.now()) / 1000))
+        );
+      } else {
+        setPactLeftSec(0);
+      }
+    };
+    sync();
+    const id = window.setInterval(sync, 1000);
+    return () => window.clearInterval(id);
+  }, [active]);
 
   useEffect(() => {
     if (selected != null && !genreAssets.includes(selected)) {
@@ -310,8 +345,46 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
     tickRef.current = setInterval(() => {
       setState((prev) => {
         if (prev.status !== "ready" || prev.mode !== "mock") return prev;
-        const prices = tickMockPrices(prev.prices);
+        const tip = readFutureEyeTip();
+        const dtMult = isTimePactActive() ? 2 : 1;
+        const prices = tickMockPrices(prev.prices, new Date(), Math.random, {
+          dtMult,
+          tip: tip
+            ? {
+                assetId: tip.assetId,
+                direction: tip.direction,
+                z: FUTURE_EYE_TIP_Z,
+              }
+            : null,
+        });
         setHistories((h) => appendHistories(h, prices));
+
+        if (tip) {
+          const held =
+            Number(
+              holdingsRef.current[tip.assetId as AssetId] ?? 0
+            ) || 0;
+          const result = resolveFutureEyeTip({ tip, heldAmount: held });
+          setEyeTip(null);
+          setEyeCount(getInventoryCount("future_eye"));
+          if (result.successBonusT > 0) {
+            adjustLifeRef.current(result.successBonusT);
+            setBuffNote(
+              // locale-aware format applied via flash path below
+              `BONUS:${result.successBonusT}`
+            );
+          }
+          if (result.caught) {
+            if (result.penalty === "life") {
+              const hit = applyFutureEyeLifePenalty();
+              adjustLifeRef.current(-hit);
+              setBuffNote(`CAUGHT_LIFE:${hit}`);
+            } else if (result.penalty === "wage") {
+              setBuffNote("CAUGHT_WAGE");
+            }
+          }
+        }
+
         return { ...prev, prices };
       });
     }, 6_000);
@@ -735,6 +808,82 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
                 {t("investHeadline")}
               </p>
             </div>
+
+            {pactLeftSec > 0 ? (
+              <div
+                role="status"
+                className="mb-2 border border-violet-400/50 bg-violet-500/15 px-2.5 py-2"
+              >
+                <p className="text-[12px] font-bold tracking-wide text-violet-200">
+                  {t("investTimePactActive")}
+                </p>
+                <p className="mt-0.5 font-mono text-[11px] tabular-nums text-violet-100/90">
+                  {t("investTimePactLeft", { sec: pactLeftSec })}
+                </p>
+              </div>
+            ) : null}
+
+            {eyeTip ? (
+              <div
+                role="status"
+                className="mb-2 border border-cyan-400/50 bg-cyan-400/10 px-2.5 py-2"
+              >
+                <p className="text-[12px] font-bold text-cyan-100">
+                  {t("investFutureEyeArmed", {
+                    asset: t(assetMessageKey(eyeTip.assetId)),
+                    dir: t(
+                      eyeTip.direction === 1
+                        ? "investFutureEyeUp"
+                        : "investFutureEyeDown"
+                    ),
+                  })}
+                </p>
+              </div>
+            ) : eyeCount > 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  unlockGameAudio();
+                  const tip = useFutureEye();
+                  if (!tip) return;
+                  playGameSfx("uiSoft");
+                  setEyeTip(tip);
+                  setEyeCount(getInventoryCount("future_eye"));
+                }}
+                className="mb-2 min-h-10 w-full border border-cyan-400/45 bg-cyan-400/10 text-[12px] font-bold tracking-wide text-cyan-100"
+              >
+                {t("investFutureEyeUse")} · ×{eyeCount}
+              </button>
+            ) : null}
+
+            {buffNote ? (
+              <p
+                role="status"
+                className={`mb-2 text-center text-[12px] font-semibold ${
+                  buffNote.startsWith("CAUGHT")
+                    ? "text-[color:var(--danger)]"
+                    : "text-[color:var(--gain)]"
+                }`}
+              >
+                {buffNote.startsWith("BONUS:")
+                  ? t("investFutureEyeBonus", {
+                      amount: formatDurationSeconds(
+                        Number(buffNote.slice(6)) || 0,
+                        locale
+                      ),
+                    })
+                  : buffNote.startsWith("CAUGHT_LIFE:")
+                    ? t("investFutureEyeCaughtLife", {
+                        amount: formatDurationSeconds(
+                          Number(buffNote.slice(12)) || 0,
+                          locale
+                        ),
+                      })
+                    : buffNote === "CAUGHT_WAGE"
+                      ? t("investFutureEyeCaughtWage")
+                      : buffNote}
+              </p>
+            ) : null}
 
             <section
               className="panel mb-2"

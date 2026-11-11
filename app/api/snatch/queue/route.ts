@@ -55,18 +55,23 @@ function rowFromDb(row: Record<string, unknown>) {
 export async function POST(req: NextRequest) {
   const body = (await req.json().catch(() => ({}))) as {
     stakeT?: number;
+    rating?: number;
     insuranceArmed?: boolean;
   };
   const stakeT =
     typeof body.stakeT === "number" && Number.isFinite(body.stakeT)
       ? body.stakeT
       : SNATCH_STAKE_T;
+  const rating =
+    typeof body.rating === "number" && Number.isFinite(body.rating)
+      ? body.rating
+      : undefined;
   const insuranceArmed = body.insuranceArmed === true;
 
   if (!supabaseEnvPresent()) {
     try {
       syncDemoBalanceFromClient(readMockLifeHeader(req.headers));
-      const queued = queueMockMatch(SNATCH_DEMO_USER_ID, stakeT);
+      const queued = queueMockMatch(SNATCH_DEMO_USER_ID, stakeT, { rating });
       const match = insuranceArmed
         ? armMockInsurance(queued.match.id, SNATCH_DEMO_USER_ID, true)
         : queued.match;

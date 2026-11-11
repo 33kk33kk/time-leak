@@ -23,18 +23,21 @@ export { filterSuicidalCommits, safestTimeoutCommit };
  * Both lives at 0 (or both banks empty with equal wins): **more damage wins**,
  * else draw. Damage = sum of winning hand commits.
  *
- * Life payout on duel win (stakes already locked):
- *   勝利報酬 baseVictory = floor(stakeT × 1.5)
- *   勝者ボーナス bankBonus = floor(stakeT × max(0, remainingHands − oppLife) / 100)
- *   total = baseVictory + bankBonus
- *   Loser receives 0 (stake already spent). Draw → each recovers stakeT.
+ * Life payout on duel win (stakes already locked, **house-paid**):
+ *   Each seat locks its **own** stake (not a shared pot).
+ *   勝利報酬 baseVictory = floor(ownStake × 1.5 × ratingWinMult)
+ *   勝者ボーナス bankBonus = floor(ownStake × max(0, remainingHands − oppLife) / 100)
+ *   Loser: 0 (+ optional upset tax if lost to lower rating). Draw → each recovers own stake.
  *   Insurance refund still applies on loss when armed.
  */
 
-/** Default life stake (30 minutes) — lobby default when omitted. */
+/** Default life stake fallback when life unknown (30 minutes). */
 export const SNATCH_STAKE_T = 1800 as const;
 
-/** Lobby presets: 10分 / 30分 / 1時間 (life-seconds). */
+/** Lobby auto-stake: 60% of current remaining life. */
+export const SNATCH_STAKE_LIFE_RATIO = 0.6 as const;
+
+/** @deprecated Presets removed from lobby — kept for older callers. */
 export const SNATCH_STAKE_PRESETS_T = [600, 1800, 3600] as const;
 
 export const SNATCH_STAKE_MIN_T = 60;
@@ -64,6 +67,14 @@ export function normalizeStakeT(
     cappedAfford > 0 ? cappedAfford : SNATCH_STAKE_MAX_T
   );
   return clamped;
+}
+
+/** Lobby stake = 60% of current life (clamped to affordability). */
+export function autoStakeFromLife(remainingTimeT: number): number {
+  const life = Math.max(0, Math.floor(Number(remainingTimeT)) || 0);
+  if (life < SNATCH_STAKE_MIN_T) return 0;
+  const raw = Math.floor(life * SNATCH_STAKE_LIFE_RATIO);
+  return normalizeStakeT(Math.max(SNATCH_STAKE_MIN_T, raw), life);
 }
 
 export type RoundResult = "a_wins" | "b_wins" | "tie";
@@ -230,9 +241,18 @@ export type LifePayout = {
   multiplier: number;
 };
 
+export type LifePayoutOpts = {
+  /** Seat A own stake (house-paid). Defaults to stakeT. */
+  stakeA?: number;
+  /** Seat B own stake. Defaults to stakeT. */
+  stakeB?: number;
+  /** Rating mult applied to winner baseVictory (default 1). */
+  winPayoutMult?: number;
+};
+
 /**
- * Win payout = stake×1.5 + margin bonus (remaining hands − opp remaining life).
- * Loser: 0. Draw: each stakeT back. Insurance applied by settle separately.
+ * House-paid win payout from **winner's own stake** ×1.5×ratingMult + margin bonus.
+ * Loser: 0. Draw: each recovers **own** stake. Insurance applied by settle separately.
  */
 export function lifePayoutT(
   outcome: MatchOutcome,
@@ -240,16 +260,24 @@ export function lifePayoutT(
   bankA: number,
   bankB: number,
   winsA: number = ROUNDS_TO_WIN,
-  winsB: number = 0
+  winsB: number = 0,
+  opts: LifePayoutOpts = {}
 ): LifePayout {
-  const stake = Math.max(0, Math.floor(stakeT));
-  const pot = stake * 2;
+  const stakeA = Math.max(
+    0,
+    Math.floor(opts.stakeA != null ? opts.stakeA : stakeT)
+  );
+  const stakeB = Math.max(
+    0,
+    Math.floor(opts.stakeB != null ? opts.stakeB : stakeT)
+  );
+  const winMult = Math.max(0.5, Number(opts.winPayoutMult) || 1);
 
   if (outcome === "draw") {
     return {
-      toA: stake,
-      toB: stake,
-      baseVictory: stake,
+      toA: stakeA,
+      toB: stakeB,
+      baseVictory: Math.max(stakeA, stakeB),
       bankBonus: 0,
       bankKept: 0,
       bankRatio: 0,
@@ -259,17 +287,18 @@ export function lifePayoutT(
     };
   }
 
+  const winnerStake = outcome === "a" ? stakeA : stakeB;
   const winnerBank = outcome === "a" ? bankA : bankB;
   const winnerWins = outcome === "a" ? winsA : winsB;
   const bankKept = Math.max(0, Math.min(BANK_START, Math.floor(winnerBank)));
   const oppLife = matchLifeRemaining(winnerWins);
   const margin = Math.max(0, bankKept - oppLife);
   const bankRatio = margin / BANK_START;
-  const baseVictory = Math.floor(stake * VICTORY_BASE_MULT);
-  const bankBonus = Math.floor(stake * bankRatio);
+  const baseVictory = Math.floor(winnerStake * VICTORY_BASE_MULT * winMult);
+  const bankBonus = Math.floor(winnerStake * bankRatio);
   const winnerGets = baseVictory + bankBonus;
-  const burned = Math.max(0, pot - winnerGets);
-  const multiplier = stake > 0 ? winnerGets / stake : 0;
+  const burned = 0; // house-paid — no shared pot burn
+  const multiplier = winnerStake > 0 ? winnerGets / winnerStake : 0;
 
   if (outcome === "a") {
     return {
@@ -338,6 +367,8 @@ export type BotCommitOpts = {
   lastOwnCommit?: number | null;
   /** Opponent remaining bank (public). */
   oppBank?: number;
+  /** Override skill 0..1 (from rating match). */
+  skill?: number;
 };
 
 /** Per-turn commit deadline (player must lock or auto-commit). */
@@ -355,7 +386,10 @@ export function botCommitAmount(
   stakeT: number = SNATCH_STAKE_T,
   opts?: BotCommitOpts
 ): number {
-  const skill = botSkillFromStake(stakeT);
+  const skill =
+    opts?.skill != null && Number.isFinite(opts.skill)
+      ? Math.min(1, Math.max(0, opts.skill))
+      : botSkillFromStake(stakeT);
   const oppBank =
     opts?.oppBank != null && Number.isFinite(opts.oppBank)
       ? Math.max(0, Math.floor(opts.oppBank))

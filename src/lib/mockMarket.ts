@@ -208,22 +208,39 @@ export function mockSnatchOutsideTop100(
   };
 }
 
+export type TickMockOpts = {
+  /** Wall-time scale for this tick (時を削る契約 → 2). */
+  dtMult?: number;
+  /** 未来の目: force a strong signed move on one asset. */
+  tip?: { assetId: string; direction: 1 | -1; z?: number } | null;
+};
+
 /** One soft GBM tick per asset (same presets as the ranking batch). */
 export function tickMockPrices(
   prices: MarketPriceRow[],
   now: Date = new Date(),
-  random: () => number = Math.random
+  random: () => number = Math.random,
+  opts: TickMockOpts = {}
 ): MarketPriceRow[] {
   const updatedAt = now.toISOString();
+  const dtMult = Math.max(0.25, Number(opts.dtMult) || 1);
   return prices.map((row) => {
     const preset = GBM_PRESETS[row.assetId];
+    const tipped =
+      opts.tip &&
+      opts.tip.assetId === row.assetId &&
+      (opts.tip.direction === 1 || opts.tip.direction === -1);
+    const z = tipped
+      ? opts.tip!.direction * Math.max(1.6, Math.abs(opts.tip!.z ?? 2.35))
+      : undefined;
     const next = gbmStep({
       price: row.priceInT,
       ...preset,
       // Soften mock UI ticks vs the 30-min batch: shrink σ locally.
       sigma: preset.sigma * 0.15,
-      dt: 1,
+      dt: dtMult,
       random,
+      z,
     });
     return { assetId: row.assetId, priceInT: next, updatedAt };
   });

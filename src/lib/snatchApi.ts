@@ -23,7 +23,13 @@ export type SnatchMatchRow = {
   status: SnatchMatchStatus;
   playerA: string;
   playerB: string | null;
+  /** Display / legacy — usually seat A's own stake. */
   stakeT: number;
+  /** House-paid own stakes (optional; fall back to stakeT). */
+  stakeAT?: number;
+  stakeBT?: number;
+  ratingA?: number;
+  ratingB?: number;
   stakeLockedA: boolean;
   stakeLockedB: boolean;
   /** Round wins (first to 3). */

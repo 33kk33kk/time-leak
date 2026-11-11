@@ -9,6 +9,8 @@ const ITEM_NAME: Record<InventoryItemId, MessageKey> = {
   loss_insurance_30: "itemLossInsurance",
   dividend_cap_extend: "itemCapExtend",
   dividend_boost: "itemDivBoost",
+  future_eye: "itemFutureEye",
+  time_pact: "itemTimePact",
 };
 
 export type IdleClaimPrompt = {

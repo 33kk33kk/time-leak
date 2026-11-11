@@ -18,11 +18,9 @@ import type {
 } from "@/lib/snatchApi";
 import type { PlayerSeat } from "@/lib/timeSnatchChannel";
 import {
-  SNATCH_STAKE_PRESETS_T,
-  SNATCH_STAKE_T,
-  canAffordStake,
+  SNATCH_STAKE_LIFE_RATIO,
+  autoStakeFromLife,
   lifePayoutT,
-  normalizeStakeT,
   type MatchOutcome,
 } from "@/lib/timeSnatchRules";
 import { recordSnatchOutcome } from "@/lib/playerStats";
@@ -41,18 +39,17 @@ import {
   addLifetimeEarnedT,
   readProfile,
 } from "@/lib/playerProfile";
+import {
+  applySnatchRatingResult,
+  ratingWinPayoutMult,
+  readSnatchRating,
+} from "@/lib/snatchRating";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
 import {
   rivalDisplayName,
   type BestSnatchRound,
 } from "@/lib/bestSnatch";
 import { springSoft } from "@/lib/motion";
-
-const STAKE_PRESET_KEYS = [
-  "snatchStakePreset10",
-  "snatchStakePreset30",
-  "snatchStakePreset60",
-] as const;
 
 export type SnatchLobbyProps = {
   accessToken?: string;
@@ -135,15 +132,16 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
   const lifeDisplayMs = useLifeDisplayMs(life.ready && !life.isDead && active);
   const lifeRef = useRef(life);
   lifeRef.current = life;
-  const [stakeT, setStakeT] = useState<number>(SNATCH_STAKE_T);
-  const [customOpen, setCustomOpen] = useState(false);
-  const [customMinutesStr, setCustomMinutesStr] = useState("30");
+  const stakeT = autoStakeFromLife(Math.floor(life.remainingTimeT));
   const stakeLabel = formatDurationSeconds(stakeT, locale);
+  const [rating, setRating] = useState(1000);
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const stakeRef = useRef(stakeT);
   stakeRef.current = stakeT;
+  const ratingRef = useRef(rating);
+  ratingRef.current = rating;
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
   const [vipActive, setVipActive] = useState(false);
@@ -160,59 +158,9 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
   /** Whole seconds — avoid reloading lobby on every rAF tick. */
   const lifeSeconds = Math.floor(life.remainingTimeT);
 
-  const applyStake = useCallback(
-    (next: number) => {
-      const remaining = Math.floor(lifeRef.current.remainingTimeT);
-      const normalized = normalizeStakeT(next, Math.max(remaining, next));
-      setStakeT(normalized);
-      setCustomOpen(false);
-      setPhase((prev) => {
-        if (prev.kind !== "lobby") return prev;
-        const vipExtra =
-          readPrestigeSnapshot().hasVipPass &&
-          readPrestigeSnapshot().vipPref
-            ? VIP_ENTRY_FEE_T
-            : 0;
-        const need = normalized + vipExtra;
-        const remainingTimeT =
-          prev.session.mode === "mock"
-            ? Math.floor(lifeRef.current.remainingTimeT)
-            : prev.session.remainingTimeT;
-        const isDead =
-          prev.session.mode === "mock"
-            ? lifeRef.current.isDead
-            : prev.session.isDead;
-        return {
-          ...prev,
-          session: {
-            ...prev.session,
-            stakeT: normalized,
-            remainingTimeT,
-            isDead,
-            canAffordStake: !isDead && remainingTimeT >= need,
-          },
-        };
-      });
-    },
-    []
-  );
-
-  const applyCustomStake = useCallback(() => {
-    const minutes = Number(customMinutesStr);
-    if (!(minutes > 0) || !Number.isFinite(minutes)) {
-      setFlash(t("snatchStakeCustomHint"));
-      return;
-    }
-    const remaining = Math.floor(lifeRef.current.remainingTimeT);
-    const requested = Math.floor(minutes * 60);
-    const normalized = normalizeStakeT(requested, remaining);
-    if (!canAffordStake(remaining, normalized)) {
-      setFlash(t("snatchStakeUnaffordable"));
-      return;
-    }
-    setCustomMinutesStr(String(Math.max(1, Math.floor(normalized / 60))));
-    applyStake(normalized);
-  }, [applyStake, customMinutesStr, t]);
+  useEffect(() => {
+    setRating(readSnatchRating().rating);
+  }, [life.flash]);
 
   useEffect(() => {
     const syncName = () => setYouDisplayName(readProfile().displayName);
@@ -549,6 +497,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
     // Prefer open queue (human-first when available).
     let data = await postMatch("/api/snatch/queue", {
       stakeT: stake,
+      rating: ratingRef.current,
       insuranceArmed,
     });
 
@@ -573,6 +522,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
     data = await postMatch("/api/snatch/create", {
       simulateOpponent: true,
       stakeT: stake,
+      rating: ratingRef.current,
       insuranceArmed,
     });
     if (data) {
@@ -659,26 +609,41 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
       const prev = phaseRef.current;
       if (prev.kind !== "arena") return;
 
-      const stake = prev.match.stakeT;
+      const stakeA = prev.match.stakeAT ?? prev.match.stakeT;
+      const stakeB = prev.match.stakeBT ?? prev.match.stakeT;
+      const stake = prev.seat === "a" ? stakeA : stakeB;
+      const myRating =
+        (prev.seat === "a" ? prev.match.ratingA : prev.match.ratingB) ??
+        ratingRef.current;
+      const oppRating =
+        (prev.seat === "a" ? prev.match.ratingB : prev.match.ratingA) ??
+        ratingRef.current;
       const postLock = prev.session.remainingTimeT;
       const matchOutcome: MatchOutcome =
         info.outcome === "a" || info.outcome === "b" || info.outcome === "draw"
           ? info.outcome
           : "draw";
+      let outcome: "win" | "lose" | "draw" = "draw";
+      if (matchOutcome === "draw") outcome = "draw";
+      else if (matchOutcome === prev.seat) outcome = "win";
+      else outcome = "lose";
+
+      const winMult =
+        outcome === "win" ? ratingWinPayoutMult(myRating, oppRating) : 1;
       const payout = lifePayoutT(
         matchOutcome,
         stake,
         info.bankA,
         info.bankB,
         info.winsA ?? prev.match.winsA,
-        info.winsB ?? prev.match.winsB
+        info.winsB ?? prev.match.winsB,
+        { stakeA, stakeB, winPayoutMult: winMult }
       );
       let chipDelta =
         prev.seat === "a" ? payout.toA : prev.seat === "b" ? payout.toB : 0;
-      let outcome: "win" | "lose" | "draw" = "draw";
-      if (matchOutcome === "draw") outcome = "draw";
-      else if (matchOutcome === prev.seat) outcome = "win";
-      else outcome = "lose";
+
+      const nextRating = applySnatchRatingResult(oppRating, outcome);
+      setRating(nextRating.rating);
 
       const armed =
         prev.insuranceArmed || insuranceArmedRef.current === true;
@@ -924,9 +889,11 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
   const blocked = session.isDead || !session.canAffordStake;
   const entryNeed = stakeT + (vipPrefOn ? VIP_ENTRY_FEE_T : 0);
   const shortfall = Math.max(0, entryNeed - session.remainingTimeT);
-  const isCustomStake = !(SNATCH_STAKE_PRESETS_T as readonly number[]).includes(
-    stakeT
-  );
+  const previewWin = lifePayoutT("a", stakeT, 100, 0, 3, 1, {
+    stakeA: stakeT,
+    stakeB: stakeT,
+    winPayoutMult: 1,
+  });
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-1.5 overflow-hidden">
@@ -973,92 +940,25 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_80%_0%,rgba(196,30,58,0.25),transparent_55%)]"
         />
         <div className="relative flex items-baseline justify-between gap-2">
-          <p className="eyebrow">{t("snatchStakePick")}</p>
-          <p className="font-mono text-[11px] tabular-nums text-[color:var(--fog)]">
-            {t("snatchPot")} {formatDurationSeconds(session.stakeT * 2, locale)}
+          <p className="eyebrow">{t("snatchAutoStake")}</p>
+          <p className="font-mono text-[11px] font-semibold tabular-nums text-[color:var(--fog)]">
+            {t("snatchRatingLabel")}{" "}
+            <span className="text-[color:var(--accent)]">{rating}</span>
           </p>
         </div>
         <p className="relative mt-0.5 font-display text-2xl tracking-[0.05em] text-[color:var(--accent)]">
-          {formatDurationSeconds(session.stakeT, locale)}
+          {formatDurationSeconds(stakeT || session.stakeT, locale)}
         </p>
-
-        <div
-          role="group"
-          aria-label={t("snatchStakePick")}
-          className="relative mt-2.5 grid grid-cols-4 gap-1.5"
-        >
-          {SNATCH_STAKE_PRESETS_T.map((preset, i) => {
-            const affordable =
-              !session.isDead && session.remainingTimeT >= preset;
-            const selected = !customOpen && stakeT === preset;
-            return (
-              <button
-                key={preset}
-                type="button"
-                disabled={busy || session.isDead}
-                onClick={() => {
-                  if (!affordable) {
-                    setFlash(t("snatchStakeUnaffordable"));
-                    return;
-                  }
-                  applyStake(preset);
-                }}
-                className={`min-h-9 px-1 text-[11px] font-semibold tracking-wide transition active:scale-[0.98] disabled:opacity-40 ${
-                  selected
-                    ? "bg-[color:var(--accent)] text-[color:var(--death-ink)]"
-                    : affordable
-                      ? "border border-[color:var(--ink)]/25 bg-[color:var(--surface)] text-[color:var(--ink)]"
-                      : "border border-[color:var(--danger)]/30 bg-[color:var(--danger)]/10 text-[color:var(--danger)]"
-                }`}
-              >
-                {t(STAKE_PRESET_KEYS[i]!)}
-              </button>
-            );
+        <p className="relative mt-1 text-[11px] leading-snug text-[color:var(--fog)]">
+          {t("snatchAutoStakeHint", {
+            pct: Math.round(SNATCH_STAKE_LIFE_RATIO * 100),
           })}
-          <button
-            type="button"
-            disabled={busy || session.isDead}
-            onClick={() => {
-              setCustomOpen(true);
-              setCustomMinutesStr(
-                String(Math.max(1, Math.floor(stakeT / 60)))
-              );
-            }}
-            className={`min-h-9 px-1 text-[11px] font-semibold tracking-wide transition active:scale-[0.98] disabled:opacity-40 ${
-              customOpen || isCustomStake
-                ? "bg-[color:var(--accent)] text-[color:var(--death-ink)]"
-                : "border border-[color:var(--ink)]/25 bg-[color:var(--surface)] text-[color:var(--ink)]"
-            }`}
-          >
-            {t("snatchStakeCustom")}
-          </button>
-        </div>
-
-        {customOpen ? (
-          <div className="relative mt-2 flex gap-2">
-            <label className="min-w-0 flex-1">
-              <span className="sr-only">{t("snatchStakeCustomHint")}</span>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={1}
-                step={1}
-                value={customMinutesStr}
-                onChange={(e) => setCustomMinutesStr(e.target.value)}
-                placeholder={t("snatchStakeCustomHint")}
-                className="min-h-9 w-full border border-[color:var(--line)] bg-[color:var(--surface-strong)] px-2 font-mono text-sm text-[color:var(--ink)] outline-none focus:border-[color:var(--accent)]"
-              />
-            </label>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={applyCustomStake}
-              className="shrink-0 border border-[color:var(--accent)] bg-[color:var(--accent)] px-3 text-[11px] font-semibold text-[color:var(--death-ink)] disabled:opacity-40"
-            >
-              {t("snatchStakeCustomApply")}
-            </button>
-          </div>
-        ) : null}
+        </p>
+        <p className="relative mt-1 font-mono text-[10px] tabular-nums text-[color:var(--muted)]">
+          {t("snatchHousePayoutHint", {
+            win: formatDurationSeconds(previewWin.toA, locale),
+          })}
+        </p>
       </section>
 
       <section className="shrink-0">

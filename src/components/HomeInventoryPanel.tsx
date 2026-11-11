@@ -17,6 +17,7 @@ export type HomeInventoryPanelProps = {
   counts: Record<InventoryItemId, number>;
   buffs: ActiveBuffs;
   onUse: (id: InventoryItemId) => void;
+  onAdGrant?: () => void;
   flash: string | null;
 };
 
@@ -24,34 +25,45 @@ const SHORT_NAME: Record<InventoryItemId, MessageKey> = {
   loss_insurance_30: "itemLossInsuranceShort",
   dividend_cap_extend: "itemCapExtendShort",
   dividend_boost: "itemDivBoostShort",
+  future_eye: "itemFutureEyeShort",
+  time_pact: "itemTimePactShort",
 };
 
 const FULL_NAME: Record<InventoryItemId, MessageKey> = {
   loss_insurance_30: "itemLossInsurance",
   dividend_cap_extend: "itemCapExtend",
   dividend_boost: "itemDivBoost",
+  future_eye: "itemFutureEye",
+  time_pact: "itemTimePact",
 };
 
 const BLURB: Record<InventoryItemId, MessageKey> = {
   loss_insurance_30: "itemLossInsuranceBlurb",
   dividend_cap_extend: "itemCapExtendBlurb",
   dividend_boost: "itemDivBoostBlurb",
+  future_eye: "itemFutureEyeBlurb",
+  time_pact: "itemTimePactBlurb",
 };
 
+function itemAccent(id: InventoryItemId): string {
+  if (id === "loss_insurance_30") return "var(--accent)";
+  if (id === "dividend_cap_extend") return "var(--gain)";
+  if (id === "dividend_boost") return "#e8b84a";
+  if (id === "future_eye") return "#67e8f9";
+  return "#c084fc";
+}
+
 function ItemIcon({ id, active }: { id: InventoryItemId; active?: boolean }) {
-  const accent =
-    id === "loss_insurance_30"
-      ? "var(--accent)"
-      : id === "dividend_cap_extend"
-        ? "var(--gain)"
-        : "#e8b84a";
+  const accent = itemAccent(id);
   return (
     <span
       className="relative flex h-14 w-14 items-center justify-center border"
       style={{
         borderColor: accent,
         background: `color-mix(in srgb, ${accent} 18%, #12161c)`,
-        boxShadow: active ? `0 0 16px color-mix(in srgb, ${accent} 45%, transparent)` : undefined,
+        boxShadow: active
+          ? `0 0 16px color-mix(in srgb, ${accent} 45%, transparent)`
+          : undefined,
       }}
       aria-hidden
     >
@@ -91,17 +103,47 @@ function ItemIcon({ id, active }: { id: InventoryItemId; active?: boolean }) {
               strokeWidth="2.4"
               strokeLinecap="round"
             />
-            <path
-              d="M20 7 L24 13 H16 Z"
-              fill={accent}
-            />
+            <path d="M20 7 L24 13 H16 Z" fill={accent} />
           </>
         ) : null}
         {id === "dividend_boost" ? (
-          <path
-            d="M22 4 L12 22 H19 L17 36 L28 16 H21 Z"
-            fill={accent}
-          />
+          <path d="M22 4 L12 22 H19 L17 36 L28 16 H21 Z" fill={accent} />
+        ) : null}
+        {id === "future_eye" ? (
+          <>
+            <ellipse
+              cx="20"
+              cy="20"
+              rx="14"
+              ry="9"
+              fill="none"
+              stroke={accent}
+              strokeWidth="2.2"
+            />
+            <circle cx="20" cy="20" r="4.5" fill={accent} />
+            <circle cx="21.5" cy="18.5" r="1.4" fill="#0b1220" />
+          </>
+        ) : null}
+        {id === "time_pact" ? (
+          <>
+            <circle
+              cx="20"
+              cy="20"
+              r="12"
+              fill="none"
+              stroke={accent}
+              strokeWidth="2.2"
+            />
+            <path
+              d="M20 12 V20 L26 24"
+              fill="none"
+              stroke={accent}
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <path d="M8 8 L12 11 M32 8 L28 11" stroke={accent} strokeWidth="1.8" />
+          </>
         ) : null}
       </svg>
     </span>
@@ -116,6 +158,7 @@ export function HomeInventoryPanel({
   counts,
   buffs,
   onUse,
+  onAdGrant,
   flash,
 }: HomeInventoryPanelProps) {
   const { t } = useI18n();
@@ -147,8 +190,18 @@ export function HomeInventoryPanel({
     let n = 0;
     if (buffs.capExtendUntilMs != null && buffs.capExtendUntilMs > now) n += 1;
     if (buffs.boostUntilMs != null && buffs.boostUntilMs > now) n += 1;
+    if (buffs.timePactUntilMs != null && buffs.timePactUntilMs > now) n += 1;
+    if (buffs.wagePenaltyUntilMs != null && buffs.wagePenaltyUntilMs > now) {
+      n += 1;
+    }
     return n;
-  }, [buffs.boostUntilMs, buffs.capExtendUntilMs, now]);
+  }, [
+    buffs.boostUntilMs,
+    buffs.capExtendUntilMs,
+    buffs.timePactUntilMs,
+    buffs.wagePenaltyUntilMs,
+    now,
+  ]);
 
   function isBuffActive(id: InventoryItemId): boolean {
     if (id === "dividend_cap_extend") {
@@ -157,11 +210,24 @@ export function HomeInventoryPanel({
     if (id === "dividend_boost") {
       return buffs.boostUntilMs != null && buffs.boostUntilMs > now;
     }
+    if (id === "time_pact") {
+      return buffs.timePactUntilMs != null && buffs.timePactUntilMs > now;
+    }
     return false;
   }
 
   function isUsable(id: InventoryItemId): boolean {
-    return id === "dividend_cap_extend" || id === "dividend_boost";
+    return (
+      id === "dividend_cap_extend" ||
+      id === "dividend_boost" ||
+      id === "future_eye" ||
+      id === "time_pact"
+    );
+  }
+
+  function useHint(id: InventoryItemId): string | null {
+    if (id === "loss_insurance_30") return t("homeInventorySnatchOnly");
+    return null;
   }
 
   function closeAll() {
@@ -294,6 +360,25 @@ export function HomeInventoryPanel({
                   })}
                 </ul>
 
+                {onAdGrant ? (
+                  <div className="mt-4 border border-dashed border-cyan-400/40 bg-cyan-400/5 px-3 py-2.5">
+                    <p className="text-[11px] text-[color:var(--ink)]/80">
+                      {t("itemAdGrantHint")}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        unlockGameAudio();
+                        playGameSfx("loginReward");
+                        onAdGrant();
+                      }}
+                      className="btn-primary mt-2 min-h-11 w-full text-[13px] font-bold"
+                    >
+                      {t("itemAdGrant")}
+                    </button>
+                  </div>
+                ) : null}
+
                 {flash ? (
                   <p className="mt-3 text-center text-[12px] font-semibold text-[color:var(--gain)]">
                     {flash}
@@ -355,7 +440,9 @@ export function HomeInventoryPanel({
                           type="button"
                           disabled={
                             (counts[detailId] ??
-                              getInventoryCount(detailId)) < 1
+                              getInventoryCount(detailId)) < 1 ||
+                            (detailId === "time_pact" &&
+                              isBuffActive("time_pact"))
                           }
                           onClick={() => {
                             onUse(detailId);
@@ -371,7 +458,7 @@ export function HomeInventoryPanel({
                         </button>
                       ) : (
                         <p className="flex min-h-11 flex-1 items-center justify-center border border-[color:var(--line)] px-2 text-center text-[12px] font-semibold text-[color:var(--ink)]">
-                          {t("homeInventorySnatchOnly")}
+                          {useHint(detailId) ?? t("homeInventorySnatchOnly")}
                         </p>
                       )}
                       <button
