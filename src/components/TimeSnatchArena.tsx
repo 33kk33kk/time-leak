@@ -1067,23 +1067,51 @@ export function TimeSnatchArena({
                       "?"
                     ) : (
                       <>
-                        <motion.span
-                          key={`tens-${oppTens ?? "x"}`}
-                          initial={
-                            oppTens != null
-                              ? { opacity: 0, y: 18, scale: 0.7 }
-                              : false
-                          }
-                          animate={{ opacity: 1, y: 0, scale: 1 }}
-                          transition={{ type: "spring", stiffness: 380, damping: 16 }}
-                          className={
-                            oppTens == null
-                              ? "text-[color:var(--haze)]"
-                              : undefined
-                          }
-                        >
-                          {oppTens == null ? "·" : oppTens}
-                        </motion.span>
+                        {/* Tens hide: shutter + ? + blur — never a lone ·/− that reads as -8 */}
+                        <span className="relative inline-flex w-[0.72em] items-center justify-center">
+                          {oppTens == null ? (
+                            <motion.span
+                              key="tens-mask"
+                              initial={{ opacity: 0.85 }}
+                              animate={{ opacity: [0.75, 1, 0.75] }}
+                              transition={{
+                                repeat: Infinity,
+                                duration: 1.15,
+                                ease: "easeInOut",
+                              }}
+                              className="relative inline-flex h-[1.05em] w-full items-center justify-center overflow-hidden rounded-[2px] border border-[color:var(--line)] bg-[color:var(--steel)]"
+                              aria-label="?"
+                            >
+                              <span
+                                aria-hidden
+                                className="select-none font-display text-[0.72em] text-[color:var(--fog)] blur-[1.5px]"
+                              >
+                                ?
+                              </span>
+                              <span
+                                aria-hidden
+                                className="pointer-events-none absolute inset-x-0 top-0 h-[38%] bg-[color:var(--surface-strong)]"
+                              />
+                              <span
+                                aria-hidden
+                                className="pointer-events-none absolute inset-x-0 bottom-0 h-[38%] bg-[color:var(--surface-strong)]"
+                              />
+                            </motion.span>
+                          ) : (
+                            <motion.span
+                              key={`tens-${oppTens}`}
+                              initial={{ opacity: 0, y: 18, scale: 0.7 }}
+                              animate={{ opacity: 1, y: 0, scale: 1 }}
+                              transition={{
+                                type: "spring",
+                                stiffness: 380,
+                                damping: 16,
+                              }}
+                            >
+                              {oppTens}
+                            </motion.span>
+                          )}
+                        </span>
                         <motion.span
                           key={`ones-${oppOnes}`}
                           initial={{ opacity: 0, y: 22, scale: 0.65 }}

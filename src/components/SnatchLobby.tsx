@@ -1465,7 +1465,7 @@ function VsIntroScreen({
       advancedRef.current = true;
       playGameSfx("lock");
       onDoneRef.current();
-    }, 2800);
+    }, 3800);
     return () => window.clearTimeout(id);
   }, []);
 

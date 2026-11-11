@@ -177,7 +177,7 @@ export function SnatchResultScreen({
   useEffect(() => {
     if (!showRatingChange) return;
     setRatingToast(true);
-    const id = window.setTimeout(() => setRatingToast(false), 3200);
+    const id = window.setTimeout(() => setRatingToast(false), 4200);
     return () => window.clearTimeout(id);
   }, [showRatingChange, ratingBefore, ratingAfter]);
 
@@ -683,31 +683,25 @@ export function SnatchResultScreen({
         ) : null}
       </AnimatePresence>
 
-      {/* Small auto rating-change toast (not full-screen) */}
+      {/* Rating-change modal — large delta first, then before→after */}
       <AnimatePresence>
         {ratingToast && showRatingChange ? (
           <motion.div
             key="rating-toast"
-            initial={{ opacity: 0, y: 12, scale: 0.94 }}
+            initial={{ opacity: 0, y: 16, scale: 0.92 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, scale: 0.96 }}
+            exit={{ opacity: 0, y: 10, scale: 0.96 }}
             transition={springSoft}
-            className="pointer-events-none absolute inset-x-3 bottom-[5.5rem] z-[95] flex justify-center"
+            className="pointer-events-none absolute inset-x-3 bottom-[4.75rem] z-[95] flex justify-center"
             role="status"
             aria-live="polite"
           >
-            <div className="w-full max-w-[240px] border border-[color:var(--accent)]/45 bg-[color:var(--surface-strong)] px-3 py-2.5 shadow-[0_10px_28px_rgba(0,0,0,0.45)]">
-              <p className="text-[10px] font-bold tracking-wide text-[color:var(--accent)]">
+            <div className="w-full max-w-[300px] border border-[color:var(--accent)]/55 bg-[color:var(--surface-strong)] px-4 py-4 shadow-[0_14px_36px_rgba(0,0,0,0.5)]">
+              <p className="text-[11px] font-bold tracking-[0.14em] text-[color:var(--accent)]">
                 {t("snatchRatingChangeTitle")}
               </p>
-              <p className="mt-1 font-mono text-sm tabular-nums text-[color:var(--ink)]">
-                {t("snatchRatingDelta", {
-                  before: ratingBefore!,
-                  after: ratingAfter!,
-                })}
-              </p>
               <p
-                className={`mt-0.5 font-mono text-[12px] font-semibold tabular-nums ${
+                className={`mt-2 font-display text-4xl tabular-nums leading-none ${
                   (ratingAfter! - ratingBefore!) > 0
                     ? "text-[color:var(--gain)]"
                     : (ratingAfter! - ratingBefore!) < 0
@@ -720,6 +714,12 @@ export function SnatchResultScreen({
                     (ratingAfter! - ratingBefore!) > 0
                       ? `+${ratingAfter! - ratingBefore!}`
                       : String(ratingAfter! - ratingBefore!),
+                })}
+              </p>
+              <p className="mt-2 font-mono text-[13px] tabular-nums text-[color:var(--ink)]">
+                {t("snatchRatingDelta", {
+                  before: ratingBefore!,
+                  after: ratingAfter!,
                 })}
               </p>
             </div>

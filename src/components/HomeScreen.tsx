@@ -36,6 +36,7 @@ import {
   type InvestGenre,
   type SnatchStats,
 } from "@/lib/playerStats";
+import { readSnatchRating } from "@/lib/snatchRating";
 import {
   getPrestigeItem,
   readPrestigeSnapshot,
@@ -217,8 +218,16 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
       // Keep Try Live usable when the server briefly restarts.
       setPrices(mockSeedPrices());
       setRankings(mockRankings(Math.floor(life.remainingTimeT)));
-      setSnatchRankings(mockSnatchRankings(readSnatchStats().winningsT));
-      setSnatchOutside(mockSnatchOutsideTop100(readSnatchStats().winningsT));
+      {
+        const stats = readSnatchStats();
+        const you = {
+          rating: readSnatchRating().rating,
+          bestStreak: stats.bestWinStreak,
+          winningsT: stats.winningsT,
+        };
+        setSnatchRankings(mockSnatchRankings(you));
+        setSnatchOutside(mockSnatchOutsideTop100(you));
+      }
       setRankingsMode("mock");
       setRankingsError(null);
       setRankingsLoading(false);
@@ -236,9 +245,16 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
         ? mockRankings(Math.floor(life.remainingTimeT))
         : data.rankings.slice(0, 100)
     );
-    const wins = readSnatchStats().winningsT;
-    setSnatchRankings(mockSnatchRankings(wins));
-    setSnatchOutside(mockSnatchOutsideTop100(wins));
+    {
+      const stats = readSnatchStats();
+      const you = {
+        rating: readSnatchRating().rating,
+        bestStreak: stats.bestWinStreak,
+        winningsT: stats.winningsT,
+      };
+      setSnatchRankings(mockSnatchRankings(you));
+      setSnatchOutside(mockSnatchOutsideTop100(you));
+    }
     setRankingsMode(data.mode);
     setRankingsLoading(false);
   }, [life.ready, life.remainingTimeT]);
