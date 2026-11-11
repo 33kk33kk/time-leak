@@ -62,13 +62,14 @@ export function MainTabs() {
       </div>
 
       <div
-        className={paneClass(tab === "invest", "auto")}
+        className={paneClass(tab === "invest", "hidden")}
         aria-hidden={tab !== "invest"}
         inert={tab !== "invest" ? true : undefined}
         data-main-tab="invest"
         data-tab-active={tab === "invest" ? "1" : "0"}
       >
-        <div className="relative px-3 pb-4 pt-2 sm:px-4">
+        {/* overflow-hidden host — list scrolls inside InvestPanel; detail fits viewport. */}
+        <div className="relative flex min-h-0 flex-1 flex-col px-3 pb-2 pt-2 sm:px-4">
           <InvestPanel active={tab === "invest"} />
         </div>
       </div>
