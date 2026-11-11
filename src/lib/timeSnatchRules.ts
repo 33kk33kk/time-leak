@@ -1,9 +1,10 @@
 import {
   filterSuicidalCommits,
   sampleLearnedCommit,
+  safestTimeoutCommit,
 } from "@/lib/snatchBotPolicy";
 
-export { filterSuicidalCommits };
+export { filterSuicidalCommits, safestTimeoutCommit };
 
 /**
  * TIME LEAK — Time Snatch commit duel (life-damage framing)

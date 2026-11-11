@@ -209,6 +209,51 @@ function assert(cond, msg) {
   assert(acts.includes(40), "need 1 vs smaller opp bank → MAX allowed");
 }
 
+/** Mirrors snatchBotPolicy.safestTimeoutCommit core (ladder + ideal pick). */
+function safestTimeoutCommit(bank, myWins, oppWins, oppBank, lastOppCommit) {
+  if (bank < 1) return 0;
+  if (bank === 1) return 1;
+  const opening =
+    myWins === 0 &&
+    oppWins === 0 &&
+    !(lastOppCommit != null && lastOppCommit > 0);
+  const ladder = [1, 2, 3, 5, 8, 10, 15, 20, 25, 30, 40, 50, 75, 100];
+  const set = new Set();
+  for (const a of ladder) if (a <= bank) set.add(a);
+  set.add(1);
+  set.add(bank);
+  let acts = [...set].sort((a, b) => a - b);
+  if (opening && bank > 8) {
+    const cap = Math.max(3, Math.floor(bank * 0.32));
+    acts = acts.filter((a) => a <= cap);
+  }
+  acts = filterSuicidalCommits(acts, bank, myWins, oppBank);
+  if (acts.length === 0) return 1;
+  const need = Math.max(1, ROUNDS_TO_WIN - Math.max(0, Math.floor(myWins)));
+  const ideal = Math.max(1, Math.floor(bank / (need + 1)));
+  let best = acts[0];
+  let bestDist = Math.abs(best - ideal);
+  for (const a of acts) {
+    const d = Math.abs(a - ideal);
+    if (d < bestDist || (d === bestDist && a < best)) {
+      best = a;
+      bestDist = d;
+    }
+  }
+  return clampCommit(best, bank);
+}
+
+// Turn-timeout safest auto-commit
+{
+  assert(safestTimeoutCommit(0, 0, 0, 100) === 0, "empty bank → 0 forfeit");
+  assert(safestTimeoutCommit(1, 0, 0, 100) === 1, "bank 1 → 1");
+  const mid = safestTimeoutCommit(100, 0, 0, 100, null);
+  assert(mid >= 1 && mid < 100, "opening timeout never all-in");
+  assert(mid <= 32, "opening timeout respects opening cap");
+  const late = safestTimeoutCommit(40, 1, 1, 40, 10);
+  assert(late < 40, "need 2 wins → timeout never MAX");
+}
+
 if (failed > 0) {
   console.error(`\n${failed} assertion(s) failed`);
   process.exit(1);

@@ -14,6 +14,7 @@ import {
   VICTORY_BASE_MULT,
   lifePayoutT,
   matchLifeRemaining,
+  safestTimeoutCommit,
   type MatchOutcome,
   type RoundResult,
 } from "@/lib/timeSnatchRules";
@@ -186,9 +187,10 @@ export function TimeSnatchArena({
   const [turnLeftMs, setTurnLeftMs] = useState<number>(COMMIT_TURN_MS);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [timeoutNote, setTimeoutNote] = useState<string | null>(null);
   const turnDeadlineRef = useRef<number>(0);
   const autoCommitRef = useRef(false);
-  const onCommitRef = useRef<() => void>(() => {});
+  const onCommitRef = useRef<(opts?: { timeout?: boolean }) => void>(() => {});
   const [phase, setPhase] = useState<CinemaPhase>("idle");
   const [reveal, setReveal] = useState<RevealPayload | null>(null);
   const [displayYou, setDisplayYou] = useState<number | null>(null);
@@ -297,13 +299,14 @@ export function TimeSnatchArena({
     autoCommitRef.current = false;
     turnDeadlineRef.current = Date.now() + COMMIT_TURN_MS;
     setTurnLeftMs(COMMIT_TURN_MS);
+    setTimeoutNote(null);
     let raf = 0;
     const tick = () => {
       const left = Math.max(0, turnDeadlineRef.current - Date.now());
       setTurnLeftMs(left);
       if (left <= 0 && !autoCommitRef.current) {
         autoCommitRef.current = true;
-        onCommitRef.current();
+        onCommitRef.current({ timeout: true });
         return;
       }
       raf = requestAnimationFrame(tick);
@@ -339,7 +342,7 @@ export function TimeSnatchArena({
       setReveal(payload);
       setDisplayYou(null);
       setDisplayOpp(null);
-      setPipPulse(false);
+      setLifeHitSide(null);
 
       setPhase("locking");
       playSnatchSfx("lock");
@@ -535,57 +538,87 @@ export function TimeSnatchArena({
     [seat, stakeT, shake, insuranceArmed]
   );
 
-  const onCommit = useCallback(async () => {
-    if (busy || myPending || phase !== "idle" || cinemaLock.current) return;
-    // Bank 0 → forfeit hand (server accepts commit 0).
-    const sendCommit = myBank < 1 ? 0 : commitVal;
-    if (myBank >= 1 && sendCommit < 1) return;
-    unlockSnatchSfx();
-    bgm?.unlock();
-    setBusy(true);
-    setError(null);
-    playSnatchSfx("lock");
-    try {
-      const res = await fetch("/api/snatch/command", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ matchId: match.id, commit: sendCommit }),
-        cache: "no-store",
-      });
-      const json = (await res.json().catch(() => null)) as
-        | (SnatchCommandResponse & { error?: string })
-        | null;
-      if (!res.ok || !json?.match) {
-        setError(json?.error ?? "commit failed");
-        return;
-      }
-      if (json.revealed) {
-        await runRevealCinema({
-          ...json.revealed,
-          after: json.match,
-        });
+  const onCommit = useCallback(
+    async (opts?: { timeout?: boolean }) => {
+      if (busy || myPending || phase !== "idle" || cinemaLock.current) return;
+
+      let sendCommit: number;
+      if (myBank < 1) {
+        sendCommit = 0;
+      } else if (opts?.timeout) {
+        const lastOpp =
+          seat === "a" ? match.lastCommitB : match.lastCommitA;
+        sendCommit = safestTimeoutCommit(
+          myBank,
+          myWins,
+          oppWins,
+          oppBank,
+          lastOpp
+        );
+        setCommitStr(String(Math.max(1, sendCommit)));
+        setTimeoutNote(
+          t("snatchTurnExpired", { n: String(sendCommit) })
+        );
       } else {
-        setMatch(json.match);
-        setPhase("suspense");
-        playSnatchSfx("heartbeat");
+        sendCommit = commitVal;
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "commit failed");
-    } finally {
-      setBusy(false);
-    }
-  }, [
-    busy,
-    myPending,
-    myBank,
-    phase,
-    match.id,
-    commitVal,
-    runRevealCinema,
-    bgm,
-  ]);
-  onCommitRef.current = () => {
-    void onCommit();
+      if (myBank >= 1 && sendCommit < 1) return;
+
+      unlockSnatchSfx();
+      bgm?.unlock();
+      setBusy(true);
+      setError(null);
+      playSnatchSfx("lock");
+      try {
+        const res = await fetch("/api/snatch/command", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ matchId: match.id, commit: sendCommit }),
+          cache: "no-store",
+        });
+        const json = (await res.json().catch(() => null)) as
+          | (SnatchCommandResponse & { error?: string })
+          | null;
+        if (!res.ok || !json?.match) {
+          setError(json?.error ?? "commit failed");
+          return;
+        }
+        if (json.revealed) {
+          await runRevealCinema({
+            ...json.revealed,
+            after: json.match,
+          });
+        } else {
+          setMatch(json.match);
+          setPhase("suspense");
+          playSnatchSfx("heartbeat");
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "commit failed");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [
+      busy,
+      myPending,
+      myBank,
+      phase,
+      match.id,
+      match.lastCommitA,
+      match.lastCommitB,
+      commitVal,
+      myWins,
+      oppWins,
+      oppBank,
+      seat,
+      runRevealCinema,
+      bgm,
+      t,
+    ]
+  );
+  onCommitRef.current = (opts) => {
+    void onCommit(opts);
   };
 
   const turnSec = (turnLeftMs / 1000).toFixed(1);
@@ -832,6 +865,16 @@ export function TimeSnatchArena({
         ) : (
           <div className="mt-auto" />
         )}
+
+        {timeoutNote ? (
+          <p
+            className="text-center text-[11px] font-semibold tracking-wide text-[color:var(--fog)]"
+            role="status"
+            aria-live="polite"
+          >
+            {timeoutNote}
+          </p>
+        ) : null}
 
         {error ? (
           <p className="text-center text-sm text-[color:var(--accent)]" role="alert">

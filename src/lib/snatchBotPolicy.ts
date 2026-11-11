@@ -183,3 +183,41 @@ export function snatchPolicyMeta(): {
     states: Object.keys(policy.q).length,
   };
 }
+
+/**
+ * Turn-timer expiry: pick the safest legal non-suicidal commit.
+ * Prefer a modest spend near bank/(winsStillNeeded+1); never peek opp hand.
+ * Bank empty → 0 (forfeit hand per rules).
+ */
+export function safestTimeoutCommit(
+  bank: number,
+  myWins: number,
+  oppWins: number,
+  oppBank: number,
+  lastOppCommit?: number | null
+): number {
+  if (bank < 1) return 0;
+  if (bank === 1) return 1;
+
+  const opening =
+    myWins === 0 &&
+    oppWins === 0 &&
+    !(lastOppCommit != null && lastOppCommit > 0);
+  const acts = legalActions(bank, opening, myWins, oppBank);
+  if (acts.length === 0) return 1;
+
+  const need = Math.max(1, ROUNDS_TO_WIN - Math.max(0, Math.floor(myWins)));
+  const ideal = Math.max(1, Math.floor(bank / (need + 1)));
+
+  let best = acts[0]!;
+  let bestDist = Math.abs(best - ideal);
+  for (const a of acts) {
+    const d = Math.abs(a - ideal);
+    // Prefer lower on ties — conserves hand bank.
+    if (d < bestDist || (d === bestDist && a < best)) {
+      best = a;
+      bestDist = d;
+    }
+  }
+  return clampCommit(best, bank);
+}
