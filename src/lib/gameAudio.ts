@@ -69,13 +69,14 @@ export function writeSfxMuted(muted: boolean): void {
 }
 
 export function readSfxVolumeLevel(): AudioLevel {
-  if (typeof window === "undefined") return 1;
+  // Fresh profiles default HIGH so first chirp is unmistakable.
+  if (typeof window === "undefined") return 2;
   try {
     const raw = window.localStorage.getItem(SFX_VOLUME_KEY);
-    if (raw == null) return 1;
+    if (raw == null) return 2;
     return clampLevel(raw);
   } catch {
-    return 1;
+    return 2;
   }
 }
 
@@ -89,13 +90,14 @@ export function writeSfxVolumeLevel(level: AudioLevel): void {
 }
 
 export function readBgmVolumeLevel(): AudioLevel {
-  if (typeof window === "undefined") return 1;
+  // Fresh profiles default HIGH.
+  if (typeof window === "undefined") return 2;
   try {
     const raw = window.localStorage.getItem(BGM_VOLUME_KEY);
-    if (raw == null) return 1;
+    if (raw == null) return 2;
     return clampLevel(raw);
   } catch {
-    return 1;
+    return 2;
   }
 }
 
@@ -132,6 +134,58 @@ export function unlockGameAudio(): void {
   const ac = getCtx();
   if (ac && ac.state === "suspended") {
     void ac.resume().catch(() => {});
+  }
+}
+
+/** Loud unmistakable chirp — bypasses soft SFX gains for unlock proof. */
+export function playUnlockBlast(): { ok: boolean; reason?: string } {
+  const ac = getCtx();
+  const out = dest();
+  if (!ac || !out) return { ok: false, reason: "no-context" };
+  if (ac.state === "suspended") {
+    void ac.resume().catch(() => {});
+  }
+  try {
+    const t0 = ac.currentTime;
+    const freqs = [523.25, 659.25, 783.99, 1046.5];
+    freqs.forEach((f, i) => {
+      const osc = ac.createOscillator();
+      const g = ac.createGain();
+      osc.type = "square";
+      osc.frequency.setValueAtTime(f, t0 + i * 0.07);
+      const peak = 0.22;
+      g.gain.setValueAtTime(0.0001, t0 + i * 0.07);
+      g.gain.exponentialRampToValueAtTime(peak, t0 + i * 0.07 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.07 + 0.18);
+      osc.connect(g);
+      // Direct to destination AND master so mute-bypass for unlock proof
+      // still respects hardware; master may be 0 if user muted SFX — use destination.
+      g.connect(ac.destination);
+      osc.start(t0 + i * 0.07);
+      osc.stop(t0 + i * 0.07 + 0.2);
+    });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, reason: e instanceof Error ? e.message : "blast-fail" };
+  }
+}
+
+export async function probeAudioOutput(): Promise<{
+  hasOutput: boolean;
+  labels: string[];
+}> {
+  if (typeof navigator === "undefined" || !navigator.mediaDevices?.enumerateDevices) {
+    return { hasOutput: true, labels: [] }; // unknown — don't block
+  }
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const outs = devices.filter((d) => d.kind === "audiooutput");
+    return {
+      hasOutput: outs.length > 0,
+      labels: outs.map((d) => d.label || d.deviceId.slice(0, 8)),
+    };
+  } catch {
+    return { hasOutput: true, labels: [] };
   }
 }
 

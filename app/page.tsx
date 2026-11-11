@@ -636,6 +636,16 @@ export default function HomePage() {
               </div>
             </div>
 
+            {(bgm.muted || bgm.sfxMuted) && (
+              <button
+                type="button"
+                onClick={() => bgm.enableSound()}
+                className="mt-4 min-h-11 w-full bg-[color:var(--accent)] text-[13px] font-bold text-[color:var(--death-ink)]"
+              >
+                {t("audioEnableCta")}
+              </button>
+            )}
+
             <div className="mt-5">
               <p className="text-[11px] uppercase tracking-[0.16em] text-[color:var(--ink)]">
                 {t("homeSettingsBgm")}
