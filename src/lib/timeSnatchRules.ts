@@ -19,6 +19,8 @@ export { filterSuicidalCommits, safestTimeoutCommit };
  * 4. Otherwise higher commit wins the round. Both spend either way.
  * 5. Tie (both > 0 equal): spend only, no life damage.
  * 6. First to **3 round wins** (opp life → 0) takes the match.
+ * 7. Either hand bank hitting **0** mid-match ends the duel immediately
+ *    (opponent wins). Both banks empty → wins/damage/draw tiebreak.
  *
  * Both lives at 0 (or both banks empty with equal wins): **more damage wins**,
  * else draw. Damage = sum of winning hand commits.
@@ -180,7 +182,7 @@ export function resolveCommits(
 }
 
 /**
- * Match ends at ROUNDS_TO_WIN life damage, or when neither can continue.
+ * Match ends at ROUNDS_TO_WIN life damage, or when a hand bank hits 0.
  * Both lives at 0 (or both banks empty): more damage wins, else draw.
  */
 export function decideCommitMatchOutcome(
@@ -205,6 +207,7 @@ export function decideCommitMatchOutcome(
 
   const aStuck = bankA < 1;
   const bStuck = bankB < 1;
+  // Hand bank 0 → immediate match end (no more forfeiting rounds).
   if (aStuck && bStuck) {
     if (winsA > winsB) return "a";
     if (winsB > winsA) return "b";
@@ -212,7 +215,8 @@ export function decideCommitMatchOutcome(
     if (damageDealtB > damageDealtA) return "b";
     return "draw";
   }
-  // One stuck: continue — empty hand forfeits each remaining round.
+  if (aStuck) return "b";
+  if (bStuck) return "a";
   return null;
 }
 

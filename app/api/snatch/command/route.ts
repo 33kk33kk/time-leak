@@ -59,8 +59,10 @@ export async function POST(req: NextRequest) {
   if (!matchId) {
     return NextResponse.json({ error: "matchId required" }, { status: 400 });
   }
-  if (!(commit > 0) || !Number.isFinite(commit)) {
-    return NextResponse.json({ error: "commit must be ≥ 1" }, { status: 400 });
+  // 0 is legal when the hand bank is empty (auto-forfeit). Store rejects
+  // commit < 1 only when the bank still has points.
+  if (!Number.isFinite(commit) || commit < 0) {
+    return NextResponse.json({ error: "invalid commit" }, { status: 400 });
   }
 
   if (!supabaseEnvPresent()) {

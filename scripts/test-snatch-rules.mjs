@@ -44,6 +44,8 @@ function decideCommitMatchOutcome(
     if (damageDealtB > damageDealtA) return "b";
     return "draw";
   }
+  if (aStuck) return "b";
+  if (bStuck) return "a";
   return null;
 }
 
@@ -163,6 +165,19 @@ function assert(cond, msg) {
 {
   const r = resolveCommits(0, 40, 1, 1, 99, 8);
   assert(r.commitA === 0 && r.result === "b_wins", "empty bank A → forfeit");
+  assert(r.matchOver && r.outcome === "b", "empty bank A → match ends for B");
+}
+{
+  const o = decideCommitMatchOutcome(1, 0, 0, 55);
+  assert(o === "b", "A hand 0 mid-match → B wins immediately");
+}
+{
+  const o = decideCommitMatchOutcome(0, 2, 40, 0);
+  assert(o === "a", "B hand 0 mid-match → A wins immediately");
+}
+{
+  const r = resolveCommits(5, 40, 1, 1, 5, 8);
+  assert(r.bankA === 0 && r.matchOver && r.outcome === "b", "spend-to-0 ends match");
 }
 
 // Normal compare still works
