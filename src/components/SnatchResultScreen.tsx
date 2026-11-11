@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 import { useLife } from "@/components/LifeProvider";
@@ -39,8 +39,8 @@ export type SnatchResultScreenProps = {
   oppName?: string;
   insuranceRefundT?: number;
   /**
-   * Dev/preview: play Chronos absorb without mutating life / Best economy.
-   * Chip still pulses visually.
+   * Dev/preview: play Chronos absorb without permanent life / Best economy change.
+   * Chip still pulses + brief count-up, then reverts.
    */
   preview?: boolean;
   onContinue: () => void;
@@ -51,11 +51,20 @@ type Point = { x: number; y: number };
 
 type ChronosPhase =
   | "idle"
-  | "spawn"
+  | "lift"
   | "merge"
+  | "core"
   | "fly"
   | "land"
   | "done";
+
+type CloneRect = {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  text: string;
+};
 
 /** EaseInExpo — cubic-bezier approximation. */
 const EASE_IN_EXPO: [number, number, number, number] = [
@@ -68,6 +77,18 @@ function toPhonePoint(clientX: number, clientY: number): Point {
   if (!(frame instanceof HTMLElement)) return { x: clientX, y: clientY };
   const r = frame.getBoundingClientRect();
   return { x: clientX - r.left, y: clientY - r.top };
+}
+
+function measurePhoneRect(el: HTMLElement): CloneRect {
+  const r = el.getBoundingClientRect();
+  const p = toPhonePoint(r.left, r.top);
+  return {
+    x: p.x,
+    y: p.y,
+    w: r.width,
+    h: r.height,
+    text: (el.textContent ?? "").trim(),
+  };
 }
 
 function lifeChipPhoneCenter(): Point | null {
@@ -126,6 +147,9 @@ export function SnatchResultScreen({
   const [chrono, setChrono] = useState<ChronosPhase>(
     outcome === "win" ? "idle" : "done"
   );
+  const [pureClone, setPureClone] = useState<CloneRect | null>(null);
+  const [bonusClone, setBonusClone] = useState<CloneRect | null>(null);
+  const [valuesHidden, setValuesHidden] = useState(false);
   const [chipTarget, setChipTarget] = useState<Point | null>(null);
   const [floatTotal, setFloatTotal] = useState(false);
   const [replaceOpen, setReplaceOpen] = useState(false);
@@ -133,14 +157,26 @@ export function SnatchResultScreen({
   const finalizedRef = useRef(false);
   const startedRef = useRef(false);
   const creditedRef = useRef(false);
+  const previewSnapRef = useRef<number | null>(null);
+  const pureValRef = useRef<HTMLSpanElement>(null);
+  const bonusValRef = useRef<HTMLSpanElement>(null);
 
   const totalPayout = baseVictory + bankBonus;
-  const center = useMemo(() => stageCenter(), []);
+  const totalLabel = `+${formatDurationSeconds(totalPayout, locale)}`;
+  const center = stageCenter();
 
   const finalizeLife = useCallback(() => {
     if (finalizedRef.current) return;
     finalizedRef.current = true;
-    if (!preview) {
+    if (preview) {
+      const snap = previewSnapRef.current;
+      if (snap != null) {
+        life.syncFromServer({
+          remainingTimeT: Math.max(0, Math.floor(snap)),
+          ...(life.mode ? { mode: life.mode } : {}),
+        });
+      }
+    } else {
       life.syncFromServer({
         remainingTimeT: Math.max(0, Math.floor(remainingTimeT)),
         ...(life.mode ? { mode: life.mode } : {}),
@@ -152,18 +188,27 @@ export function SnatchResultScreen({
 
   useEffect(() => {
     return () => {
-      if (preview) return;
       if (outcome === "win" && !finalizedRef.current) {
-        life.syncFromServer({
-          remainingTimeT: Math.max(0, Math.floor(remainingTimeT)),
-          ...(life.mode ? { mode: life.mode } : {}),
-        });
+        if (preview) {
+          const snap = previewSnapRef.current;
+          if (snap != null) {
+            life.syncFromServer({
+              remainingTimeT: Math.max(0, Math.floor(snap)),
+              ...(life.mode ? { mode: life.mode } : {}),
+            });
+          }
+        } else {
+          life.syncFromServer({
+            remainingTimeT: Math.max(0, Math.floor(remainingTimeT)),
+            ...(life.mode ? { mode: life.mode } : {}),
+          });
+        }
         finalizedRef.current = true;
       }
     };
   }, [life, outcome, remainingTimeT, preview]);
 
-  // —— Chronos sequence (win only) ——
+  // —— Chronos: clone visible reward values → merge → suck into 残り ——
   useEffect(() => {
     if (outcome !== "win" || startedRef.current) return;
     startedRef.current = true;
@@ -177,33 +222,54 @@ export function SnatchResultScreen({
 
     const run = async () => {
       unlockGameAudio();
-      setChrono("spawn");
-      // 0–0.3s: two gain orbs L/R
-      await wait(300);
+      // Let reward rows paint, then clone the actual value nodes.
+      await wait(420);
+      if (cancelled) return;
+
+      const pureEl = pureValRef.current;
+      const bonusEl = bonusValRef.current;
+      if (!(pureEl instanceof HTMLElement) || !(bonusEl instanceof HTMLElement)) {
+        // Fallback: still credit without motion if DOM missing.
+        if (!creditedRef.current && totalPayout > 0) {
+          creditedRef.current = true;
+          if (!preview) life.adjustLifeSeconds(totalPayout);
+        }
+        finalizeLife();
+        return;
+      }
+
+      const pure = measurePhoneRect(pureEl);
+      const bonus = measurePhoneRect(bonusEl);
+      setPureClone(pure);
+      setBonusClone(bonus);
+      setValuesHidden(true); // hide sources — clones are the only visible values
+      setChrono("lift");
+      await wait(280);
       if (cancelled) return;
 
       setChrono("merge");
       playGameSfx("chronosMerge");
-      // 0.3–0.8s: collide into Chronos core
-      await wait(500);
+      await wait(480);
       if (cancelled) return;
 
-      const target = lifeChipPhoneCenter() ?? {
-        x: center.x,
-        y: 56,
-      };
+      setChrono("core");
+      await wait(320);
+      if (cancelled) return;
+
+      const target = lifeChipPhoneCenter() ?? { x: center.x, y: 56 };
       setChipTarget(target);
       setChrono("fly");
       playGameSfx("chronosSuck");
-      // 0.8–1.4s: fly to 残り chip (EaseInExpo handled by motion)
-      await wait(600);
+      await wait(620);
       if (cancelled) return;
 
       setChrono("land");
       if (!creditedRef.current && totalPayout > 0) {
         creditedRef.current = true;
-        // Preview: visual only — do not credit life.
-        if (!preview) life.adjustLifeSeconds(totalPayout);
+        if (preview) {
+          previewSnapRef.current = Math.floor(life.remainingTimeT);
+        }
+        life.adjustLifeSeconds(totalPayout);
       }
       pulseLifeChip();
       playGameSfx("chronosChime");
@@ -297,16 +363,28 @@ export function SnatchResultScreen({
           })
         : t("snatchDraw");
 
-  const leftSpawn: Point = { x: center.x - 88, y: center.y + 24 };
-  const rightSpawn: Point = { x: center.x + 88, y: center.y + 24 };
-  const showFx = outcome === "win" && chrono !== "done" && chrono !== "idle";
-  const showOrbs = chrono === "spawn" || chrono === "merge";
+  const showFx =
+    outcome === "win" &&
+    pureClone != null &&
+    bonusClone != null &&
+    chrono !== "idle" &&
+    chrono !== "done";
+
+  const showPair = chrono === "lift" || chrono === "merge";
   const showCore =
-    chrono === "merge" || chrono === "fly" || chrono === "land";
+    chrono === "core" || chrono === "fly" || chrono === "land";
+  const mergePoint = {
+    x: (pureClone && bonusClone
+      ? (pureClone.x + pureClone.w / 2 + bonusClone.x + bonusClone.w / 2) / 2
+      : center.x),
+    y: (pureClone && bonusClone
+      ? (pureClone.y + pureClone.h / 2 + bonusClone.y + bonusClone.h / 2) / 2
+      : center.y),
+  };
   const corePos =
     chrono === "fly" || chrono === "land"
       ? chipTarget ?? { x: center.x, y: 56 }
-      : center;
+      : mergePoint;
 
   return (
     <div className="relative flex h-full min-h-0 flex-col justify-center overflow-hidden px-1">
@@ -340,40 +418,45 @@ export function SnatchResultScreen({
         {outcome === "win" ? (
           <div className="mt-4 space-y-2">
             <div className="relative min-h-[5.5rem] space-y-2">
-              <AnimatePresence mode="popLayout">
-                {chrono === "idle" || chrono === "spawn" ? (
-                  <motion.div
-                    key="split"
-                    initial={{ opacity: 0, y: 12 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.92 }}
-                    className="space-y-2"
+              {/* Real reward rows stay mounted — value nodes are cloned for flight. */}
+              <div
+                className={`space-y-2 transition-opacity duration-200 ${
+                  chrono === "done" || absorbDone ? "opacity-100" : ""
+                }`}
+              >
+                <div className="flex items-baseline justify-between gap-3 border border-cyan-400/40 bg-cyan-400/10 px-3 py-2.5">
+                  <span className="text-[12px] font-semibold text-[color:var(--ink)]">
+                    {t("snatchPureWin")}
+                    <span className="ml-1 text-[color:var(--haze)]">×1.5</span>
+                  </span>
+                  <span
+                    ref={pureValRef}
+                    data-chronos-value="pure"
+                    className={`font-mono text-lg font-semibold tabular-nums text-emerald-300 ${
+                      valuesHidden && !absorbDone ? "opacity-0" : ""
+                    }`}
                   >
-                    <div className="flex items-baseline justify-between gap-3 border border-cyan-400/40 bg-cyan-400/10 px-3 py-2.5">
-                      <span className="text-[12px] font-semibold text-[color:var(--ink)]">
-                        {t("snatchPureWin")}
-                        <span className="ml-1 text-[color:var(--haze)]">
-                          ×1.5
-                        </span>
-                      </span>
-                      <span className="font-mono text-lg font-semibold tabular-nums text-emerald-300">
-                        +{formatDurationSeconds(baseVictory, locale)}
-                      </span>
-                    </div>
-                    <div className="flex items-baseline justify-between gap-3 border border-emerald-400/40 bg-emerald-400/10 px-3 py-2.5">
-                      <span className="text-[12px] font-semibold text-[color:var(--ink)]">
-                        {t("snatchBankBonusLine")}
-                        <span className="ml-1 text-[color:var(--haze)]">
-                          {bankPct(bankKept)}%
-                        </span>
-                      </span>
-                      <span className="font-mono text-lg font-semibold tabular-nums text-cyan-300">
-                        +{formatDurationSeconds(bankBonus, locale)}
-                      </span>
-                    </div>
-                  </motion.div>
-                ) : null}
-              </AnimatePresence>
+                    +{formatDurationSeconds(baseVictory, locale)}
+                  </span>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 border border-emerald-400/40 bg-emerald-400/10 px-3 py-2.5">
+                  <span className="text-[12px] font-semibold text-[color:var(--ink)]">
+                    {t("snatchBankBonusLine")}
+                    <span className="ml-1 text-[color:var(--haze)]">
+                      {bankPct(bankKept)}%
+                    </span>
+                  </span>
+                  <span
+                    ref={bonusValRef}
+                    data-chronos-value="bonus"
+                    className={`font-mono text-lg font-semibold tabular-nums text-cyan-300 ${
+                      valuesHidden && !absorbDone ? "opacity-0" : ""
+                    }`}
+                  >
+                    +{formatDurationSeconds(bankBonus, locale)}
+                  </span>
+                </div>
+              </div>
 
               {!absorbDone ? (
                 <p className="animate-pulse text-[12px] font-semibold text-cyan-300">
@@ -456,7 +539,7 @@ export function SnatchResultScreen({
         </button>
       </motion.div>
 
-      {/* —— Chronos absorb overlay (win only) —— */}
+      {/* —— Chronos: flying clones of the real value nodes only —— */}
       <AnimatePresence>
         {showFx ? (
           <motion.div
@@ -465,76 +548,101 @@ export function SnatchResultScreen({
             initial={{ opacity: 1 }}
             exit={{ opacity: 0 }}
           >
-            {showOrbs ? (
+            {showPair && pureClone && bonusClone ? (
               <>
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.6, x: leftSpawn.x, y: leftSpawn.y }}
-                  animate={{
+                <motion.span
+                  initial={{
+                    left: pureClone.x,
+                    top: pureClone.y,
                     opacity: 1,
-                    scale: chrono === "merge" ? 0.55 : 1,
-                    x: chrono === "merge" ? center.x : leftSpawn.x,
-                    y: chrono === "merge" ? center.y : leftSpawn.y,
+                    scale: 1,
                   }}
-                  transition={{ duration: chrono === "merge" ? 0.45 : 0.28, ease: "easeOut" }}
-                  className="absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap border border-cyan-300/70 bg-[color:var(--surface-strong)] px-2.5 py-1.5 font-mono text-sm font-bold tabular-nums text-cyan-200 shadow-[0_0_24px_rgba(34,211,238,0.55)]"
-                  style={{ left: 0, top: 0 }}
-                >
-                  +{formatDurationSeconds(baseVictory, locale)}
-                </motion.div>
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.6, x: rightSpawn.x, y: rightSpawn.y }}
                   animate={{
+                    left:
+                      chrono === "merge"
+                        ? mergePoint.x - pureClone.w / 2
+                        : pureClone.x,
+                    top:
+                      chrono === "merge"
+                        ? mergePoint.y - pureClone.h / 2
+                        : pureClone.y,
+                    scale: chrono === "merge" ? 0.88 : 1.04,
                     opacity: 1,
-                    scale: chrono === "merge" ? 0.55 : 1,
-                    x: chrono === "merge" ? center.x : rightSpawn.x,
-                    y: chrono === "merge" ? center.y : rightSpawn.y,
                   }}
-                  transition={{ duration: chrono === "merge" ? 0.45 : 0.28, ease: "easeOut", delay: 0.04 }}
-                  className="absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap border border-emerald-300/70 bg-[color:var(--surface-strong)] px-2.5 py-1.5 font-mono text-sm font-bold tabular-nums text-emerald-200 shadow-[0_0_24px_rgba(52,211,153,0.55)]"
-                  style={{ left: 0, top: 0 }}
+                  transition={{ duration: chrono === "merge" ? 0.45 : 0.22 }}
+                  className="absolute whitespace-nowrap font-mono text-lg font-semibold tabular-nums text-emerald-300 drop-shadow-[0_0_12px_rgba(52,211,153,0.65)]"
+                  style={{ width: pureClone.w, height: pureClone.h }}
                 >
-                  +{formatDurationSeconds(bankBonus, locale)}
-                </motion.div>
+                  {pureClone.text}
+                </motion.span>
+                <motion.span
+                  initial={{
+                    left: bonusClone.x,
+                    top: bonusClone.y,
+                    opacity: 1,
+                    scale: 1,
+                  }}
+                  animate={{
+                    left:
+                      chrono === "merge"
+                        ? mergePoint.x - bonusClone.w / 2
+                        : bonusClone.x,
+                    top:
+                      chrono === "merge"
+                        ? mergePoint.y - bonusClone.h / 2
+                        : bonusClone.y,
+                    scale: chrono === "merge" ? 0.88 : 1.04,
+                    opacity: 1,
+                  }}
+                  transition={{
+                    duration: chrono === "merge" ? 0.45 : 0.22,
+                    delay: 0.03,
+                  }}
+                  className="absolute whitespace-nowrap font-mono text-lg font-semibold tabular-nums text-cyan-300 drop-shadow-[0_0_12px_rgba(34,211,238,0.65)]"
+                  style={{ width: bonusClone.w, height: bonusClone.h }}
+                >
+                  {bonusClone.text}
+                </motion.span>
               </>
             ) : null}
 
             {showCore ? (
-              <>
-                {chrono === "merge" ? (
-                  <motion.div
-                    initial={{ opacity: 0, scale: 0.4 }}
-                    animate={{ opacity: [0, 1, 0.35], scale: [0.4, 1.8, 1.1] }}
-                    transition={{ duration: 0.45 }}
-                    className="absolute left-1/2 top-1/2 h-28 w-28 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(165,243,252,0.55),rgba(52,211,153,0.15),transparent_70%)]"
-                    style={{ left: center.x, top: center.y }}
+              <motion.div
+                initial={false}
+                animate={{
+                  left: corePos.x,
+                  top: corePos.y,
+                  scale:
+                    chrono === "fly"
+                      ? [1, 0.72, 0.4]
+                      : chrono === "land"
+                        ? 0.15
+                        : 1.08,
+                  opacity: chrono === "land" ? 0 : 1,
+                }}
+                transition={
+                  chrono === "fly"
+                    ? { duration: 0.62, ease: EASE_IN_EXPO }
+                    : { duration: 0.22 }
+                }
+                className="absolute -translate-x-1/2 -translate-y-1/2"
+              >
+                {chrono === "core" ? (
+                  <span
+                    aria-hidden
+                    className="absolute left-1/2 top-1/2 h-24 w-24 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(165,243,252,0.5),rgba(52,211,153,0.12),transparent_70%)]"
                   />
                 ) : null}
-                <motion.div
-                  initial={false}
-                  animate={{
-                    left: corePos.x,
-                    top: corePos.y,
-                    scale: chrono === "fly" ? [1, 0.72, 0.38] : chrono === "land" ? 0.2 : 1.05,
-                    opacity: chrono === "land" ? 0 : 1,
-                  }}
-                  transition={
-                    chrono === "fly"
-                      ? { duration: 0.6, ease: EASE_IN_EXPO }
-                      : { duration: 0.2 }
-                  }
-                  className="absolute -translate-x-1/2 -translate-y-1/2"
-                >
-                  {chrono === "fly" ? (
-                    <span
-                      aria-hidden
-                      className="absolute left-1/2 top-1/2 h-16 w-2 -translate-x-1/2 -translate-y-full bg-gradient-to-t from-cyan-300/80 to-transparent blur-[1px]"
-                    />
-                  ) : null}
-                  <span className="relative flex min-w-[4.5rem] items-center justify-center border border-cyan-200 bg-[linear-gradient(135deg,rgba(34,211,238,0.35),rgba(52,211,153,0.4))] px-3 py-2 font-mono text-base font-bold tabular-nums text-white shadow-[0_0_32px_rgba(34,211,238,0.65)]">
-                    +{formatDurationSeconds(totalPayout, locale)}
-                  </span>
-                </motion.div>
-              </>
+                {chrono === "fly" ? (
+                  <span
+                    aria-hidden
+                    className="absolute left-1/2 top-1/2 h-16 w-2 -translate-x-1/2 -translate-y-full bg-gradient-to-t from-cyan-300/80 to-transparent blur-[1px]"
+                  />
+                ) : null}
+                <span className="relative flex min-w-[4.5rem] items-center justify-center border border-cyan-200 bg-[linear-gradient(135deg,rgba(34,211,238,0.35),rgba(52,211,153,0.4))] px-3 py-2 font-mono text-base font-bold tabular-nums text-white shadow-[0_0_32px_rgba(34,211,238,0.65)]">
+                  {totalLabel}
+                </span>
+              </motion.div>
             ) : null}
 
             {floatTotal && chrono === "land" ? (
@@ -548,7 +656,7 @@ export function SnatchResultScreen({
                   top: (chipTarget ?? corePos).y - 18,
                 }}
               >
-                +{formatDurationSeconds(totalPayout, locale)}
+                {totalLabel}
               </motion.p>
             ) : null}
           </motion.div>
