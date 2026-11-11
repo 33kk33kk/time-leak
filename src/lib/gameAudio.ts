@@ -69,14 +69,14 @@ export function writeSfxMuted(muted: boolean): void {
 }
 
 export function readSfxVolumeLevel(): AudioLevel {
-  // Fresh profiles default HIGH so first chirp is unmistakable.
-  if (typeof window === "undefined") return 2;
+  // Default mid — short cues should stay under the BGM bed.
+  if (typeof window === "undefined") return 1;
   try {
     const raw = window.localStorage.getItem(SFX_VOLUME_KEY);
-    if (raw == null) return 2;
+    if (raw == null) return 1;
     return clampLevel(raw);
   } catch {
-    return 2;
+    return 1;
   }
 }
 
@@ -90,7 +90,6 @@ export function writeSfxVolumeLevel(level: AudioLevel): void {
 }
 
 export function readBgmVolumeLevel(): AudioLevel {
-  // Fresh profiles default HIGH.
   if (typeof window === "undefined") return 2;
   try {
     const raw = window.localStorage.getItem(BGM_VOLUME_KEY);
@@ -137,37 +136,10 @@ export function unlockGameAudio(): void {
   }
 }
 
-/** Loud unmistakable chirp — bypasses soft SFX gains for unlock proof. */
+/** @deprecated Unlock no longer plays a blast — kept as no-op for callers. */
 export function playUnlockBlast(): { ok: boolean; reason?: string } {
-  const ac = getCtx();
-  const out = dest();
-  if (!ac || !out) return { ok: false, reason: "no-context" };
-  if (ac.state === "suspended") {
-    void ac.resume().catch(() => {});
-  }
-  try {
-    const t0 = ac.currentTime;
-    const freqs = [523.25, 659.25, 783.99, 1046.5];
-    freqs.forEach((f, i) => {
-      const osc = ac.createOscillator();
-      const g = ac.createGain();
-      osc.type = "square";
-      osc.frequency.setValueAtTime(f, t0 + i * 0.07);
-      const peak = 0.22;
-      g.gain.setValueAtTime(0.0001, t0 + i * 0.07);
-      g.gain.exponentialRampToValueAtTime(peak, t0 + i * 0.07 + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.07 + 0.18);
-      osc.connect(g);
-      // Direct to destination AND master so mute-bypass for unlock proof
-      // still respects hardware; master may be 0 if user muted SFX — use destination.
-      g.connect(ac.destination);
-      osc.start(t0 + i * 0.07);
-      osc.stop(t0 + i * 0.07 + 0.2);
-    });
-    return { ok: true };
-  } catch (e) {
-    return { ok: false, reason: e instanceof Error ? e.message : "blast-fail" };
-  }
+  unlockGameAudio();
+  return { ok: true };
 }
 
 export async function probeAudioOutput(): Promise<{
@@ -280,98 +252,93 @@ export function playGameSfx(kind: GameSfxKind): void {
   if (!allowed(kind)) return;
   applySfxMasterGain();
 
+  // Quiet + short: prefer sine/triangle; avoid square/saw spam.
   switch (kind) {
     case "tick":
-      tone(880, 0.035, "square", 0.035);
+      tone(660, 0.028, "sine", 0.018);
       break;
     case "step":
-      tone(720, 0.03, "square", 0.03);
-      tone(960, 0.025, "triangle", 0.025, 0.02);
+      tone(520, 0.025, "triangle", 0.016);
+      tone(700, 0.02, "sine", 0.012, 0.018);
       break;
     case "heartbeat":
-      tone(55, 0.09, "sine", 0.11);
-      tone(45, 0.12, "sine", 0.07, 0.12);
+      tone(55, 0.08, "sine", 0.06);
+      tone(45, 0.1, "sine", 0.04, 0.11);
       break;
     case "lock":
-      noiseBurst(0.05, 0.055);
-      tone(220, 0.12, "triangle", 0.09, 0, 110);
-      tone(440, 0.08, "square", 0.045, 0.04);
+      noiseBurst(0.035, 0.028);
+      tone(200, 0.09, "triangle", 0.045, 0, 120);
       break;
     case "whoosh":
-      noiseBurst(0.18, 0.06);
-      tone(600, 0.2, "sawtooth", 0.028, 0, 120);
+      noiseBurst(0.12, 0.03);
+      tone(420, 0.14, "triangle", 0.016, 0, 140);
       break;
     case "slam":
-      noiseBurst(0.08, 0.09);
-      tone(90, 0.18, "sine", 0.14, 0, 40);
-      tone(180, 0.1, "square", 0.05, 0.02);
+      noiseBurst(0.05, 0.04);
+      tone(80, 0.14, "sine", 0.07, 0, 42);
       break;
     case "compare":
-      tone(330, 0.08, "triangle", 0.06);
-      tone(495, 0.1, "triangle", 0.06, 0.08);
-      tone(660, 0.14, "triangle", 0.07, 0.16);
+      tone(330, 0.06, "sine", 0.03);
+      tone(495, 0.07, "triangle", 0.028, 0.06);
+      tone(660, 0.09, "sine", 0.032, 0.12);
       break;
     case "winRound":
-      tone(523, 0.1, "square", 0.065);
-      tone(659, 0.12, "square", 0.065, 0.08);
-      tone(784, 0.18, "square", 0.075, 0.16);
+      tone(523, 0.07, "triangle", 0.032);
+      tone(659, 0.08, "sine", 0.03, 0.06);
+      tone(784, 0.11, "triangle", 0.034, 0.12);
       break;
     case "loseRound":
-      tone(220, 0.2, "sawtooth", 0.07, 0, 90);
-      noiseBurst(0.12, 0.045, 0.05);
+      tone(200, 0.14, "triangle", 0.035, 0, 100);
+      noiseBurst(0.08, 0.022, 0.04);
       break;
     case "tie":
-      tone(300, 0.1, "triangle", 0.055);
-      tone(300, 0.1, "triangle", 0.045, 0.14);
+      tone(300, 0.07, "sine", 0.028);
+      tone(300, 0.07, "sine", 0.022, 0.12);
       break;
     case "victory":
-      tone(392, 0.12, "square", 0.075);
-      tone(523, 0.12, "square", 0.075, 0.1);
-      tone(659, 0.12, "square", 0.08, 0.2);
-      tone(784, 0.28, "square", 0.09, 0.32);
-      noiseBurst(0.2, 0.035, 0.3);
+      tone(392, 0.08, "triangle", 0.036);
+      tone(523, 0.08, "sine", 0.034, 0.08);
+      tone(659, 0.1, "triangle", 0.036, 0.16);
+      tone(784, 0.16, "sine", 0.04, 0.26);
       break;
     case "defeat":
-      tone(180, 0.35, "sawtooth", 0.09, 0, 60);
-      tone(90, 0.4, "sine", 0.11, 0.1);
+      tone(160, 0.22, "triangle", 0.04, 0, 70);
+      tone(90, 0.28, "sine", 0.05, 0.08);
       break;
     case "bonus":
-      tone(880, 0.08, "sine", 0.055);
-      tone(1174, 0.1, "sine", 0.065, 0.07);
-      tone(1568, 0.16, "sine", 0.07, 0.14);
+      tone(660, 0.06, "sine", 0.028);
+      tone(880, 0.08, "sine", 0.03, 0.05);
+      tone(1174, 0.1, "triangle", 0.032, 0.11);
       break;
     case "tabSwitch":
-      tone(480, 0.05, "triangle", 0.04);
-      tone(640, 0.07, "triangle", 0.045, 0.04);
+      tone(440, 0.035, "sine", 0.02);
+      tone(560, 0.04, "triangle", 0.018, 0.03);
       break;
     case "loginReward":
-      tone(523, 0.08, "sine", 0.06);
-      tone(659, 0.1, "sine", 0.07, 0.07);
-      tone(784, 0.14, "triangle", 0.08, 0.15);
-      tone(1046, 0.18, "sine", 0.06, 0.26);
+      tone(523, 0.06, "sine", 0.03);
+      tone(659, 0.07, "sine", 0.032, 0.05);
+      tone(784, 0.1, "triangle", 0.034, 0.11);
       break;
     case "dividendClaim":
-      tone(392, 0.07, "triangle", 0.05);
-      tone(523, 0.1, "triangle", 0.06, 0.06);
-      tone(659, 0.16, "sine", 0.07, 0.14);
+      tone(392, 0.05, "sine", 0.024);
+      tone(523, 0.07, "triangle", 0.028, 0.05);
+      tone(659, 0.1, "sine", 0.03, 0.11);
       break;
     case "bestSave":
-      tone(440, 0.08, "square", 0.05);
-      tone(554, 0.1, "square", 0.055, 0.07);
-      tone(659, 0.16, "triangle", 0.065, 0.15);
-      noiseBurst(0.08, 0.025, 0.12);
+      tone(440, 0.06, "sine", 0.026);
+      tone(554, 0.07, "triangle", 0.028, 0.05);
+      tone(659, 0.1, "sine", 0.03, 0.11);
       break;
     case "insuranceToggle":
-      tone(360, 0.06, "triangle", 0.045);
-      tone(540, 0.08, "triangle", 0.05, 0.05);
+      tone(360, 0.045, "sine", 0.022);
+      tone(500, 0.055, "triangle", 0.024, 0.04);
       break;
     case "insuranceConsume":
-      tone(280, 0.1, "sawtooth", 0.05, 0, 200);
-      tone(420, 0.12, "triangle", 0.055, 0.06);
-      noiseBurst(0.06, 0.03, 0.02);
+      tone(260, 0.08, "triangle", 0.028, 0, 180);
+      tone(400, 0.09, "sine", 0.026, 0.05);
       break;
     case "uiSoft":
-      tone(520, 0.05, "sine", 0.035);
+      tone(480, 0.04, "sine", 0.018);
       break;
   }
 }

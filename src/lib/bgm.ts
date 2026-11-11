@@ -1,6 +1,6 @@
 /**
- * Soft tension BGM — royalty-free generated loop in public/audio/.
- * Default unmuted; volumes tuned so Try Live hears music after first tap.
+ * Dark ambient tension BGM — royalty-free generated loop in public/audio/.
+ * Soft pads + pulse; HTMLAudio primary, WebAudio bed fallback (ambientBed).
  */
 
 import {
@@ -15,11 +15,11 @@ export const BGM_SRC_MP3 = "/audio/time-tension-loop.mp3";
 
 export type BgmIntensity = "soft" | "normal" | "climax";
 
-/** Base audible levels before user volume multiplier (Try Live-tuned). */
+/** Base levels before user volume multiplier — listenable, not shouty. */
 const VOLUME: Record<BgmIntensity, number> = {
-  soft: 0.48,
-  normal: 0.58,
-  climax: 0.52,
+  soft: 0.34,
+  normal: 0.42,
+  climax: 0.28,
 };
 
 export function readBgmMuted(): boolean {

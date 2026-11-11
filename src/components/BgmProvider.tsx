@@ -11,9 +11,9 @@ import {
   type ReactNode,
 } from "react";
 import { usePathname } from "next/navigation";
-import { useI18n } from "@/components/I18nProvider";
 import {
   BGM_SRC_MP3,
+  BGM_SRC_OGG,
   intensityForPath,
   readBgmMuted,
   volumeFor,
@@ -21,8 +21,12 @@ import {
   type BgmIntensity,
 } from "@/lib/bgm";
 import {
+  setAmbientBedGain,
+  startAmbientBed,
+  stopAmbientBed,
+} from "@/lib/ambientBed";
+import {
   applySfxMasterGain,
-  playUnlockBlast,
   probeAudioOutput,
   readBgmVolumeLevel,
   readSfxMuted,
@@ -53,10 +57,15 @@ type BgmContextValue = {
   unlock: () => void;
   enableSound: () => void;
   unlockStatus: AudioUnlockStatus;
+  /** One-shot env note for settings (e.g. no audiooutput). */
+  envWarning: string | null;
+  clearEnvWarning: () => void;
   started: boolean;
 };
 
 const BgmContext = createContext<BgmContextValue | null>(null);
+
+const NO_OUTPUT_SEEN_KEY = "time-leak.audioNoOutputSeen";
 
 export function useBgm(): BgmContextValue {
   const ctx = useContext(BgmContext);
@@ -70,68 +79,6 @@ export function useBgmOptional(): BgmContextValue | null {
   return useContext(BgmContext);
 }
 
-function AudioStatusBanner({
-  status,
-  started,
-  muted,
-  sfxMuted,
-  onEnable,
-}: {
-  status: AudioUnlockStatus;
-  started: boolean;
-  muted: boolean;
-  sfxMuted: boolean;
-  onEnable: () => void;
-}) {
-  const { t } = useI18n();
-  const showFail = status.kind === "fail";
-  const showOk = status.kind === "ok";
-  const showTapHint = !started && !showOk && !showFail && status.kind === "idle";
-  const showEnable = muted || sfxMuted;
-
-  if (!showFail && !showOk && !showTapHint && !showEnable) return null;
-
-  let body = "";
-  if (showOk) body = t("audioUnlockOk");
-  else if (showFail) {
-    if (status.reason === "muted") body = t("audioUnlockFailMuted");
-    else if (status.reason === "suspended") body = t("audioUnlockFailSuspended");
-    else if (status.reason === "no-element") body = t("audioUnlockFailNoElement");
-    else if (status.reason === "no-output") body = t("audioUnlockFailNoOutput");
-    else body = t("audioUnlockFailPlay", { reason: status.reason });
-  } else if (showTapHint) body = t("audioUnlockTap");
-
-  return (
-    <div className="pointer-events-none fixed inset-x-0 top-[calc(3.25rem+env(safe-area-inset-top))] z-[80] flex justify-center px-3">
-      <div className="pointer-events-auto flex w-full max-w-[390px] flex-col gap-1.5">
-        {body ? (
-          <div
-            role="status"
-            className={`border px-3 py-2 text-[13px] font-semibold shadow-[0_8px_24px_rgba(0,0,0,0.35)] ${
-              showOk
-                ? "border-[color:var(--gain)] bg-[color:var(--surface-strong)] text-[color:var(--gain)]"
-                : showFail
-                  ? "border-[color:var(--accent)] bg-[color:var(--surface-strong)] text-[color:var(--ink)]"
-                  : "border-[color:var(--line)] bg-[color:var(--surface-strong)] text-[color:var(--ink)]"
-            }`}
-          >
-            {body}
-          </div>
-        ) : null}
-        {showEnable ? (
-          <button
-            type="button"
-            onClick={onEnable}
-            className="min-h-11 w-full bg-[color:var(--accent)] text-[13px] font-bold text-[color:var(--death-ink)]"
-          >
-            {t("audioEnableCta")}
-          </button>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
 export function BgmProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -141,9 +88,8 @@ export function BgmProvider({ children }: { children: ReactNode }) {
   const intensityRef = useRef<BgmIntensity>("soft");
   const unlockedRef = useRef(false);
   const startedRef = useRef(false);
-  const chirpedRef = useRef(false);
+  const unlockingRef = useRef(false);
   const arenaOverrideRef = useRef(false);
-  const droneRef = useRef<{ stop: () => void } | null>(null);
 
   const [muted, setMutedState] = useState(false);
   const [bgmVolume, setBgmVolumeState] = useState<AudioLevel>(2);
@@ -155,6 +101,7 @@ export function BgmProvider({ children }: { children: ReactNode }) {
   const [unlockStatus, setUnlockStatus] = useState<AudioUnlockStatus>({
     kind: "idle",
   });
+  const [envWarning, setEnvWarning] = useState<string | null>(null);
 
   mutedRef.current = muted;
   sfxMutedRef.current = sfxMuted;
@@ -172,7 +119,11 @@ export function BgmProvider({ children }: { children: ReactNode }) {
     const audio = new Audio();
     audio.loop = true;
     audio.preload = "auto";
-    audio.src = BGM_SRC_MP3;
+    // Prefer ogg when supported; mp3 otherwise.
+    const canOgg =
+      typeof audio.canPlayType === "function" &&
+      audio.canPlayType('audio/ogg; codecs="vorbis"') !== "";
+    audio.src = canOgg ? BGM_SRC_OGG : BGM_SRC_MP3;
     audio.volume = volumeFor("soft", false, 2);
     audioRef.current = audio;
     void audio.load();
@@ -181,8 +132,7 @@ export function BgmProvider({ children }: { children: ReactNode }) {
       audio.removeAttribute("src");
       audio.load();
       audioRef.current = null;
-      droneRef.current?.stop();
-      droneRef.current = null;
+      stopAmbientBed();
     };
   }, []);
 
@@ -194,89 +144,52 @@ export function BgmProvider({ children }: { children: ReactNode }) {
       mutedRef.current,
       bgmVolRef.current
     );
-    audio.volume = mutedRef.current ? 0 : Math.max(0.2, v);
-  }, []);
-
-  /** Soft oscillator drone if mp3 cannot start — still proves WebAudio path. */
-  const startOscillatorDrone = useCallback(() => {
-    if (mutedRef.current) return false;
-    if (droneRef.current) return true;
-    try {
-      unlockGameAudio();
-      const AC =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext })
-          .webkitAudioContext;
-      const ac = new AC();
-      void ac.resume();
-      const osc = ac.createOscillator();
-      const lfo = ac.createOscillator();
-      const g = ac.createGain();
-      const lg = ac.createGain();
-      osc.type = "sine";
-      osc.frequency.value = 110;
-      lfo.frequency.value = 0.15;
-      lg.gain.value = 8;
-      lfo.connect(lg);
-      lg.connect(osc.frequency);
-      g.gain.value = 0.06 * (bgmVolRef.current === 0 ? 0.5 : bgmVolRef.current === 2 ? 1.2 : 1);
-      osc.connect(g);
-      g.connect(ac.destination);
-      osc.start();
-      lfo.start();
-      droneRef.current = {
-        stop: () => {
-          try {
-            osc.stop();
-            lfo.stop();
-            void ac.close();
-          } catch {
-            /* */
-          }
-          droneRef.current = null;
-        },
-      };
-      return true;
-    } catch {
-      return false;
-    }
+    audio.volume = Math.max(0, Math.min(1, v));
+    setAmbientBedGain(
+      intensityRef.current,
+      mutedRef.current,
+      bgmVolRef.current
+    );
   }, []);
 
   const playIfAllowed = useCallback(async (): Promise<{
     ok: boolean;
     reason?: string;
   }> => {
-    if (mutedRef.current) return { ok: false, reason: "muted" };
+    if (mutedRef.current) {
+      audioRef.current?.pause();
+      stopAmbientBed();
+      return { ok: false, reason: "muted" };
+    }
     const audio = audioRef.current;
     if (!audio) return { ok: false, reason: "no-element" };
     applyVolume();
     try {
       await audio.play();
-      if (audio.paused) return { ok: false, reason: "still-paused" };
+      if (audio.paused) throw new Error("still-paused");
       startedRef.current = true;
       setStarted(true);
-      droneRef.current?.stop();
+      stopAmbientBed();
       return { ok: true };
     } catch (e) {
       const reason = e instanceof Error ? e.name || e.message : "play-fail";
-      // Fallback drone so WebAudio still makes energy on this machine.
-      if (startOscillatorDrone()) {
+      // Soft WebAudio bed so the app still has real looping BGM energy.
+      if (
+        startAmbientBed(
+          intensityRef.current,
+          mutedRef.current,
+          bgmVolRef.current
+        )
+      ) {
         startedRef.current = true;
         setStarted(true);
-        return { ok: true, reason: `mp3-fail:${reason}+drone` };
+        return { ok: true, reason: `html-fail:${reason}+bed` };
       }
       return { ok: false, reason };
     }
-  }, [applyVolume, startOscillatorDrone]);
+  }, [applyVolume]);
 
-  const reportStatus = useCallback((next: AudioUnlockStatus) => {
-    setUnlockStatus(next);
-    if (next.kind === "ok") {
-      window.setTimeout(() => {
-        setUnlockStatus((cur) => (cur.kind === "ok" ? { kind: "idle" } : cur));
-      }, 3200);
-    }
-  }, []);
+  const clearEnvWarning = useCallback(() => setEnvWarning(null), []);
 
   const unlock = useCallback(() => {
     unlockedRef.current = true;
@@ -284,50 +197,61 @@ export function BgmProvider({ children }: { children: ReactNode }) {
     unlockGameAudio();
     applySfxMasterGain();
 
-    if (mutedRef.current && sfxMutedRef.current) {
-      reportStatus({ kind: "fail", reason: "muted" });
+    // Already running — keep bed/loop alive, never re-toast.
+    if (startedRef.current) {
+      if (!mutedRef.current) void playIfAllowed();
       return;
     }
 
-    // Loud blast first — independent of HTMLAudio element timing.
-    if (!chirpedRef.current && !sfxMutedRef.current) {
-      chirpedRef.current = true;
-      const blast = playUnlockBlast();
-      if (!blast.ok) {
-        reportStatus({
-          kind: "fail",
-          reason: blast.reason ?? "blast-fail",
-        });
-      }
+    if (unlockingRef.current) return;
+
+    if (mutedRef.current && sfxMutedRef.current) {
+      setUnlockStatus({ kind: "fail", reason: "muted" });
+      return;
     }
 
+    unlockingRef.current = true;
     void (async () => {
-      const probe = await probeAudioOutput();
-      const play = await playIfAllowed();
-      if (typeof window !== "undefined") {
-        (window as unknown as { __timeLeakAudio?: unknown }).__timeLeakAudio = {
-          play,
-          probe,
-          muted: mutedRef.current,
-          sfxMuted: sfxMutedRef.current,
-          started: startedRef.current,
-          audioPaused: audioRef.current?.paused ?? null,
-          audioTime: audioRef.current?.currentTime ?? null,
-        };
+      try {
+        const probe = await probeAudioOutput();
+        const play = await playIfAllowed();
+        if (typeof window !== "undefined") {
+          (window as unknown as { __timeLeakAudio?: unknown }).__timeLeakAudio =
+            {
+              play,
+              probe,
+              muted: mutedRef.current,
+              sfxMuted: sfxMutedRef.current,
+              started: startedRef.current,
+              audioPaused: audioRef.current?.paused ?? null,
+              audioTime: audioRef.current?.currentTime ?? null,
+            };
+        }
+
+        // No success toast. Env warning at most once → settings only.
+        if (!probe.hasOutput) {
+          setUnlockStatus({ kind: "fail", reason: "no-output" });
+          try {
+            if (window.localStorage.getItem(NO_OUTPUT_SEEN_KEY) !== "1") {
+              window.localStorage.setItem(NO_OUTPUT_SEEN_KEY, "1");
+              setEnvWarning("no-output");
+            }
+          } catch {
+            setEnvWarning("no-output");
+          }
+          return;
+        }
+
+        if (play.ok) {
+          setUnlockStatus({ kind: "ok" });
+          return;
+        }
+        setUnlockStatus({ kind: "fail", reason: play.reason ?? "play-fail" });
+      } finally {
+        unlockingRef.current = false;
       }
-      // Empty audiooutput list ⇒ VM/desktop has nowhere to route sound.
-      // Still start engines for when the user opens a published preview locally.
-      if (!probe.hasOutput) {
-        reportStatus({ kind: "fail", reason: "no-output" });
-        return;
-      }
-      if (play.ok) {
-        reportStatus({ kind: "ok" });
-        return;
-      }
-      reportStatus({ kind: "fail", reason: play.reason ?? "play-fail" });
     })();
-  }, [playIfAllowed, reportStatus]);
+  }, [playIfAllowed]);
 
   const enableSound = useCallback(() => {
     writeBgmMuted(false);
@@ -342,28 +266,21 @@ export function BgmProvider({ children }: { children: ReactNode }) {
     setBgmVolumeState(2);
     setSfxVolumeState(2);
     applySfxMasterGain(2);
-    chirpedRef.current = false; // allow fresh blast
+    unlockingRef.current = false;
     unlock();
   }, [unlock]);
 
-  // Any pointer/key on document — including letterbox outside phone frame.
+  // First gesture anywhere in the app unlocks audio — no UI.
   useEffect(() => {
     const onGesture = () => unlock();
     const opts: AddEventListenerOptions = { capture: true };
     window.addEventListener("pointerdown", onGesture, opts);
     window.addEventListener("touchstart", onGesture, opts);
     window.addEventListener("keydown", onGesture, opts);
-    document.addEventListener("pointerdown", onGesture, opts);
-    document.documentElement.addEventListener("pointerdown", onGesture, opts);
-    const shell = document.querySelector("[data-phone-shell]");
-    shell?.addEventListener("pointerdown", onGesture, opts);
     return () => {
       window.removeEventListener("pointerdown", onGesture, true);
       window.removeEventListener("touchstart", onGesture, true);
       window.removeEventListener("keydown", onGesture, true);
-      document.removeEventListener("pointerdown", onGesture, true);
-      document.documentElement.removeEventListener("pointerdown", onGesture, true);
-      shell?.removeEventListener("pointerdown", onGesture, true);
     };
   }, [unlock]);
 
@@ -386,7 +303,7 @@ export function BgmProvider({ children }: { children: ReactNode }) {
     if (!unlockedRef.current && !unlocked) return;
     if (muted) {
       audioRef.current?.pause();
-      droneRef.current?.stop();
+      stopAmbientBed();
     } else {
       void playIfAllowed();
     }
@@ -398,11 +315,11 @@ export function BgmProvider({ children }: { children: ReactNode }) {
       mutedRef.current = next;
       setMutedState(next);
       if (!next) {
-        chirpedRef.current = false;
+        unlockingRef.current = false;
         unlock();
       } else {
         audioRef.current?.pause();
-        droneRef.current?.stop();
+        stopAmbientBed();
       }
     },
     [unlock]
@@ -431,7 +348,6 @@ export function BgmProvider({ children }: { children: ReactNode }) {
     setSfxVolumeState(level);
     unlockGameAudio();
     applySfxMasterGain(level);
-    playUnlockBlast();
   }, []);
 
   const setIntensity = useCallback(
@@ -460,6 +376,8 @@ export function BgmProvider({ children }: { children: ReactNode }) {
       unlock,
       enableSound,
       unlockStatus,
+      envWarning,
+      clearEnvWarning,
       started,
     }),
     [
@@ -476,21 +394,14 @@ export function BgmProvider({ children }: { children: ReactNode }) {
       unlock,
       enableSound,
       unlockStatus,
+      envWarning,
+      clearEnvWarning,
       started,
     ]
   );
 
   return (
-    <BgmContext.Provider value={value}>
-      <AudioStatusBanner
-        status={unlockStatus}
-        started={started}
-        muted={muted}
-        sfxMuted={sfxMuted}
-        onEnable={enableSound}
-      />
-      {children}
-    </BgmContext.Provider>
+    <BgmContext.Provider value={value}>{children}</BgmContext.Provider>
   );
 }
 

@@ -646,6 +646,22 @@ export default function HomePage() {
               </button>
             )}
 
+            {bgm.envWarning === "no-output" ? (
+              <p
+                role="status"
+                className="mt-3 text-xs text-[color:var(--ink)]/75"
+              >
+                {t("audioEnvNoOutputOnce")}
+                <button
+                  type="button"
+                  className="ml-2 underline"
+                  onClick={() => bgm.clearEnvWarning()}
+                >
+                  OK
+                </button>
+              </p>
+            ) : null}
+
             <div className="mt-5">
               <p className="text-[11px] uppercase tracking-[0.16em] text-[color:var(--ink)]">
                 {t("homeSettingsBgm")}
