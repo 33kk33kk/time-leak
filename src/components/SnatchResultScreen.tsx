@@ -288,13 +288,6 @@ export function SnatchResultScreen({
         ? t("snatchOutcomeLoseTitle")
         : t("snatchOutcomeDrawTitle");
 
-  const afterglowCopy =
-    outcome === "win"
-      ? t("snatchAfterglowWin")
-      : outcome === "lose"
-        ? t("snatchAfterglowLose")
-        : t("snatchAfterglowDraw");
-
   const subtitle =
     outcome === "win"
       ? null
@@ -426,10 +419,6 @@ export function SnatchResultScreen({
         <p className="mt-2 font-mono text-sm tabular-nums text-[color:var(--ink)]/85">
           {t("snatchLifeNow")}{" "}
           {formatCountdownClock(Math.max(0, remainingTimeT * 1000))}
-        </p>
-
-        <p className="mt-4 text-[14px] font-semibold leading-snug text-[color:var(--accent)]">
-          {afterglowCopy}
         </p>
 
         <button
