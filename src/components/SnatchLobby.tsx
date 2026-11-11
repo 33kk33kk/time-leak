@@ -1008,11 +1008,6 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
   const blocked = session.isDead || !session.canAffordStake;
   const entryNeed = stakeT + (vipPrefOn ? VIP_ENTRY_FEE_T : 0);
   const shortfall = Math.max(0, entryNeed - session.remainingTimeT);
-  const previewWin = lifePayoutT("a", stakeT, 100, 0, 3, 1, {
-    stakeA: stakeT,
-    stakeB: stakeT,
-    winPayoutMult: 1,
-  });
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-1.5 overflow-hidden">
@@ -1071,11 +1066,6 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         <p className="relative mt-1 text-[11px] leading-snug text-[color:var(--fog)]">
           {t("snatchAutoStakeHint", {
             pct: Math.round(SNATCH_STAKE_LIFE_RATIO * 100),
-          })}
-        </p>
-        <p className="relative mt-1 font-mono text-[10px] tabular-nums text-[color:var(--muted)]">
-          {t("snatchHousePayoutHint", {
-            win: formatDurationSeconds(previewWin.toA, locale),
           })}
         </p>
       </section>
