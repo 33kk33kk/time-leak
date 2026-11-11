@@ -284,7 +284,7 @@ export type BotCommitOpts = {
 };
 
 /** Per-turn commit deadline (player must lock or auto-commit). */
-export const COMMIT_TURN_MS = 18_000 as const;
+export const COMMIT_TURN_MS = 20_000 as const;
 
 /**
  * Silent bot commit from the offline self-play Q policy.

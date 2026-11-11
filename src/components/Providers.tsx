@@ -7,6 +7,7 @@ import { BgmProvider } from "@/components/BgmProvider";
 import { AppChrome } from "@/components/AppChrome";
 import { PhoneShell } from "@/components/PhoneShell";
 import { UsernameGate } from "@/components/UsernameGate";
+import { LaunchSplash } from "@/components/LaunchSplash";
 
 export function Providers({ children }: { children: ReactNode }) {
   return (
@@ -14,9 +15,11 @@ export function Providers({ children }: { children: ReactNode }) {
       <LifeProvider>
         <BgmProvider>
           <PhoneShell>
-            <UsernameGate>
-              <AppChrome>{children}</AppChrome>
-            </UsernameGate>
+            <LaunchSplash>
+              <UsernameGate>
+                <AppChrome>{children}</AppChrome>
+              </UsernameGate>
+            </LaunchSplash>
           </PhoneShell>
         </BgmProvider>
       </LifeProvider>
