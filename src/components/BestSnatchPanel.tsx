@@ -9,6 +9,8 @@ import {
   setBestSnatchPublic,
   type BestSnatchEntry,
 } from "@/lib/bestSnatch";
+import { BestSnatchReplay } from "@/components/BestSnatchReplay";
+import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
 
 export type BestSnatchPanelProps = {
   entries: BestSnatchEntry[];
@@ -57,7 +59,11 @@ export function BestSnatchPanel({ entries, onChange }: BestSnatchPanelProps) {
                 </p>
                 <button
                   type="button"
-                  onClick={() => setReplay(e)}
+                  onClick={() => {
+                    unlockGameAudio();
+                    playGameSfx("uiSoft");
+                    setReplay(e);
+                  }}
                   className="min-h-8 border border-[color:var(--accent)] px-2 text-[11px] font-bold text-[color:var(--accent)]"
                 >
                   {t("homeBestSnatchReplay")}
@@ -66,6 +72,9 @@ export function BestSnatchPanel({ entries, onChange }: BestSnatchPanelProps) {
               <p className="mt-0.5 font-mono text-[10px] text-[color:var(--ink)]/80">
                 {formatDurationSeconds(e.stakeT, locale)} · {e.winsYou}–
                 {e.winsOpp}
+                {e.rounds.length > 0
+                  ? ` · ${e.rounds.length}${t("bestReplayRoundsShort")}`
+                  : ""}
               </p>
               <button
                 type="button"
@@ -85,64 +94,7 @@ export function BestSnatchPanel({ entries, onChange }: BestSnatchPanelProps) {
       )}
 
       {replay ? (
-        <div
-          className="fixed inset-0 z-[75] flex items-end justify-center"
-          role="dialog"
-          aria-modal="true"
-        >
-          <button
-            type="button"
-            className="absolute inset-0 bg-black/55"
-            aria-label="close"
-            onClick={() => setReplay(null)}
-          />
-          <div className="relative z-[1] w-full max-w-[390px] border-t border-[color:var(--line)] bg-[color:var(--surface-strong)] px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-4">
-            <p className="font-display text-2xl text-[color:var(--ink)]">
-              {t("homeBestSnatchReplay")}
-            </p>
-            <p className="mt-1 font-mono text-sm text-[color:var(--accent)]">
-              {formatDurationSeconds(replay.deltaT, locale, { signed: true })} ·
-              stake {formatDurationSeconds(replay.stakeT, locale)}
-            </p>
-            <ol className="mt-3 max-h-56 space-y-1 overflow-y-auto">
-              {replay.rounds.map((r) => (
-                <li
-                  key={r.round}
-                  className="flex justify-between border border-[color:var(--line)] px-2 py-1.5 font-mono text-[12px] text-[color:var(--ink)]"
-                >
-                  <span>R{r.round}</span>
-                  <span>
-                    {r.commitYou} vs {r.commitOpp}
-                  </span>
-                  <span
-                    className={
-                      r.result === "win"
-                        ? "text-[color:var(--gain)]"
-                        : r.result === "lose"
-                          ? "text-[color:var(--danger)]"
-                          : "text-[color:var(--ink)]"
-                    }
-                  >
-                    {r.result}
-                  </span>
-                </li>
-              ))}
-              {replay.rounds.length === 0 ? (
-                <li className="text-[12px] text-[color:var(--ink)]">
-                  {replay.winsYou}–{replay.winsOpp} · bank {replay.bankYou}/
-                  {replay.bankOpp}
-                </li>
-              ) : null}
-            </ol>
-            <button
-              type="button"
-              onClick={() => setReplay(null)}
-              className="btn-primary mt-4 min-h-11 w-full"
-            >
-              OK
-            </button>
-          </div>
-        </div>
+        <BestSnatchReplay entry={replay} onClose={() => setReplay(null)} />
       ) : null}
     </section>
   );

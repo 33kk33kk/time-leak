@@ -41,6 +41,7 @@ import {
   readProfile,
 } from "@/lib/playerProfile";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
+import type { BestSnatchRound } from "@/lib/bestSnatch";
 
 const STAKE_PRESET_KEYS = [
   "snatchStakePreset10",
@@ -104,6 +105,7 @@ type Phase =
       winsOpp: number;
       bankYou: number;
       bankOpp: number;
+      rounds: BestSnatchRound[];
     };
 
 function authHeaders(
@@ -623,6 +625,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
       bankKept?: number;
       insuranceRefundT?: number;
       remainingTimeT?: number;
+      rounds?: BestSnatchRound[];
     }) => {
       // Compute outside setState — Strict Mode double-invokes updaters and
       // previously cleared insuranceArmedRef before the kept update ran.
@@ -735,6 +738,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         winsOpp,
         bankYou,
         bankOpp,
+        rounds: Array.isArray(info.rounds) ? info.rounds : [],
       });
     },
     [life]
@@ -779,6 +783,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         winsOpp={phase.winsOpp}
         bankYou={phase.bankYou}
         bankOpp={phase.bankOpp}
+        rounds={phase.rounds}
         insuranceRefundT={phase.insuranceRefundT}
         onContinue={() => void loadSession()}
         onReturnLobby={() => void loadSession()}

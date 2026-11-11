@@ -12,7 +12,10 @@ import {
 import { springSoft, stampIn } from "@/lib/motion";
 import { bankPct } from "@/lib/timeSnatchRules";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
-import { saveBestSnatch } from "@/lib/bestSnatch";
+import {
+  saveBestSnatch,
+  type BestSnatchRound,
+} from "@/lib/bestSnatch";
 
 export type SnatchResultScreenProps = {
   outcome: "win" | "lose" | "draw";
@@ -27,6 +30,7 @@ export type SnatchResultScreenProps = {
   winsOpp: number;
   bankYou: number;
   bankOpp: number;
+  rounds?: BestSnatchRound[];
   insuranceRefundT?: number;
   onContinue: () => void;
   onReturnLobby: () => void;
@@ -81,6 +85,7 @@ export function SnatchResultScreen({
   winsOpp,
   bankYou,
   bankOpp,
+  rounds = [],
   insuranceRefundT,
   onContinue,
   onReturnLobby,
@@ -357,7 +362,9 @@ export function SnatchResultScreen({
               winsOpp,
               bankYou,
               bankOpp,
-              rounds: [],
+              rounds,
+              baseVictory,
+              bankBonus,
               isPublic: false,
             });
             unlockGameAudio();

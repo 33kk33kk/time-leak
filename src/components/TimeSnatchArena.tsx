@@ -20,6 +20,7 @@ import { formatDurationSeconds } from "@/lib/formatDuration";
 import { lossInsuranceRefundT } from "@/lib/inventory";
 import { springSoft, stampIn } from "@/lib/motion";
 import { playSnatchSfx, unlockSnatchSfx } from "@/lib/snatchSfx";
+import type { BestSnatchRound } from "@/lib/bestSnatch";
 
 export type TimeSnatchArenaProps = {
   match: SnatchMatchRow;
@@ -47,6 +48,7 @@ export type TimeSnatchArenaProps = {
     bankKept: number;
     insuranceRefundT?: number;
     remainingTimeT?: number;
+    rounds: BestSnatchRound[];
   }) => void;
 };
 
@@ -191,6 +193,8 @@ export function TimeSnatchArena({
   const onSettledRef = useRef(onSettled);
   onSettledRef.current = onSettled;
   const cinemaLock = useRef(false);
+  /** Round timeline for Best Snatch replay. */
+  const roundLogRef = useRef<BestSnatchRound[]>([]);
 
   const myBank = seat === "a" ? match.bankA : match.bankB;
   const oppBank = seat === "a" ? match.bankB : match.bankA;
@@ -343,6 +347,37 @@ export function TimeSnatchArena({
       const youWinRound =
         (seat === "a" && payload.result === "a_wins") ||
         (seat === "b" && payload.result === "b_wins");
+      const roundResult: BestSnatchRound["result"] =
+        payload.result === "tie"
+          ? "tie"
+          : youWinRound
+            ? "win"
+            : "lose";
+      const commitYou =
+        seat === "a" ? payload.commitA : payload.commitB;
+      const commitOpp =
+        seat === "a" ? payload.commitB : payload.commitA;
+      const winsYouAfter =
+        seat === "a" ? payload.after.winsA : payload.after.winsB;
+      const winsOppAfter =
+        seat === "a" ? payload.after.winsB : payload.after.winsA;
+      const bankYouAfter =
+        seat === "a" ? payload.after.bankA : payload.after.bankB;
+      const bankOppAfter =
+        seat === "a" ? payload.after.bankB : payload.after.bankA;
+      roundLogRef.current = [
+        ...roundLogRef.current,
+        {
+          round: roundLogRef.current.length + 1,
+          commitYou,
+          commitOpp,
+          result: roundResult,
+          bankYouAfter,
+          bankOppAfter,
+          winsYouAfter,
+          winsOppAfter,
+        },
+      ];
       if (payload.result === "tie") playSnatchSfx("tie");
       else if (youWinRound) playSnatchSfx("winRound");
       else playSnatchSfx("loseRound");
@@ -442,6 +477,7 @@ export function TimeSnatchArena({
             insuranceRefundT:
               insuranceRefundT > 0 ? insuranceRefundT : undefined,
             remainingTimeT: json.remainingTimeT,
+            rounds: [...roundLogRef.current],
           });
         }
       } catch {
