@@ -4,12 +4,14 @@ import { usePathname } from "next/navigation";
 import { HomeScreen } from "@/components/HomeScreen";
 import { InvestPanel } from "@/components/InvestPanel";
 import { SnatchLobby } from "@/components/SnatchLobby";
+import { TerritoryPanel } from "@/components/TerritoryPanel";
 
-export type MainTabId = "home" | "snatch" | "invest";
+export type MainTabId = "home" | "snatch" | "invest" | "territory";
 
 export function tabFromPath(pathname: string): MainTabId {
   if (pathname.startsWith("/snatch")) return "snatch";
   if (pathname.startsWith("/invest")) return "invest";
+  if (pathname.startsWith("/territory")) return "territory";
   return "home";
 }
 
@@ -71,6 +73,18 @@ export function MainTabs() {
         {/* overflow-hidden host — list scrolls inside InvestPanel; detail fits viewport. */}
         <div className="relative flex min-h-0 flex-1 flex-col px-3 pb-2 pt-2 sm:px-4">
           <InvestPanel active={tab === "invest"} />
+        </div>
+      </div>
+
+      <div
+        className={paneClass(tab === "territory", "hidden")}
+        aria-hidden={tab !== "territory"}
+        inert={tab !== "territory" ? true : undefined}
+        data-main-tab="territory"
+        data-tab-active={tab === "territory" ? "1" : "0"}
+      >
+        <div className="relative flex min-h-0 flex-1 flex-col px-3 pb-2 pt-2 sm:px-4">
+          <TerritoryPanel active={tab === "territory"} />
         </div>
       </div>
     </div>

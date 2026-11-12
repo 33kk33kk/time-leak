@@ -53,6 +53,7 @@ export function AppChrome({ children: _children }: { children: React.ReactNode }
     { href: "/", label: t("navHome") },
     { href: "/snatch", label: t("navSnatch") },
     { href: "/invest", label: t("navInvest") },
+    { href: "/territory", label: t("navTerritory") },
   ] as const;
 
   return (
@@ -102,7 +103,7 @@ export function AppChrome({ children: _children }: { children: React.ReactNode }
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
         aria-label="Primary"
       >
-        <div className="mx-auto grid w-full grid-cols-3 gap-1 px-2 py-1.5">
+        <div className="mx-auto grid w-full grid-cols-4 gap-1 px-1.5 py-1.5">
           {links.map((link) => {
             const active =
               link.href === "/"
@@ -121,10 +122,10 @@ export function AppChrome({ children: _children }: { children: React.ReactNode }
                   // inside SnatchLobby.
                   emitTabReset(tabFromHref(link.href));
                 }}
-                className={`relative flex min-h-11 items-center justify-center px-1 text-center text-[13px] font-semibold tracking-wide transition ${
+                className={`relative flex min-h-11 items-center justify-center px-0.5 text-center text-[12px] font-semibold tracking-wide transition sm:text-[13px] ${
                   active
                     ? "text-[color:var(--death-ink)]"
-                    : "text-[color:var(--ink)]/80 active:text-[color:var(--ink)]"
+                    : "text-[color:var(--ink)] active:text-[color:var(--ink)]"
                 }`}
               >
                 <span

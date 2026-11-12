@@ -1,0 +1,634 @@
+/**
+ * Territory + faction mock store (localStorage).
+ * First-request-wins races are serialized on the main thread.
+ */
+
+import {
+  BASE_PRICE_T,
+  FACTION_COLORS,
+  FACTION_MAX_MEMBERS,
+  FACTION_NAME_MAX,
+  FACTION_NAME_MIN,
+  FOOTHOLD_POOL_TARGET,
+  INCOME_INTERVAL_MS,
+  INCOME_RATE,
+  RAID_FACTOR,
+  SEASON_MS,
+  TERRITORY_PLAYER_KEY,
+  TERRITORY_STORAGE_KEY,
+} from "./constants";
+import {
+  axialNeighbors,
+  buildEmptyHexField,
+  hexId,
+  isInBounds,
+} from "./hexGrid";
+import type {
+  BuyRaidResult,
+  Faction,
+  FactionCreateResult,
+  FactionJoinResult,
+  HexCell,
+  HexId,
+  SeasonArchive,
+  TerritoryState,
+} from "./types";
+
+type Listener = () => void;
+
+const listeners = new Set<Listener>();
+
+let state: TerritoryState | null = null;
+let playerIdCache: string | null = null;
+/** Bumped on every persist so useSyncExternalStore sees a new snapshot. */
+let revision = 0;
+
+function emit(): void {
+  revision += 1;
+  listeners.forEach((l) => l());
+}
+
+function readJson(key: string): unknown {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw == null) return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function writeJson(key: string, value: unknown): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* quota */
+  }
+}
+
+function uid(prefix: string): string {
+  return `${prefix}_${Math.random().toString(36).slice(2, 10)}_${Date.now().toString(36)}`;
+}
+
+export function getTerritoryPlayerId(): string {
+  if (typeof window === "undefined") return "ssr";
+  if (playerIdCache) return playerIdCache;
+  const existing = window.localStorage.getItem(TERRITORY_PLAYER_KEY);
+  if (existing && existing.length > 4) {
+    playerIdCache = existing;
+    return existing;
+  }
+  const id = uid("p");
+  window.localStorage.setItem(TERRITORY_PLAYER_KEY, id);
+  playerIdCache = id;
+  return id;
+}
+
+function emptySeason(index: number, now: number): TerritoryState["season"] {
+  return {
+    id: uid("season"),
+    index,
+    startedAtMs: now,
+    endsAtMs: now + SEASON_MS,
+    archives: [],
+  };
+}
+
+function freshState(now = Date.now()): TerritoryState {
+  const hexes = buildEmptyHexField();
+  seedFootholdPool(hexes, FOOTHOLD_POOL_TARGET, now);
+  return {
+    version: 1,
+    season: emptySeason(1, now),
+    hexes,
+    factions: {},
+    membership: {},
+    createdFactionOnce: {},
+    incomePaidT: {},
+    buyerHexCount: {},
+  };
+}
+
+function isValidState(raw: unknown): raw is TerritoryState {
+  if (!raw || typeof raw !== "object") return false;
+  const o = raw as TerritoryState;
+  return o.version === 1 && o.hexes != null && o.season != null;
+}
+
+function loadState(): TerritoryState {
+  const raw = readJson(TERRITORY_STORAGE_KEY);
+  if (isValidState(raw)) return raw;
+  const next = freshState();
+  writeJson(TERRITORY_STORAGE_KEY, next);
+  return next;
+}
+
+function persist(): void {
+  if (!state) return;
+  writeJson(TERRITORY_STORAGE_KEY, state);
+  emit();
+}
+
+export function ensureTerritoryState(): TerritoryState {
+  if (!state) state = loadState();
+  return state;
+}
+
+export function getTerritoryState(): TerritoryState {
+  return ensureTerritoryState();
+}
+
+/** Stable snapshot identity for React — includes revision. */
+export function getTerritorySnapshot(): {
+  state: TerritoryState;
+  revision: number;
+} {
+  return { state: ensureTerritoryState(), revision };
+}
+
+export function getTerritoryRevision(): number {
+  ensureTerritoryState();
+  return revision;
+}
+
+export function subscribeTerritory(listener: Listener): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+function shuffleInPlace<T>(arr: T[], seed: number): T[] {
+  let s = seed >>> 0;
+  for (let i = arr.length - 1; i > 0; i--) {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    const j = s % (i + 1);
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function countFootholdReserved(hexes: Record<HexId, HexCell>): number {
+  let n = 0;
+  for (const h of Object.values(hexes)) {
+    if (h.footholdReserved && !h.ownerFactionId) n += 1;
+  }
+  return n;
+}
+
+/** Pick empty unowned non-reserved tiles for the foothold pool. */
+export function seedFootholdPool(
+  hexes: Record<HexId, HexCell>,
+  target: number,
+  seed = Date.now()
+): void {
+  const need = Math.max(0, target - countFootholdReserved(hexes));
+  if (need <= 0) return;
+  const candidates = Object.values(hexes).filter(
+    (h) => !h.ownerFactionId && !h.footholdReserved
+  );
+  shuffleInPlace(candidates, seed);
+  for (let i = 0; i < need && i < candidates.length; i++) {
+    candidates[i].footholdReserved = true;
+  }
+}
+
+function refillFootholdPool(s: TerritoryState): void {
+  seedFootholdPool(s.hexes, FOOTHOLD_POOL_TARGET, Date.now());
+}
+
+export function publicPriceT(hex: HexCell): number {
+  if (!hex.ownerFactionId) return BASE_PRICE_T;
+  return Math.ceil(hex.purchasePriceT * Math.pow(RAID_FACTOR, 1));
+  // Equivalent: prior × 1.2 for next raid; raidCount tracks claims.
+}
+
+/** Display / next action cost. Empty = base; owned = prior × 1.2. */
+export function nextClaimCostT(hex: HexCell): number {
+  if (!hex.ownerFactionId) return BASE_PRICE_T;
+  // Compounded each raid: base path is purchasePriceT × 1.2 (prior is last paid).
+  return Math.ceil(hex.purchasePriceT * RAID_FACTOR);
+}
+
+export function playerFactionId(
+  s: TerritoryState,
+  playerId: string
+): string | null {
+  return s.membership[playerId] ?? null;
+}
+
+export function playerOwnedHexCount(
+  s: TerritoryState,
+  playerId: string
+): number {
+  let n = 0;
+  const fid = playerFactionId(s, playerId);
+  if (!fid) return 0;
+  for (const h of Object.values(s.hexes)) {
+    if (h.ownerFactionId === fid && h.buyerPlayerId === playerId) n += 1;
+  }
+  return n;
+}
+
+export function factionHexCount(s: TerritoryState, factionId: string): number {
+  let n = 0;
+  for (const h of Object.values(s.hexes)) {
+    if (h.ownerFactionId === factionId) n += 1;
+  }
+  return n;
+}
+
+export function factionHasFoothold(
+  s: TerritoryState,
+  factionId: string
+): boolean {
+  return factionHexCount(s, factionId) > 0;
+}
+
+export function isAdjacentToFaction(
+  s: TerritoryState,
+  hex: HexCell,
+  factionId: string
+): boolean {
+  for (const n of axialNeighbors(hex.q, hex.r)) {
+    if (!isInBounds(n.q, n.r)) continue;
+    const cell = s.hexes[hexId(n.q, n.r)];
+    if (cell?.ownerFactionId === factionId) return true;
+  }
+  return false;
+}
+
+function recomputeBuyerCounts(s: TerritoryState): void {
+  const next: Record<string, number> = {};
+  for (const h of Object.values(s.hexes)) {
+    if (h.ownerFactionId && h.buyerPlayerId) {
+      next[h.buyerPlayerId] = (next[h.buyerPlayerId] ?? 0) + 1;
+    }
+  }
+  s.buyerHexCount = next;
+}
+
+export function contributionPct(
+  s: TerritoryState,
+  playerId: string,
+  factionId: string
+): number {
+  const total = factionHexCount(s, factionId);
+  if (total <= 0) return 0;
+  let mine = 0;
+  for (const h of Object.values(s.hexes)) {
+    if (h.ownerFactionId === factionId && h.buyerPlayerId === playerId) {
+      mine += 1;
+    }
+  }
+  return Math.round((mine / total) * 1000) / 10;
+}
+
+export function areaRanking(
+  s: TerritoryState
+): { factionId: string; name: string; color: string; hexes: number }[] {
+  const rows = Object.values(s.factions).map((f) => ({
+    factionId: f.id,
+    name: f.name,
+    color: f.color,
+    hexes: factionHexCount(s, f.id),
+  }));
+  rows.sort((a, b) => b.hexes - a.hexes || a.name.localeCompare(b.name));
+  return rows;
+}
+
+function normalizeFactionName(raw: string): string {
+  return raw
+    .normalize("NFKC")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function createFaction(args: {
+  playerId: string;
+  name: string;
+  joinMode: "open" | "application";
+}): FactionCreateResult {
+  const s = ensureTerritoryState();
+  if (playerFactionId(s, args.playerId)) {
+    return { ok: false, reason: "already_in_faction" };
+  }
+  if (s.createdFactionOnce[args.playerId]) {
+    return { ok: false, reason: "already_created" };
+  }
+  const name = normalizeFactionName(args.name);
+  if (name.length < FACTION_NAME_MIN || name.length > FACTION_NAME_MAX) {
+    return { ok: false, reason: "name_invalid" };
+  }
+  for (const f of Object.values(s.factions)) {
+    if (f.name.toLowerCase() === name.toLowerCase()) {
+      return { ok: false, reason: "name_taken" };
+    }
+  }
+  const used = new Set(Object.values(s.factions).map((f) => f.color));
+  const color =
+    FACTION_COLORS.find((c) => !used.has(c)) ??
+    FACTION_COLORS[Object.keys(s.factions).length % FACTION_COLORS.length];
+  const faction: Faction = {
+    id: uid("fac"),
+    name,
+    leaderId: args.playerId,
+    joinMode: args.joinMode,
+    memberIds: [args.playerId],
+    color,
+    applications: [],
+    createdAtMs: Date.now(),
+  };
+  s.factions[faction.id] = faction;
+  s.membership[args.playerId] = faction.id;
+  s.createdFactionOnce[args.playerId] = true;
+  persist();
+  return { ok: true, factionId: faction.id };
+}
+
+export function requestJoinFaction(args: {
+  playerId: string;
+  displayName: string;
+  factionId: string;
+}): FactionJoinResult {
+  const s = ensureTerritoryState();
+  if (playerFactionId(s, args.playerId)) {
+    return { ok: false, reason: "already_in_faction" };
+  }
+  const f = s.factions[args.factionId];
+  if (!f) return { ok: false, reason: "not_found" };
+  if (f.memberIds.includes(args.playerId)) {
+    return { ok: false, reason: "already_member" };
+  }
+  if (f.memberIds.length >= FACTION_MAX_MEMBERS) {
+    return { ok: false, reason: "full" };
+  }
+  if (f.joinMode === "open") {
+    f.memberIds.push(args.playerId);
+    s.membership[args.playerId] = f.id;
+    persist();
+    return { ok: true, status: "joined" };
+  }
+  if (f.applications.some((a) => a.playerId === args.playerId)) {
+    return { ok: false, reason: "already_applied" };
+  }
+  f.applications.push({
+    playerId: args.playerId,
+    displayName: args.displayName,
+    atMs: Date.now(),
+  });
+  persist();
+  return { ok: true, status: "applied" };
+}
+
+export function resolveApplication(args: {
+  leaderId: string;
+  factionId: string;
+  applicantId: string;
+  accept: boolean;
+}): { ok: boolean; reason?: string } {
+  const s = ensureTerritoryState();
+  const f = s.factions[args.factionId];
+  if (!f || f.leaderId !== args.leaderId) {
+    return { ok: false, reason: "not_leader" };
+  }
+  const idx = f.applications.findIndex((a) => a.playerId === args.applicantId);
+  if (idx < 0) return { ok: false, reason: "not_found" };
+  f.applications.splice(idx, 1);
+  if (args.accept) {
+    if (playerFactionId(s, args.applicantId)) {
+      persist();
+      return { ok: false, reason: "already_in_faction" };
+    }
+    if (f.memberIds.length >= FACTION_MAX_MEMBERS) {
+      persist();
+      return { ok: false, reason: "full" };
+    }
+    f.memberIds.push(args.applicantId);
+    s.membership[args.applicantId] = f.id;
+  }
+  persist();
+  return { ok: true };
+}
+
+export function updateFactionSettings(args: {
+  leaderId: string;
+  factionId: string;
+  joinMode?: "open" | "application";
+  name?: string;
+}): { ok: boolean; reason?: string } {
+  const s = ensureTerritoryState();
+  const f = s.factions[args.factionId];
+  if (!f || f.leaderId !== args.leaderId) {
+    return { ok: false, reason: "not_leader" };
+  }
+  if (args.joinMode) f.joinMode = args.joinMode;
+  if (args.name != null) {
+    const name = normalizeFactionName(args.name);
+    if (name.length < FACTION_NAME_MIN || name.length > FACTION_NAME_MAX) {
+      return { ok: false, reason: "name_invalid" };
+    }
+    for (const other of Object.values(s.factions)) {
+      if (
+        other.id !== f.id &&
+        other.name.toLowerCase() === name.toLowerCase()
+      ) {
+        return { ok: false, reason: "name_taken" };
+      }
+    }
+    f.name = name;
+  }
+  persist();
+  return { ok: true };
+}
+
+/**
+ * Buy empty or raid owned hex. First caller wins (sync).
+ * Land title → faction; cost → personal life (caller applies adjustLife).
+ */
+export function claimHex(args: {
+  playerId: string;
+  hexId: HexId;
+  remainingLifeT: number;
+  /** After wipe / early: only foothold reserved if `footholdOnlyField`. */
+  footholdOnlyField?: boolean;
+}): BuyRaidResult {
+  const s = ensureTerritoryState();
+  const hex = s.hexes[args.hexId];
+  if (!hex) return { ok: false, reason: "not_found" };
+
+  const fid = playerFactionId(s, args.playerId);
+  if (!fid) return { ok: false, reason: "no_faction" };
+
+  const hasLand = factionHasFoothold(s, fid);
+  const empty = !hex.ownerFactionId;
+  const footholdOnly =
+    args.footholdOnlyField ?? isFootholdOnlyField(s);
+
+  if (empty) {
+    if (!hasLand) {
+      // Wipe / all-empty season: foothold-reserved only. Else first buy = any empty.
+      if (footholdOnly && !hex.footholdReserved) {
+        return { ok: false, reason: "need_foothold" };
+      }
+    } else {
+      if (hex.footholdReserved) return { ok: false, reason: "foothold_only" };
+      if (!isAdjacentToFaction(s, hex, fid)) {
+        return { ok: false, reason: "not_adjacent" };
+      }
+    }
+  } else {
+    if (hex.ownerFactionId === fid) return { ok: false, reason: "owned_by_self" };
+    if (!hasLand) return { ok: false, reason: "need_foothold" };
+    if (!isAdjacentToFaction(s, hex, fid)) {
+      return { ok: false, reason: "not_adjacent" };
+    }
+  }
+
+  const costT = nextClaimCostT(hex);
+  if (args.remainingLifeT < costT) {
+    return { ok: false, reason: "insufficient_life" };
+  }
+
+  // Race: re-read ownership after cost check (same tick — still first wins).
+  const live = s.hexes[args.hexId];
+  if (!live) return { ok: false, reason: "not_found" };
+  if (empty && live.ownerFactionId) return { ok: false, reason: "race_lost" };
+  if (!empty && live.ownerFactionId !== hex.ownerFactionId) {
+    return { ok: false, reason: "race_lost" };
+  }
+
+  const kind: "buy" | "raid" = empty ? "buy" : "raid";
+  const prevBuyer = live.buyerPlayerId;
+
+  live.ownerFactionId = fid;
+  live.buyerPlayerId = args.playerId;
+  live.purchasePriceT = costT;
+  live.raidCount = kind === "raid" ? live.raidCount + 1 : 0;
+  live.footholdReserved = false;
+  live.lastIncomeAtMs = Date.now();
+
+  if (prevBuyer && prevBuyer !== args.playerId) {
+    s.buyerHexCount[prevBuyer] = Math.max(
+      0,
+      (s.buyerHexCount[prevBuyer] ?? 1) - 1
+    );
+  }
+  s.buyerHexCount[args.playerId] = (s.buyerHexCount[args.playerId] ?? 0) + 1;
+
+  refillFootholdPool(s);
+  persist();
+  return { ok: true, costT, kind };
+}
+
+/**
+ * Tick personal income for hexes this player bought.
+ * Returns life seconds to credit.
+ */
+export function collectIncome(playerId: string, now = Date.now()): number {
+  const s = ensureTerritoryState();
+  let paid = 0;
+  for (const h of Object.values(s.hexes)) {
+    if (h.buyerPlayerId !== playerId || !h.ownerFactionId) continue;
+    if (h.purchasePriceT <= 0) continue;
+    const last = h.lastIncomeAtMs ?? s.season.startedAtMs;
+    let cursor = last;
+    while (cursor + INCOME_INTERVAL_MS <= now) {
+      cursor += INCOME_INTERVAL_MS;
+      paid += h.purchasePriceT * INCOME_RATE;
+    }
+    if (cursor !== last) h.lastIncomeAtMs = cursor;
+  }
+  if (paid > 0) {
+    const whole = Math.floor(paid);
+    s.incomePaidT[playerId] = (s.incomePaidT[playerId] ?? 0) + whole;
+    persist();
+    return whole;
+  }
+  return 0;
+}
+
+function archiveSeason(s: TerritoryState, now: number): SeasonArchive {
+  const ranking = areaRanking(s);
+  const top = ranking[0] && ranking[0].hexes > 0 ? ranking[0] : null;
+  const contribMap = new Map<
+    string,
+    { playerId: string; displayName: string; hexesBought: number; contribT: number }
+  >();
+  for (const h of Object.values(s.hexes)) {
+    if (!h.ownerFactionId || !h.buyerPlayerId) continue;
+    const cur = contribMap.get(h.buyerPlayerId) ?? {
+      playerId: h.buyerPlayerId,
+      displayName: h.buyerPlayerId.slice(0, 8),
+      hexesBought: 0,
+      contribT: 0,
+    };
+    cur.hexesBought += 1;
+    cur.contribT += h.purchasePriceT;
+    contribMap.set(h.buyerPlayerId, cur);
+  }
+  return {
+    seasonId: s.season.id,
+    index: s.season.index,
+    endedAtMs: now,
+    winnerFactionId: top?.factionId ?? null,
+    winnerName: top?.name ?? null,
+    hexCount: top?.hexes ?? 0,
+    contributions: [...contribMap.values()],
+  };
+}
+
+/** Reset land / income / contrib; archive prior season. */
+export function resetSeason(now = Date.now()): SeasonArchive {
+  const s = ensureTerritoryState();
+  const archive = archiveSeason(s, now);
+  const archives = [...s.season.archives, archive].slice(-12);
+  const hexes = buildEmptyHexField();
+  seedFootholdPool(hexes, FOOTHOLD_POOL_TARGET, now);
+  s.hexes = hexes;
+  s.incomePaidT = {};
+  s.buyerHexCount = {};
+  s.season = {
+    id: uid("season"),
+    index: s.season.index + 1,
+    startedAtMs: now,
+    endsAtMs: now + SEASON_MS,
+    archives,
+  };
+  // Keep factions / membership across seasons (CoC-like clan persistence).
+  persist();
+  return archive;
+}
+
+/** Auto-reset when season end elapsed (call on panel mount). */
+export function maybeAdvanceSeason(now = Date.now()): SeasonArchive | null {
+  const s = ensureTerritoryState();
+  if (now < s.season.endsAtMs) return null;
+  return resetSeason(now);
+}
+
+/** After wipe / brand-new season with no owned land: foothold-only field. */
+export function isFootholdOnlyField(s: TerritoryState): boolean {
+  for (const h of Object.values(s.hexes)) {
+    if (h.ownerFactionId) return false;
+  }
+  return true;
+}
+
+export function listFactions(s: TerritoryState): Faction[] {
+  return Object.values(s.factions).sort(
+    (a, b) => a.createdAtMs - b.createdAtMs
+  );
+}
+
+/** Dev / season stub control. */
+export function forceResetSeason(): SeasonArchive {
+  return resetSeason(Date.now());
+}
+
+export function clearTerritoryStorage(): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.removeItem(TERRITORY_STORAGE_KEY);
+  state = null;
+  emit();
+}

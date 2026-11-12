@@ -1,6 +1,6 @@
 /** Bottom-nav “reset to tab default” bus (phone keep-alive panes). */
 
-export type TabResetId = "home" | "snatch" | "invest";
+export type TabResetId = "home" | "snatch" | "invest" | "territory";
 
 export const TAB_RESET_EVENT = "time-leak:tab-reset";
 
@@ -14,5 +14,6 @@ export function emitTabReset(tab: TabResetId): void {
 export function tabFromHref(href: string): TabResetId {
   if (href.startsWith("/snatch")) return "snatch";
   if (href.startsWith("/invest")) return "invest";
+  if (href.startsWith("/territory")) return "territory";
   return "home";
 }

@@ -1,0 +1,355 @@
+"use client";
+
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { useI18n } from "@/components/I18nProvider";
+import { useLife } from "@/components/LifeProvider";
+import { HexMap } from "@/components/HexMap";
+import { FactionPanel } from "@/components/FactionPanel";
+import { formatDurationSeconds } from "@/lib/formatDuration";
+import { readProfile } from "@/lib/playerProfile";
+import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
+import { TAB_RESET_EVENT, type TabResetId } from "@/lib/tabReset";
+import {
+  BASE_PRICE_T,
+  areaRanking,
+  claimHex,
+  collectIncome,
+  ensureTerritoryState,
+  forceResetSeason,
+  getTerritoryPlayerId,
+  getTerritoryRevision,
+  isFootholdOnlyField,
+  maybeAdvanceSeason,
+  nextClaimCostT,
+  playerFactionId,
+  subscribeTerritory,
+  type HexCell,
+  type TerritoryState,
+} from "@/lib/territory";
+
+export type TerritoryPanelProps = {
+  active: boolean;
+};
+
+type SubView = "map" | "faction" | "season";
+
+function useTerritoryStore(): TerritoryState {
+  const rev = useSyncExternalStore(
+    subscribeTerritory,
+    getTerritoryRevision,
+    () => 0
+  );
+  // rev read forces resubscribe consumers to re-render after persist().
+  void rev;
+  return ensureTerritoryState();
+}
+
+export function TerritoryPanel({ active }: TerritoryPanelProps) {
+  const { t, locale } = useI18n();
+  const life = useLife();
+  const state = useTerritoryStore();
+  const [playerId, setPlayerId] = useState("local");
+  const [displayName, setDisplayName] = useState("自分");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [view, setView] = useState<SubView>("map");
+  const [toast, setToast] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+
+  const bump = useCallback(() => setTick((n) => n + 1), []);
+
+  useEffect(() => {
+    setPlayerId(getTerritoryPlayerId());
+    setDisplayName(readProfile().displayName);
+  }, []);
+
+  useEffect(() => {
+    if (!active) return;
+    maybeAdvanceSeason();
+    const paid = collectIncome(getTerritoryPlayerId());
+    if (paid > 0) {
+      life.adjustLifeSeconds(paid);
+      setToast(
+        t("territoryIncomeClaimed", {
+          amount: formatDurationSeconds(paid, locale),
+        })
+      );
+      playGameSfx("tabSwitch");
+    }
+    bump();
+  }, [active, life, t, locale, bump]);
+
+  useEffect(() => {
+    const onReset = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ tab: TabResetId }>).detail;
+      if (detail?.tab !== "territory") return;
+      setView("map");
+      setSelectedId(null);
+      setToast(null);
+    };
+    window.addEventListener(TAB_RESET_EVENT, onReset);
+    return () => window.removeEventListener(TAB_RESET_EVENT, onReset);
+  }, []);
+
+  const myFid = playerFactionId(state, playerId);
+  const selected: HexCell | null = selectedId
+    ? state.hexes[selectedId] ?? null
+    : null;
+  const ranking = useMemo(() => areaRanking(state), [state, tick]);
+  const footholdOnly = isFootholdOnlyField(state);
+
+  const seasonLeftMs = Math.max(0, state.season.endsAtMs - Date.now());
+  const seasonLeftLabel = formatDurationSeconds(
+    Math.floor(seasonLeftMs / 1000),
+    locale
+  );
+
+  const onClaim = () => {
+    if (!selected) return;
+    unlockGameAudio();
+    const remainingLifeT = Math.floor(life.remainingMs / 1000);
+    const res = claimHex({
+      playerId,
+      hexId: selected.id,
+      remainingLifeT,
+      footholdOnlyField: footholdOnly,
+    });
+    if (!res.ok) {
+      setToast(t(`territoryClaimErr_${res.reason}` as "territoryClaimErr_no_faction"));
+      playGameSfx("tabSwitch");
+      bump();
+      return;
+    }
+    life.adjustLifeSeconds(-res.costT);
+    setToast(
+      res.kind === "buy"
+        ? t("territoryBought", {
+            cost: formatDurationSeconds(res.costT, locale),
+          })
+        : t("territoryRaided", {
+            cost: formatDurationSeconds(res.costT, locale),
+          })
+    );
+    playGameSfx("tabSwitch");
+    bump();
+  };
+
+  const ownerFaction = selected?.ownerFactionId
+    ? state.factions[selected.ownerFactionId]
+    : null;
+
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+      <div className="flex shrink-0 items-center justify-between gap-2 px-0.5">
+        <h1 className="font-display text-2xl tracking-[0.1em] text-[color:var(--ink)]">
+          {t("territoryTitle")}
+        </h1>
+        <p className="text-xs font-semibold text-[color:var(--haze)]">
+          {t("territorySeason", { n: state.season.index })} · {seasonLeftLabel}
+        </p>
+      </div>
+
+      <div className="grid shrink-0 grid-cols-3 gap-1">
+        {(
+          [
+            ["map", "territoryTabMap"],
+            ["faction", "territoryTabFaction"],
+            ["season", "territoryTabSeason"],
+          ] as const
+        ).map(([id, key]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => {
+              unlockGameAudio();
+              setView(id);
+            }}
+            className={`relative min-h-10 text-xs font-bold tracking-wide ${
+              view === id
+                ? "text-[color:var(--death-ink)]"
+                : "text-[color:var(--ink)]"
+            }`}
+          >
+            <span
+              className={`absolute inset-0 ${
+                view === id
+                  ? "bg-[color:var(--accent)]"
+                  : "bg-[color:var(--surface-strong)]"
+              }`}
+            />
+            <span className="relative z-[1]">{t(key)}</span>
+          </button>
+        ))}
+      </div>
+
+      {view === "map" && (
+        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+          <div className="min-h-0 flex-1">
+            <HexMap
+              state={state}
+              selectedId={selectedId}
+              myFactionId={myFid}
+              locale={locale}
+              onSelect={setSelectedId}
+            />
+          </div>
+
+          <div className="shrink-0 border border-[color:var(--line)] bg-[color:var(--surface)] p-3">
+            {selected ? (
+              <>
+                <p className="text-xs font-bold uppercase tracking-[0.14em] text-[color:var(--accent)]">
+                  {selected.footholdReserved
+                    ? t("territoryFootholdTile")
+                    : selected.ownerFactionId
+                      ? t("territoryOwnedTile")
+                      : t("territoryEmptyTile")}
+                </p>
+                <p className="mt-1 font-semibold text-[color:var(--ink)]">
+                  {t("territoryPublicPrice")}:{" "}
+                  {formatDurationSeconds(nextClaimCostT(selected), locale)}
+                  {selected.ownerFactionId
+                    ? ` (${t("territoryRaidHint")})`
+                    : ` (${t("territoryBasePrice", {
+                        price: formatDurationSeconds(BASE_PRICE_T, locale),
+                      })})`}
+                </p>
+                <p className="mt-0.5 text-sm text-[color:var(--ink)]">
+                  {ownerFaction
+                    ? t("territoryOwner", { name: ownerFaction.name })
+                    : t("territoryUnowned")}
+                </p>
+                <button
+                  type="button"
+                  disabled={!myFid}
+                  onClick={onClaim}
+                  className="mt-2 min-h-11 w-full bg-[color:var(--accent)] text-sm font-bold text-[color:var(--death-ink)] disabled:opacity-40"
+                >
+                  {selected.ownerFactionId
+                    ? t("territoryRaidCta")
+                    : t("territoryBuyCta")}
+                </button>
+                {!myFid && (
+                  <p className="mt-1 text-xs font-semibold text-[color:var(--haze)]">
+                    {t("territoryNeedFaction")}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="text-sm font-semibold text-[color:var(--ink)]">
+                {t("territorySelectHint")}
+              </p>
+            )}
+            {toast && (
+              <p className="mt-2 text-sm font-semibold text-[color:var(--gain)]">
+                {toast}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {view === "faction" && (
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-2">
+          <FactionPanel
+            state={state}
+            playerId={playerId}
+            displayName={displayName}
+            onChanged={bump}
+          />
+        </div>
+      )}
+
+      {view === "season" && (
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-2">
+          <p className="text-sm font-semibold text-[color:var(--ink)]">
+            {t("territorySeasonLead")}
+          </p>
+          <p className="mt-1 text-xs text-[color:var(--haze)]">
+            {t("territorySeasonEnds", { when: seasonLeftLabel })}
+          </p>
+
+          <p className="mt-4 text-xs font-bold uppercase tracking-[0.14em] text-[color:var(--accent)]">
+            {t("territoryAreaRanking")}
+          </p>
+          {ranking.length === 0 ? (
+            <p className="mt-2 text-sm text-[color:var(--haze)]">
+              {t("territoryRankingEmpty")}
+            </p>
+          ) : (
+            <ol className="mt-2 flex flex-col gap-1">
+              {ranking.map((row, i) => (
+                <li
+                  key={row.factionId}
+                  className="flex items-center justify-between gap-2 border border-[color:var(--line)] bg-[color:var(--surface)] px-3 py-2 text-sm text-[color:var(--ink)]"
+                >
+                  <span className="flex min-w-0 items-center gap-2 font-semibold">
+                    <span className="tabular-nums text-[color:var(--haze)]">
+                      #{i + 1}
+                    </span>
+                    <span
+                      className="inline-block h-2.5 w-2.5 shrink-0"
+                      style={{ background: row.color }}
+                    />
+                    <span className="truncate">{row.name}</span>
+                  </span>
+                  <span className="shrink-0 tabular-nums font-bold">
+                    {row.hexes}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
+
+          <p className="mt-4 text-xs font-bold uppercase tracking-[0.14em] text-[color:var(--ink)]">
+            {t("territoryArchiveTitle")}
+          </p>
+          {state.season.archives.length === 0 ? (
+            <p className="mt-2 text-sm text-[color:var(--haze)]">
+              {t("territoryArchiveEmpty")}
+            </p>
+          ) : (
+            <ul className="mt-2 flex flex-col gap-2">
+              {[...state.season.archives].reverse().map((a) => (
+                <li
+                  key={a.seasonId}
+                  className="border border-[color:var(--line)] bg-[color:var(--surface)] px-3 py-2 text-sm text-[color:var(--ink)]"
+                >
+                  <p className="font-semibold">
+                    {t("territorySeason", { n: a.index })}
+                    {a.winnerName
+                      ? ` · ${t("territoryWinner", { name: a.winnerName, n: a.hexCount })}`
+                      : ` · ${t("territoryNoWinner")}`}
+                  </p>
+                  <p className="text-xs text-[color:var(--haze)]">
+                    {t("territoryArchiveContrib", {
+                      n: a.contributions.length,
+                    })}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <button
+            type="button"
+            className="mt-4 min-h-11 w-full bg-[color:var(--surface-strong)] text-sm font-bold text-[color:var(--ink)]"
+            onClick={() => {
+              forceResetSeason();
+              setToast(t("territorySeasonReset"));
+              bump();
+            }}
+          >
+            {t("territoryForceReset")}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default TerritoryPanel;
