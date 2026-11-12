@@ -5,7 +5,6 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 import { useLife } from "@/components/LifeProvider";
 import {
-  formatCountdownClock,
   formatDeltaSeconds,
   formatDurationSeconds,
 } from "@/lib/formatDuration";
@@ -531,11 +530,6 @@ export function SnatchResultScreen({
             })}
           </p>
         ) : null}
-
-        <p className="mt-2 font-mono text-sm tabular-nums text-[color:var(--ink)]/85">
-          {t("snatchLifeNow")}{" "}
-          {formatCountdownClock(Math.max(0, remainingTimeT * 1000))}
-        </p>
 
         <button
           type="button"

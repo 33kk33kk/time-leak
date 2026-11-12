@@ -522,20 +522,33 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
   /**
    * Single matchmaking entry: search for a human, then silently fall back
    * to a bot if none appear — never label the opponent as a bot in UI.
+   * Also used from result 「もう一回」 so rematch always shows matching wait.
    */
   const onMatchmake = async () => {
     const current = phaseRef.current;
-    if (current.kind !== "lobby") return;
+    if (current.kind !== "lobby" && current.kind !== "result") return;
     if (!burnVipIfNeeded()) return;
 
+    const prestige = readPrestigeSnapshot();
+    const lifeLeft = Math.floor(lifeRef.current.remainingTimeT);
+    const entryNeed =
+      stakeRef.current +
+      (prestige.hasVipPass && prestige.vipPref ? VIP_ENTRY_FEE_T : 0);
+    const session: SnatchSessionResponse = {
+      ...current.session,
+      remainingTimeT: lifeLeft,
+      isDead: lifeRef.current.isDead,
+      stakeT: stakeRef.current,
+      canAffordStake: !lifeRef.current.isDead && lifeLeft >= entryNeed,
+    };
+
     setFlash(null);
-    setPhase({ kind: "searching", session: current.session });
+    setPhase({ kind: "searching", session });
     setBusy(true);
 
     // Brief search beat so PvP → silent bot feels like real matchmaking.
     await new Promise((r) => setTimeout(r, 1600 + Math.floor(Math.random() * 900)));
 
-    const session = current.session;
     const stake = stakeRef.current;
 
     // Consume + arm before create/queue so the match is flagged server-side.
@@ -893,7 +906,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         endReason={phase.endReason}
         lifeDeathSide={phase.lifeDeathSide}
         preview={Boolean(phase.preview)}
-        onContinue={() => void loadSession()}
+        onContinue={() => void onMatchmake()}
         onReturnLobby={() => void loadSession()}
       />
     );
