@@ -412,6 +412,9 @@ const ja = {
   snatchAffordOk: "賭け金以上",
   snatchBlocked: "参加には残り{stake}以上の寿命と生存が必要だ。",
   snatchNeedMore: "不足分 {need}（所持 {have}／必要 {stake}）",
+  snatchLifeDeathOppRetired:
+    "相手は寿命により死亡、よってゲームをリタイアした",
+  snatchLifeDeathYouRetired: "寿命が尽きた。ゲームをリタイアした。",
   snatchMockTopUp: "デモ用に寿命を補充して参加",
   snatchMockTopUpHint: "モックのみ。ステーク分の寿命を現金に足す。",
   snatchInsurance: "敗北30%保証",
@@ -933,6 +936,9 @@ const en: Record<MessageKey, string> = {
   snatchBlocked:
     "You need at least {stake} remaining life and must not be dead to enter Time Snatch.",
   snatchNeedMore: "Short {need} (have {have} / need {stake})",
+  snatchLifeDeathOppRetired:
+    "Opponent died of life drain and retired from the match.",
+  snatchLifeDeathYouRetired: "Your life ran out. You retired from the match.",
   snatchMockTopUp: "Demo top-up life to enter",
   snatchMockTopUpHint: "Mock only. Adds one stake of cash life.",
   snatchInsurance: "30% loss cover",

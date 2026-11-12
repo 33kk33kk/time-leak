@@ -1,15 +1,25 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 import { useLife } from "@/components/LifeProvider";
 import { springSoft, stampIn } from "@/lib/motion";
+import {
+  isSnatchDeathDeferred,
+  subscribeSnatchDeathDefer,
+} from "@/lib/snatchDeathDefer";
 
 export function DeathOverlay() {
   const { t } = useI18n();
   const life = useLife();
+  const [, setDeferEpoch] = useState(0);
+
+  useEffect(() => subscribeSnatchDeathDefer(() => setDeferEpoch((n) => n + 1)), []);
 
   if (!life.ready || !life.isDead) return null;
+  // Snatch mid-match death → result first; overlay waits until lobby returns.
+  if (isSnatchDeathDeferred()) return null;
 
   return (
     <motion.div

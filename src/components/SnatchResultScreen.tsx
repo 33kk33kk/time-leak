@@ -41,6 +41,9 @@ export type SnatchResultScreenProps = {
   /** Elo before/after this match — small auto toast modal when both set. */
   ratingBefore?: number;
   ratingAfter?: number;
+  /** Mid-match life-death forfeit messaging. */
+  endReason?: "life_death";
+  lifeDeathSide?: "you" | "opp";
   /**
    * Dev/preview: play Chronos absorb without permanent life / Best economy change.
    * Chip still pulses + brief count-up, then reverts.
@@ -141,6 +144,8 @@ export function SnatchResultScreen({
   insuranceRefundT,
   ratingBefore,
   ratingAfter,
+  endReason,
+  lifeDeathSide,
   preview = false,
   onContinue,
   onReturnLobby,
@@ -374,14 +379,22 @@ export function SnatchResultScreen({
         ? t("snatchOutcomeLoseTitle")
         : t("snatchOutcomeDrawTitle");
 
+  const lifeDeathNote =
+    endReason === "life_death"
+      ? lifeDeathSide === "you"
+        ? t("snatchLifeDeathYouRetired")
+        : t("snatchLifeDeathOppRetired")
+      : null;
+
   const subtitle =
-    outcome === "win"
+    lifeDeathNote ??
+    (outcome === "win"
       ? null
       : outcome === "lose"
         ? t("snatchLose", {
             stake: formatDurationSeconds(stakeT, locale),
           })
-        : t("snatchDraw");
+        : t("snatchDraw"));
 
   const showFx =
     outcome === "win" &&

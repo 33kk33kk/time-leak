@@ -78,6 +78,14 @@ export type MockSnatchMatch = {
   /** Refund applied on settle for A (life-seconds). */
   insuranceRefundAT: number;
   insuranceRefundBT: number;
+  /**
+   * Post-lock life clocks (seconds) at match start — wall-clock drain for
+   * mid-match life-death retirement (player or bot).
+   */
+  lifeClockAT: number | null;
+  lifeClockBT: number | null;
+  /** Set when match ends because a seat's real life hit 0. */
+  lifeDeathUserId: string | null;
 };
 
 type MockSnatchGlobals = {
@@ -172,6 +180,9 @@ export function toSnatchMatchRow(m: MockSnatchMatch): SnatchMatchRow {
     winnerId: m.winnerId,
     pendingCommitA: m.pendingCommitA != null,
     pendingCommitB: m.pendingCommitB != null,
+    lifeClockAT: m.lifeClockAT ?? undefined,
+    lifeClockBT: m.lifeClockBT ?? undefined,
+    lifeDeathUserId: m.lifeDeathUserId ?? undefined,
   };
 }
 
@@ -273,6 +284,9 @@ export function createMockMatch(
     insuranceArmedB: false,
     insuranceRefundAT: 0,
     insuranceRefundBT: 0,
+    lifeClockAT: null,
+    lifeClockBT: null,
+    lifeDeathUserId: null,
   };
   matches.set(id, match);
   roomIndex.set(roomCode, id);
@@ -374,6 +388,13 @@ export function lockMockStake(
     match.endsAtMs = null;
     match.roundNumber = 1;
     Object.assign(match, freshDuelFields(), { roundNumber: 1 });
+    const balA = getMockBalance(match.playerA);
+    const balB = match.playerB
+      ? getMockBalance(match.playerB)
+      : { remainingTimeT: 0 };
+    match.lifeClockAT = Math.max(0, Math.floor(balA.remainingTimeT));
+    match.lifeClockBT = Math.max(0, Math.floor(balB.remainingTimeT));
+    match.lifeDeathUserId = null;
     // Seal bot hand for round 1 before any human commit exists.
     queueBotCommit(match);
   }
@@ -400,6 +421,31 @@ export function armMockInsurance(
   if (match.playerA === playerId) match.insuranceArmedA = Boolean(armed);
   else if (match.playerB === playerId) match.insuranceArmedB = Boolean(armed);
   else throw new Error("user is not a player in match");
+  return match;
+}
+
+/**
+ * Mid-match real-life death → forfeit. Survivor wins; retiring seat loses.
+ * Stake already locked (house-paid); settle pays normal win/loss payouts.
+ */
+export function forceMockMatchLifeDeath(
+  matchId: string,
+  deadUserId: string
+): MockSnatchMatch {
+  const match = getMockMatch(matchId);
+  if (!match) throw new Error("match not found");
+  if (match.status === "settled") return match;
+  if (match.status !== "active") {
+    throw new Error(`match cannot life-retire (status=${match.status})`);
+  }
+  const isA = match.playerA === deadUserId;
+  const isB = match.playerB === deadUserId;
+  if (!isA && !isB) throw new Error("dead user is not a player in match");
+  const survivorId = isA ? match.playerB : match.playerA;
+  if (!survivorId) throw new Error("no survivor seat");
+  match.winnerId = survivorId;
+  match.lifeDeathUserId = deadUserId;
+  setMockBalance(deadUserId, 0, true);
   return match;
 }
 

@@ -1,18 +1,21 @@
 /**
  * POST /api/snatch/settle — pay pot / refund (mock store or live RPC).
- * Body: { matchId: string }
- * Winner is derived only from persisted match HP/damage (via command RPCs).
- * Client combat / winner payloads are ignored.
+ * Body: { matchId: string, lifeDeathUserId?: string }
+ * Winner is derived from duel state, unless lifeDeathUserId forces a forfeit
+ * (mid-match real-life death → survivor wins).
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import type { SnatchSettleResponse } from "@/lib/snatchApi";
 import { SNATCH_DEMO_USER_ID } from "@/lib/snatchApi";
 import {
+  forceMockMatchLifeDeath,
   getMockBalance,
   settleMockMatch,
+  syncDemoBalanceFromClient,
   toSnatchMatchRow,
 } from "@/lib/mockSnatchStore";
+import { readMockLifeHeader } from "@/lib/mockLifeHeader";
 import {
   createUserClient,
   resolveAccessToken,
@@ -23,6 +26,8 @@ import { SNATCH_STAKE_T, type MatchOutcome } from "@/lib/timeSnatchRules";
 
 type Body = {
   matchId?: string;
+  /** When set, that seat forfeits — life hit 0 mid-match. */
+  lifeDeathUserId?: string;
 };
 
 function rowFromDb(row: Record<string, unknown>) {
@@ -62,6 +67,11 @@ export async function POST(req: NextRequest) {
 
   if (!supabaseEnvPresent()) {
     try {
+      syncDemoBalanceFromClient(readMockLifeHeader(req.headers));
+      const lifeDeathUserId = body.lifeDeathUserId?.trim() || null;
+      if (lifeDeathUserId) {
+        forceMockMatchLifeDeath(matchId, lifeDeathUserId);
+      }
       const {
         match,
         outcome,
@@ -82,6 +92,10 @@ export async function POST(req: NextRequest) {
           : SNATCH_DEMO_USER_ID === match.playerB
             ? insuranceRefundBT
             : 0;
+      const endReason =
+        match.lifeDeathUserId || lifeDeathUserId
+          ? ("life_death" as const)
+          : undefined;
       return NextResponse.json({
         mode: "mock",
         match: toSnatchMatchRow(match),
@@ -95,6 +109,9 @@ export async function POST(req: NextRequest) {
         bankBonus,
         bankKept,
         insuranceRefundT,
+        endReason,
+        lifeDeathUserId:
+          match.lifeDeathUserId || lifeDeathUserId || undefined,
       } satisfies SnatchSettleResponse);
     } catch (err) {
       return NextResponse.json(

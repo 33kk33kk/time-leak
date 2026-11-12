@@ -4,8 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useAnimation } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 import { useBgmOptional } from "@/components/BgmProvider";
+import { useLife } from "@/components/LifeProvider";
 import type { PlayerSeat } from "@/lib/timeSnatchChannel";
 import type { SnatchCommandResponse, SnatchMatchRow } from "@/lib/snatchApi";
+import { mockLifeHeaders } from "@/lib/mockLifeHeader";
 import {
   BANK_START,
   COMMIT_TURN_MS,
@@ -56,6 +58,8 @@ export type TimeSnatchArenaProps = {
     insuranceRefundT?: number;
     remainingTimeT?: number;
     rounds: BestSnatchRound[];
+    endReason?: "life_death";
+    lifeDeathUserId?: string;
   }) => void;
 };
 
@@ -209,6 +213,7 @@ export function TimeSnatchArena({
   onSettled,
 }: TimeSnatchArenaProps) {
   const { t, locale } = useI18n();
+  const life = useLife();
   const bgm = useBgmOptional();
   const stageShake = useAnimation();
   const stakeLabel = formatDurationSeconds(stakeT, locale);
@@ -233,9 +238,28 @@ export function TimeSnatchArena({
   const [suspenseTick, setSuspenseTick] = useState(0);
   const [lifeHitSide, setLifeHitSide] = useState<"you" | "opp" | null>(null);
   const settledRef = useRef(false);
+  const lifeRetireRef = useRef(false);
   const onSettledRef = useRef(onSettled);
   onSettledRef.current = onSettled;
   const cinemaLock = useRef(false);
+  const emitSettledFromJsonRef = useRef<
+    (
+      json: {
+        match: SnatchMatchRow;
+        outcome?: MatchOutcome;
+        efficiency?: number;
+        multiplier?: number;
+        baseVictory?: number;
+        bankBonus?: number;
+        bankKept?: number;
+        insuranceRefundT?: number;
+        remainingTimeT?: number;
+        endReason?: "life_death";
+        lifeDeathUserId?: string;
+      },
+      fallbackOutcome: MatchOutcome | null
+    ) => Promise<void>
+  >(async () => {});
   /** Round timeline for Best Snatch replay. */
   const roundLogRef = useRef<BestSnatchRound[]>(
     readMatchRoundTape(initialMatch.id)
@@ -507,6 +531,8 @@ export function TimeSnatchArena({
           bankKept?: number;
           insuranceRefundT?: number;
           remainingTimeT?: number;
+          endReason?: "life_death";
+          lifeDeathUserId?: string;
           error?: string;
         } | null;
         if (!res.ok || !json?.match) {
@@ -514,76 +540,10 @@ export function TimeSnatchArena({
           setPhase("idle");
           return;
         }
-        setMatch(json.match);
-        const outcome = json.outcome ?? payload.outcome ?? "draw";
-        const payout = lifePayoutT(
-          outcome,
-          stakeT,
-          json.match.bankA,
-          json.match.bankB,
-          json.match.winsA,
-          json.match.winsB
+        await emitSettledFromJsonRef.current(
+          { ...json, match: json.match },
+          payload.outcome ?? null
         );
-        const lost =
-          (seat === "a" && outcome === "b") ||
-          (seat === "b" && outcome === "a");
-        const insuranceRefundT = Math.max(
-          0,
-          Math.floor(
-            typeof json.insuranceRefundT === "number"
-              ? json.insuranceRefundT
-              : insuranceArmed && lost
-                ? lossInsuranceRefundT(stakeT)
-                : 0
-          )
-        );
-        const lifeWon =
-          (seat === "a" ? payout.toA : seat === "b" ? payout.toB : 0) +
-          (lost ? insuranceRefundT : 0);
-        const baseVictory = json.baseVictory ?? payout.baseVictory;
-        const bankBonus = json.bankBonus ?? payout.bankBonus;
-        const bankKept = json.bankKept ?? payout.bankKept;
-        // Skip intermediate arena overlay — lobby shows the single result screen.
-        const won =
-          (seat === "a" && outcome === "a") ||
-          (seat === "b" && outcome === "b");
-        if (won) {
-          playSnatchSfx("victory");
-          await sleep(280);
-          if (bankBonus > 0) playSnatchSfx("bonus");
-        } else if (outcome === "draw") {
-          playSnatchSfx("tie");
-        } else {
-          playSnatchSfx("defeat");
-        }
-        await shake(won ? 7 : 5);
-        if (!settledRef.current) {
-          settledRef.current = true;
-          const fromRef = [...roundLogRef.current];
-          const fromTape = readMatchRoundTape(json.match!.id);
-          const rounds =
-            fromRef.length >= fromTape.length ? fromRef : fromTape;
-          clearMatchRoundTape(json.match!.id);
-          onSettledRef.current?.({
-            outcome,
-            seat,
-            winnerId: json.match!.winnerId,
-            bankA: json.match!.bankA,
-            bankB: json.match!.bankB,
-            winsA: json.match!.winsA,
-            winsB: json.match!.winsB,
-            efficiency: json.efficiency ?? payout.efficiency,
-            multiplier: json.multiplier ?? payout.multiplier,
-            lifeWon,
-            baseVictory,
-            bankBonus,
-            bankKept,
-            insuranceRefundT:
-              insuranceRefundT > 0 ? insuranceRefundT : undefined,
-            remainingTimeT: json.remainingTimeT,
-            rounds,
-          });
-        }
       } catch {
         setError("settle failed");
         setPhase("idle");
@@ -591,6 +551,291 @@ export function TimeSnatchArena({
     },
     [seat, stakeT, shake, insuranceArmed]
   );
+
+  const emitSettledFromJson = useCallback(
+    async (
+      json: {
+        match: SnatchMatchRow;
+        outcome?: MatchOutcome;
+        efficiency?: number;
+        multiplier?: number;
+        baseVictory?: number;
+        bankBonus?: number;
+        bankKept?: number;
+        insuranceRefundT?: number;
+        remainingTimeT?: number;
+        endReason?: "life_death";
+        lifeDeathUserId?: string;
+      },
+      fallbackOutcome: MatchOutcome | null
+    ) => {
+      setMatch(json.match);
+      const outcome = json.outcome ?? fallbackOutcome ?? "draw";
+      const payout = lifePayoutT(
+        outcome,
+        stakeT,
+        json.match.bankA,
+        json.match.bankB,
+        json.match.winsA,
+        json.match.winsB
+      );
+      const lost =
+        (seat === "a" && outcome === "b") ||
+        (seat === "b" && outcome === "a");
+      const insuranceRefundT = Math.max(
+        0,
+        Math.floor(
+          typeof json.insuranceRefundT === "number"
+            ? json.insuranceRefundT
+            : insuranceArmed && lost
+              ? lossInsuranceRefundT(stakeT)
+              : 0
+        )
+      );
+      const lifeWon =
+        (seat === "a" ? payout.toA : seat === "b" ? payout.toB : 0) +
+        (lost ? insuranceRefundT : 0);
+      const baseVictory = json.baseVictory ?? payout.baseVictory;
+      const bankBonus = json.bankBonus ?? payout.bankBonus;
+      const bankKept = json.bankKept ?? payout.bankKept;
+      const won =
+        (seat === "a" && outcome === "a") ||
+        (seat === "b" && outcome === "b");
+      if (won) {
+        playSnatchSfx("victory");
+        await sleep(280);
+        if (bankBonus > 0) playSnatchSfx("bonus");
+      } else if (outcome === "draw") {
+        playSnatchSfx("tie");
+      } else {
+        playSnatchSfx("defeat");
+      }
+      await shake(won ? 7 : 5);
+      if (!settledRef.current) {
+        settledRef.current = true;
+        const fromRef = [...roundLogRef.current];
+        const fromTape = readMatchRoundTape(json.match.id);
+        const rounds =
+          fromRef.length >= fromTape.length ? fromRef : fromTape;
+        clearMatchRoundTape(json.match.id);
+        onSettledRef.current?.({
+          outcome,
+          seat,
+          winnerId: json.match.winnerId,
+          bankA: json.match.bankA,
+          bankB: json.match.bankB,
+          winsA: json.match.winsA,
+          winsB: json.match.winsB,
+          efficiency: json.efficiency ?? payout.efficiency,
+          multiplier: json.multiplier ?? payout.multiplier,
+          lifeWon,
+          baseVictory,
+          bankBonus,
+          bankKept,
+          insuranceRefundT:
+            insuranceRefundT > 0 ? insuranceRefundT : undefined,
+          remainingTimeT: json.remainingTimeT,
+          rounds,
+          endReason: json.endReason,
+          lifeDeathUserId: json.lifeDeathUserId,
+        });
+      }
+    },
+    [seat, stakeT, shake, insuranceArmed]
+  );
+  emitSettledFromJsonRef.current = emitSettledFromJson;
+
+  const retireByLifeDeath = useCallback(
+    async (deadUserId: string) => {
+      if (
+        settledRef.current ||
+        lifeRetireRef.current ||
+        match.status !== "active"
+      ) {
+        return;
+      }
+      lifeRetireRef.current = true;
+      cinemaLock.current = true;
+      setBusy(true);
+      setPhase("matchEnd");
+      setError(null);
+      const outcome: MatchOutcome =
+        deadUserId === match.playerA
+          ? "b"
+          : deadUserId === match.playerB
+            ? "a"
+            : seat === "a"
+              ? "b"
+              : "a";
+      try {
+        const res = await fetch("/api/snatch/settle", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(mockLifeHeaders(Math.floor(life.remainingTimeT)) as Record<
+              string,
+              string
+            >),
+          },
+          body: JSON.stringify({
+            matchId: match.id,
+            lifeDeathUserId: deadUserId,
+          }),
+          cache: "no-store",
+        });
+        const json = (await res.json().catch(() => null)) as {
+          match?: SnatchMatchRow;
+          outcome?: MatchOutcome;
+          efficiency?: number;
+          multiplier?: number;
+          baseVictory?: number;
+          bankBonus?: number;
+          bankKept?: number;
+          insuranceRefundT?: number;
+          remainingTimeT?: number;
+          endReason?: "life_death";
+          lifeDeathUserId?: string;
+          error?: string;
+        } | null;
+        if (res.ok && json?.match) {
+          await emitSettledFromJson(
+            {
+              ...json,
+              match: json.match,
+              endReason: "life_death",
+              lifeDeathUserId:
+                json.lifeDeathUserId ?? deadUserId,
+            },
+            outcome
+          );
+          return;
+        }
+      } catch {
+        // fall through to local result so arena never sticks
+      }
+      // Local fallback — house-paid: stake already locked; survivor wins.
+      const payout = lifePayoutT(
+        outcome,
+        stakeT,
+        match.bankA,
+        match.bankB,
+        match.winsA,
+        match.winsB
+      );
+      const lost =
+        (seat === "a" && outcome === "b") ||
+        (seat === "b" && outcome === "a");
+      const insuranceRefundT =
+        insuranceArmed && lost ? lossInsuranceRefundT(stakeT) : 0;
+      const lifeWon =
+        (seat === "a" ? payout.toA : seat === "b" ? payout.toB : 0) +
+        insuranceRefundT;
+      if (!settledRef.current) {
+        settledRef.current = true;
+        playSnatchSfx(lost ? "defeat" : "victory");
+        clearMatchRoundTape(match.id);
+        onSettledRef.current?.({
+          outcome,
+          seat,
+          winnerId:
+            outcome === "a"
+              ? match.playerA
+              : outcome === "b"
+                ? match.playerB
+                : null,
+          bankA: match.bankA,
+          bankB: match.bankB,
+          winsA: match.winsA,
+          winsB: match.winsB,
+          efficiency: payout.efficiency,
+          multiplier: payout.multiplier,
+          lifeWon,
+          baseVictory: payout.baseVictory,
+          bankBonus: payout.bankBonus,
+          bankKept: payout.bankKept,
+          insuranceRefundT:
+            insuranceRefundT > 0 ? insuranceRefundT : undefined,
+          remainingTimeT: Math.floor(life.remainingTimeT),
+          rounds: [...roundLogRef.current],
+          endReason: "life_death",
+          lifeDeathUserId: deadUserId,
+        });
+      }
+    },
+    [
+      match,
+      seat,
+      stakeT,
+      insuranceArmed,
+      life.remainingTimeT,
+      emitSettledFromJson,
+    ]
+  );
+
+  // Mid-match real-life death (you or opp clock) → forfeit / retire.
+  useEffect(() => {
+    if (match.status !== "active" || settledRef.current || lifeRetireRef.current) {
+      return;
+    }
+    const youDead = life.ready && life.isDead;
+    const startedMs = match.startedAt ? Date.parse(match.startedAt) : NaN;
+    let oppDead = false;
+    let oppId: string | null = null;
+    if (Number.isFinite(startedMs)) {
+      const elapsed = Math.max(0, (Date.now() - startedMs) / 1000);
+      const oppClock =
+        seat === "a" ? match.lifeClockBT : match.lifeClockAT;
+      oppId = seat === "a" ? match.playerB : match.playerA;
+      if (
+        typeof oppClock === "number" &&
+        Number.isFinite(oppClock) &&
+        oppId &&
+        oppClock - elapsed <= 0
+      ) {
+        oppDead = true;
+      }
+    }
+    if (youDead) {
+      void retireByLifeDeath(userId);
+      return;
+    }
+    if (oppDead && oppId) {
+      void retireByLifeDeath(oppId);
+    }
+    const id = window.setInterval(() => {
+      if (settledRef.current || lifeRetireRef.current) return;
+      if (life.ready && life.isDead) {
+        void retireByLifeDeath(userId);
+        return;
+      }
+      if (!Number.isFinite(startedMs)) return;
+      const elapsed = Math.max(0, (Date.now() - startedMs) / 1000);
+      const oppClock =
+        seat === "a" ? match.lifeClockBT : match.lifeClockAT;
+      const oid = seat === "a" ? match.playerB : match.playerA;
+      if (
+        typeof oppClock === "number" &&
+        Number.isFinite(oppClock) &&
+        oid &&
+        oppClock - elapsed <= 0
+      ) {
+        void retireByLifeDeath(oid);
+      }
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [
+    match.status,
+    match.startedAt,
+    match.lifeClockAT,
+    match.lifeClockBT,
+    match.playerA,
+    match.playerB,
+    life.ready,
+    life.isDead,
+    seat,
+    userId,
+    retireByLifeDeath,
+  ]);
 
   const onCommit = useCallback(
     async (opts?: { timeout?: boolean }) => {
@@ -683,8 +928,6 @@ export function TimeSnatchArena({
 
   const turnSec = (turnLeftMs / 1000).toFixed(1);
   const turnUrgent = turnLeftMs <= 5_000;
-
-  void userId;
 
   return (
     <motion.div

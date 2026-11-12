@@ -5,12 +5,10 @@ import { AnimatePresence, motion } from "framer-motion";
 import { TimeSnatchArena } from "@/components/TimeSnatchArena";
 import { SnatchResultScreen } from "@/components/SnatchResultScreen";
 import { useI18n } from "@/components/I18nProvider";
-import { useLife, useLifeDisplayMs } from "@/components/LifeProvider";
-import {
-  formatCountdownClock,
-  formatDurationSeconds,
-} from "@/lib/formatDuration";
+import { useLife } from "@/components/LifeProvider";
+import { formatDurationSeconds } from "@/lib/formatDuration";
 import { mockLifeHeaders } from "@/lib/mockLifeHeader";
+import { setSnatchDeathDefer } from "@/lib/snatchDeathDefer";
 import type {
   SnatchMatchResponse,
   SnatchMatchRow,
@@ -130,6 +128,9 @@ type Phase =
       oppName: string;
       ratingBefore?: number;
       ratingAfter?: number;
+      /** Mid-match life-death forfeit. */
+      endReason?: "life_death";
+      lifeDeathSide?: "you" | "opp";
       /** Dev Chronos VFX preview — no economy. */
       preview?: boolean;
     };
@@ -149,9 +150,9 @@ function authHeaders(
 export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
   const { t, locale } = useI18n();
   const life = useLife();
-  const lifeDisplayMs = useLifeDisplayMs(life.ready && !life.isDead && active);
   const lifeRef = useRef(life);
   lifeRef.current = life;
+  void active;
   const stakeT = autoStakeFromLife(Math.floor(life.remainingTimeT));
   const stakeLabel = formatDurationSeconds(stakeT, locale);
   const [rating, setRating] = useState(1000);
@@ -654,6 +655,17 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
     setFlash("Stake locked — waiting…");
   };
 
+  // Defer global DeathOverlay during arena / life-death result.
+  useEffect(() => {
+    const defer =
+      phase.kind === "arena" ||
+      phase.kind === "vsIntro" ||
+      (phase.kind === "result" &&
+        (phase.endReason === "life_death" || life.isDead));
+    setSnatchDeathDefer(defer);
+    return () => setSnatchDeathDefer(false);
+  }, [phase, life.isDead]);
+
   const onSettled = useCallback(
     (info: {
       outcome: MatchOutcome | null;
@@ -672,6 +684,8 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
       insuranceRefundT?: number;
       remainingTimeT?: number;
       rounds?: BestSnatchRound[];
+      endReason?: "life_death";
+      lifeDeathUserId?: string;
     }) => {
       // Compute outside setState — Strict Mode double-invokes updaters and
       // previously cleared insuranceArmedRef before the kept update ran.
@@ -793,6 +807,16 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         prev.match.id,
         locale === "en" ? "en" : "ja"
       );
+      const lifeDeathSide: "you" | "opp" | undefined =
+        info.endReason === "life_death" && info.lifeDeathUserId
+          ? info.lifeDeathUserId === prev.userId
+            ? "you"
+            : "opp"
+          : info.endReason === "life_death"
+            ? outcome === "lose"
+              ? "you"
+              : "opp"
+            : undefined;
       setPhase({
         kind: "result",
         session: prev.session,
@@ -814,6 +838,8 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         oppName,
         ratingBefore,
         ratingAfter,
+        endReason: info.endReason,
+        lifeDeathSide,
       });
     },
     [life, locale, youDisplayName]
@@ -864,6 +890,8 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         insuranceRefundT={phase.insuranceRefundT}
         ratingBefore={phase.ratingBefore}
         ratingAfter={phase.ratingAfter}
+        endReason={phase.endReason}
+        lifeDeathSide={phase.lifeDeathSide}
         preview={Boolean(phase.preview)}
         onContinue={() => void loadSession()}
         onReturnLobby={() => void loadSession()}
@@ -1283,36 +1311,6 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
             </motion.div>
           ) : null}
         </AnimatePresence>
-      </section>
-
-      <section className="panel shrink-0 text-[12px]">
-        <div className="flex items-center justify-between gap-2 px-3 py-1.5">
-          <span className="text-[color:var(--fog)]">{t("snatchRemaining")}</span>
-          <span
-            className={`font-mono tabular-nums ${
-              session.canAffordStake
-                ? "text-[color:var(--accent)]"
-                : "text-[color:var(--danger)]"
-            }`}
-          >
-            {formatCountdownClock(lifeDisplayMs)}
-            <span className="ml-1 text-[10px] text-[color:var(--haze)]">
-              {session.canAffordStake ? t("snatchAffordOk") : t("snatchTooLow")}
-            </span>
-          </span>
-        </div>
-        <div className="flex items-center justify-between gap-2 border-t border-[color:var(--line)] px-3 py-1.5">
-          <span className="text-[color:var(--fog)]">{t("snatchAlive")}</span>
-          <span
-            className={
-              session.isDead
-                ? "text-[color:var(--danger)]"
-                : "text-[color:var(--gain)]"
-            }
-          >
-            {session.isDead ? t("snatchAliveDead") : t("snatchAliveOk")}
-          </span>
-        </div>
       </section>
 
       <div className="mt-1 flex shrink-0 flex-col gap-1.5 pb-1">
