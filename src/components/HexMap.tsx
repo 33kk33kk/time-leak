@@ -19,6 +19,7 @@ import {
 } from "@/lib/territory";
 import { formatDurationSeconds } from "@/lib/formatDuration";
 import type { Locale } from "@/lib/i18n/messages";
+import { useI18n } from "@/components/I18nProvider";
 
 export type HexMapProps = {
   state: TerritoryState;
@@ -38,6 +39,7 @@ export function HexMap({
   locale,
   onSelect,
 }: HexMapProps) {
+  const { t } = useI18n();
   const bounds = useMemo(() => mapPixelBounds(), []);
   const [scale, setScale] = useState(0.55);
   const [tx, setTx] = useState(8);
@@ -151,52 +153,52 @@ export function HexMap({
         role="img"
         aria-label="Territory hex map"
       >
-        <g
-          transform={`translate(${tx / scale + bounds.pad / scale},${ty / scale + bounds.pad / scale}) scale(${scale})`}
-        >
-          {hexList.map((h) => {
-            const { x, y } = axialToPixel(h.q, h.r);
-            const cx = x;
-            const cy = y;
-            return (
-              <g key={h.id}>
-                <polygon
-                  points={hexPolygonPoints(cx, cy, HEX_SIZE - 0.6)}
-                  fill={fillFor(h)}
-                  stroke={strokeFor(h)}
-                  strokeWidth={selectedId === h.id ? 2.2 : 1}
-                  className="cursor-pointer"
-                  onClick={(ev) => {
-                    if (drag.current?.moved) return;
-                    ev.stopPropagation();
-                    onSelect(h.id);
-                  }}
-                  onPointerUp={(ev) => {
-                    if (drag.current?.moved) return;
-                    if (ev.pointerType === "touch") onSelect(h.id);
-                  }}
-                />
-                {scale > 0.85 && (
-                  <text
-                    x={cx}
-                    y={cy + 1}
-                    textAnchor="middle"
-                    dominantBaseline="middle"
-                    fill="#e8edf4"
-                    fontSize={5.5}
-                    style={{ pointerEvents: "none", userSelect: "none" }}
-                  >
-                    {formatDurationSeconds(nextClaimCostT(h), locale)}
-                  </text>
-                )}
-              </g>
-            );
-          })}
+        <g transform={`translate(${tx},${ty}) scale(${scale})`}>
+          <g transform={`translate(${bounds.pad},${bounds.pad})`}>
+            {hexList.map((h) => {
+              const { x, y } = axialToPixel(h.q, h.r);
+              const cx = x;
+              const cy = y;
+              return (
+                <g key={h.id}>
+                  <polygon
+                    points={hexPolygonPoints(cx, cy, HEX_SIZE - 0.6)}
+                    fill={fillFor(h)}
+                    stroke={strokeFor(h)}
+                    strokeWidth={selectedId === h.id ? 2.2 : 1}
+                    className="cursor-pointer"
+                    onClick={(ev) => {
+                      if (drag.current?.moved) return;
+                      ev.stopPropagation();
+                      onSelect(h.id);
+                    }}
+                    onPointerUp={(ev) => {
+                      if (drag.current?.moved) return;
+                      if (ev.pointerType === "touch") onSelect(h.id);
+                    }}
+                  />
+                  {scale > 0.85 && (
+                    <text
+                      x={cx}
+                      y={cy + 1}
+                      textAnchor="middle"
+                      dominantBaseline="middle"
+                      fill="#e8edf4"
+                      fontSize={5.5}
+                      style={{ pointerEvents: "none", userSelect: "none" }}
+                    >
+                      {formatDurationSeconds(nextClaimCostT(h), locale)}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+          </g>
         </g>
       </svg>
       <div className="pointer-events-none absolute bottom-2 left-2 right-2 flex items-end justify-between gap-2">
         <p className="text-[11px] font-semibold tracking-wide text-[color:var(--ink)]">
-          ピンチ／ホイールで拡大
+          {t("territoryMapZoomHint")}
         </p>
         <div className="pointer-events-auto flex gap-1">
           <button
