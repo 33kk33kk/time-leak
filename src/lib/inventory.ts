@@ -1,6 +1,6 @@
 /**
  * Mock / local consumable inventory (client localStorage).
- * Items: dividend buffs, Snatch 敗北30%保証, 未来の目, 時を削る契約.
+ * Items: dividend buffs, Snatch 敗北30%保証 / 深淵ステーク, 未来の目, 時を削る契約.
  */
 
 export const INVENTORY_STORAGE_KEY = "time-leak.inventory.v1";
@@ -33,6 +33,7 @@ export const FUTURE_EYE_SUCCESS_BONUS_T = 12 * 60;
 
 export type InventoryItemId =
   | "loss_insurance_30"
+  | "abyss_stake_90"
   | "dividend_cap_extend"
   | "dividend_boost"
   | "future_eye"
@@ -64,6 +65,7 @@ export type FutureEyeTip = {
 
 const DEFAULT_COUNTS: InventoryCounts = {
   loss_insurance_30: 1,
+  abyss_stake_90: 1,
   dividend_cap_extend: 1,
   dividend_boost: 1,
   future_eye: 0,
@@ -105,6 +107,11 @@ export const INVENTORY_CATALOG: {
     blurbKey: "itemLossInsuranceBlurb",
   },
   {
+    id: "abyss_stake_90",
+    nameKey: "itemAbyssStake",
+    blurbKey: "itemAbyssStakeBlurb",
+  },
+  {
     id: "dividend_cap_extend",
     nameKey: "itemCapExtend",
     blurbKey: "itemCapExtendBlurb",
@@ -129,6 +136,7 @@ export const INVENTORY_CATALOG: {
 function emptyCounts(): InventoryCounts {
   return {
     loss_insurance_30: 0,
+    abyss_stake_90: 0,
     dividend_cap_extend: 0,
     dividend_boost: 0,
     future_eye: 0,

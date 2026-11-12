@@ -17,6 +17,7 @@ import type {
 import type { PlayerSeat } from "@/lib/timeSnatchChannel";
 import {
   SNATCH_STAKE_LIFE_RATIO,
+  SNATCH_STAKE_LIFE_RATIO_ABYSS,
   autoStakeFromLife,
   lifePayoutT,
   type MatchOutcome,
@@ -153,14 +154,10 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
   const lifeRef = useRef(life);
   lifeRef.current = life;
   void active;
-  const stakeT = autoStakeFromLife(Math.floor(life.remainingTimeT));
-  const stakeLabel = formatDurationSeconds(stakeT, locale);
   const [rating, setRating] = useState(1000);
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
-  const stakeRef = useRef(stakeT);
-  stakeRef.current = stakeT;
   const ratingRef = useRef(rating);
   ratingRef.current = rating;
   const [busy, setBusy] = useState(false);
@@ -170,12 +167,27 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
   const [vipPrefOn, setVipPrefOn] = useState(false);
   // SSR-safe; hydrate count after mount.
   const [insuranceCount, setInsuranceCount] = useState(0);
+  const [abyssCount, setAbyssCount] = useState(0);
   const [youDisplayName, setYouDisplayName] = useState("自分");
   const [insuranceWanted, setInsuranceWanted] = useState(false);
+  const [abyssWanted, setAbyssWanted] = useState(false);
   const [insuranceDetailOpen, setInsuranceDetailOpen] = useState(false);
+  const [abyssDetailOpen, setAbyssDetailOpen] = useState(false);
   const insuranceWantedRef = useRef(false);
+  const abyssWantedRef = useRef(false);
   /** Armed for the current match after consume-at-lock-in. */
   const insuranceArmedRef = useRef(false);
+  const stakeRatio =
+    abyssWanted && abyssCount >= 1
+      ? SNATCH_STAKE_LIFE_RATIO_ABYSS
+      : SNATCH_STAKE_LIFE_RATIO;
+  const stakeT = autoStakeFromLife(
+    Math.floor(life.remainingTimeT),
+    stakeRatio
+  );
+  const stakeLabel = formatDurationSeconds(stakeT, locale);
+  const stakeRef = useRef(stakeT);
+  stakeRef.current = stakeT;
   /** Whole seconds — avoid reloading lobby on every rAF tick. */
   const lifeSeconds = Math.floor(life.remainingTimeT);
 
@@ -191,7 +203,16 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
     setVipPrefOn(snap.hasVipPass && snap.vipPref);
     const count = getInventoryCount("loss_insurance_30");
     setInsuranceCount(count);
-    if (count < 1) setInsuranceWanted(false);
+    if (count < 1) {
+      insuranceWantedRef.current = false;
+      setInsuranceWanted(false);
+    }
+    const abyss = getInventoryCount("abyss_stake_90");
+    setAbyssCount(abyss);
+    if (abyss < 1) {
+      abyssWantedRef.current = false;
+      setAbyssWanted(false);
+    }
     syncName();
     window.addEventListener("time-leak:profile", syncName);
     return () => window.removeEventListener("time-leak:profile", syncName);
@@ -200,7 +221,19 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
   const refreshInsuranceCount = useCallback(() => {
     const count = getInventoryCount("loss_insurance_30");
     setInsuranceCount(count);
-    if (count < 1) setInsuranceWanted(false);
+    if (count < 1) {
+      insuranceWantedRef.current = false;
+      setInsuranceWanted(false);
+    }
+  }, []);
+
+  const refreshAbyssCount = useCallback(() => {
+    const count = getInventoryCount("abyss_stake_90");
+    setAbyssCount(count);
+    if (count < 1) {
+      abyssWantedRef.current = false;
+      setAbyssWanted(false);
+    }
   }, []);
 
   /**
@@ -234,9 +267,31 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
     return true;
   }, [refreshInsuranceCount]);
 
+  /** Consume 1 深淵ステーク when lobby toggle was ON — stake already captured at 90%. */
+  const armAbyssIfWanted = useCallback((): boolean => {
+    if (!abyssWantedRef.current) return false;
+    if (getInventoryCount("abyss_stake_90") < 1) {
+      abyssWantedRef.current = false;
+      setAbyssWanted(false);
+      refreshAbyssCount();
+      return false;
+    }
+    if (!consumeInventoryItem("abyss_stake_90")) {
+      refreshAbyssCount();
+      return false;
+    }
+    unlockGameAudio();
+    playGameSfx("insuranceConsume");
+    abyssWantedRef.current = false;
+    setAbyssWanted(false);
+    refreshAbyssCount();
+    return true;
+  }, [refreshAbyssCount]);
+
   const loadSession = useCallback(async () => {
     setPhase({ kind: "loading" });
     refreshInsuranceCount();
+    refreshAbyssCount();
     insuranceArmedRef.current = false;
     const snap = lifeRef.current;
     const prestige = readPrestigeSnapshot();
@@ -293,7 +348,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         note: "Offline mock lobby — server unreachable.",
       });
     }
-  }, [accessToken, refreshInsuranceCount]);
+  }, [accessToken, refreshInsuranceCount, refreshAbyssCount]);
 
   useEffect(() => {
     if (!life.ready) return;
@@ -311,6 +366,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
       }
       setFlash(null);
       setInsuranceDetailOpen(false);
+      setAbyssDetailOpen(false);
       void loadSession();
     };
     window.addEventListener("time-leak:tab-reset", onReset);
@@ -542,17 +598,17 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
       canAffordStake: !lifeRef.current.isDead && lifeLeft >= entryNeed,
     };
 
+    // Capture stake while abyss toggle still applies (90%), then consume.
+    const stake = stakeRef.current;
+    const insuranceArmed = armInsuranceIfWanted();
+    armAbyssIfWanted();
+
     setFlash(null);
-    setPhase({ kind: "searching", session });
+    setPhase({ kind: "searching", session: { ...session, stakeT: stake } });
     setBusy(true);
 
     // Brief search beat so PvP → silent bot feels like real matchmaking.
     await new Promise((r) => setTimeout(r, 1600 + Math.floor(Math.random() * 900)));
-
-    const stake = stakeRef.current;
-
-    // Consume + arm before create/queue so the match is flagged server-side.
-    const insuranceArmed = armInsuranceIfWanted();
 
     // Prefer open queue (human-first when available).
     let data = await postMatch("/api/snatch/queue", {
@@ -1106,7 +1162,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         </p>
         <p className="relative mt-1 text-[11px] leading-snug text-[color:var(--fog)]">
           {t("snatchAutoStakeHint", {
-            pct: Math.round(SNATCH_STAKE_LIFE_RATIO * 100),
+            pct: Math.round(stakeRatio * 100),
           })}
         </p>
       </section>
@@ -1216,6 +1272,109 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
           </button>
         </div>
 
+        <div className="mt-1.5 flex items-center gap-2">
+          <button
+            type="button"
+            data-testid="snatch-abyss-toggle"
+            disabled={busy}
+            aria-pressed={abyssWanted && abyssCount >= 1}
+            aria-disabled={abyssCount < 1}
+            aria-label={`${t("itemAbyssStakeShort")} ${t("snatchInsuranceCount", { count: abyssCount })} ${
+              abyssCount < 1
+                ? t("snatchInsuranceNone")
+                : abyssWanted
+                  ? t("snatchInsuranceOn")
+                  : t("snatchInsuranceOff")
+            }`}
+            onClick={() => {
+              if (abyssCount < 1) {
+                unlockGameAudio();
+                playGameSfx("uiSoft");
+                setAbyssDetailOpen(true);
+                return;
+              }
+              const next = !abyssWanted;
+              abyssWantedRef.current = next;
+              unlockGameAudio();
+              playGameSfx("insuranceToggle");
+              setAbyssWanted(next);
+            }}
+            className={`flex min-h-11 min-w-0 flex-1 items-center gap-2.5 border px-2.5 py-1.5 text-left transition active:scale-[0.98] disabled:cursor-not-allowed disabled:active:scale-100 ${
+              abyssCount < 1
+                ? "border-[color:var(--line)] bg-[color:var(--steel)]/35 opacity-55"
+                : abyssWanted
+                  ? "border-[#f43f5e] bg-[#f43f5e]/20 text-[color:var(--ink)]"
+                  : "border-[color:var(--ink)]/30 bg-[color:var(--surface)] text-[color:var(--ink)]"
+            }`}
+          >
+            <span
+              className="relative flex h-9 w-9 shrink-0 items-center justify-center border"
+              style={{
+                borderColor: "#f43f5e",
+                background: "color-mix(in srgb, #f43f5e 18%, #12161c)",
+                boxShadow:
+                  abyssWanted && abyssCount >= 1
+                    ? "0 0 12px color-mix(in srgb, #f43f5e 40%, transparent)"
+                    : undefined,
+              }}
+              aria-hidden
+            >
+              <svg viewBox="0 0 40 40" width="28" height="28" className="block">
+                <path
+                  d="M8 12 Q20 4 32 12 Q28 28 20 34 Q12 28 8 12 Z"
+                  fill="none"
+                  stroke="#f43f5e"
+                  strokeWidth="2.2"
+                />
+                <text
+                  x="20"
+                  y="23"
+                  textAnchor="middle"
+                  fill="#f43f5e"
+                  fontSize="10"
+                  fontWeight="700"
+                  fontFamily="var(--font-mono)"
+                >
+                  90%
+                </text>
+              </svg>
+              <span className="absolute -right-1.5 -top-1.5 min-w-[1.15rem] border border-[#f43f5e] bg-[color:var(--surface-strong)] px-0.5 text-center font-mono text-[9px] font-bold tabular-nums leading-4 text-[#f43f5e]">
+                {t("snatchInsuranceCount", { count: abyssCount })}
+              </span>
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[12px] font-semibold tracking-wide text-[color:var(--ink)]">
+                {t("itemAbyssStakeShort")}
+              </span>
+              <span
+                className={`mt-0.5 block font-mono text-[11px] font-bold tracking-wide ${
+                  abyssWanted && abyssCount >= 1
+                    ? "text-[#f43f5e]"
+                    : "text-[color:var(--ink)]/70"
+                }`}
+              >
+                {abyssCount < 1
+                  ? t("snatchInsuranceNone")
+                  : abyssWanted
+                    ? t("snatchInsuranceOn")
+                    : t("snatchInsuranceOff")}
+              </span>
+            </span>
+          </button>
+          <button
+            type="button"
+            aria-label={t("itemAbyssStake")}
+            onClick={() => {
+              unlockGameAudio();
+              playGameSfx("uiSoft");
+              setAbyssDetailOpen(true);
+            }}
+            className="flex h-11 w-11 shrink-0 items-center justify-center border border-[color:var(--line)] bg-[color:var(--surface)] text-[13px] font-bold text-[color:var(--ink)]/80"
+          >
+            ?
+          </button>
+        </div>
+
         <AnimatePresence>
           {insuranceDetailOpen ? (
             <motion.div
@@ -1315,6 +1474,115 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
                   <button
                     type="button"
                     onClick={() => setInsuranceDetailOpen(false)}
+                    className="min-h-11 flex-1 border border-[color:var(--line)] text-[13px] font-semibold text-[color:var(--ink)]"
+                  >
+                    {t("snatchInsuranceDetailClose")}
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+
+        <AnimatePresence>
+          {abyssDetailOpen ? (
+            <motion.div
+              key="abyss-detail"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-[75] flex items-center justify-center px-5"
+              role="dialog"
+              aria-modal="true"
+              aria-label={t("itemAbyssStake")}
+            >
+              <button
+                type="button"
+                aria-label={t("snatchInsuranceDetailClose")}
+                className="absolute inset-0 bg-black/70"
+                onClick={() => setAbyssDetailOpen(false)}
+              />
+              <motion.div
+                initial={{ opacity: 0.92, y: 12, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 8 }}
+                transition={springSoft}
+                className="relative z-[1] w-full max-w-[320px] border border-[#f43f5e]/40 bg-[color:var(--surface-strong)] px-4 py-4 shadow-[0_18px_48px_rgba(0,0,0,0.55)]"
+              >
+                <div className="flex items-start gap-3">
+                  <span
+                    className="flex h-12 w-12 shrink-0 items-center justify-center border"
+                    style={{
+                      borderColor: "#f43f5e",
+                      background:
+                        "color-mix(in srgb, #f43f5e 18%, #12161c)",
+                    }}
+                    aria-hidden
+                  >
+                    <svg viewBox="0 0 40 40" width="32" height="32">
+                      <path
+                        d="M8 12 Q20 4 32 12 Q28 28 20 34 Q12 28 8 12 Z"
+                        fill="none"
+                        stroke="#f43f5e"
+                        strokeWidth="2.2"
+                      />
+                      <text
+                        x="20"
+                        y="23"
+                        textAnchor="middle"
+                        fill="#f43f5e"
+                        fontSize="10"
+                        fontWeight="700"
+                        fontFamily="var(--font-mono)"
+                      >
+                        90%
+                      </text>
+                    </svg>
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[15px] font-bold text-[color:var(--ink)]">
+                      {t("itemAbyssStake")}
+                    </p>
+                    <p className="mt-0.5 font-mono text-[11px] text-[#f43f5e]">
+                      {t("snatchInsuranceCount", { count: abyssCount })}
+                      {" · "}
+                      {abyssCount < 1
+                        ? t("snatchInsuranceNone")
+                        : abyssWanted
+                          ? t("snatchInsuranceOn")
+                          : t("snatchInsuranceOff")}
+                    </p>
+                  </div>
+                </div>
+                <p className="mt-3 text-[13px] leading-snug text-[color:var(--ink)]/90">
+                  {t("itemAbyssStakeBlurb")}
+                </p>
+                <div className="mt-4 flex gap-2">
+                  {abyssCount >= 1 ? (
+                    <button
+                      type="button"
+                      data-testid="snatch-abyss-detail-toggle"
+                      onClick={() => {
+                        const next = !abyssWanted;
+                        abyssWantedRef.current = next;
+                        unlockGameAudio();
+                        playGameSfx("insuranceToggle");
+                        setAbyssWanted(next);
+                      }}
+                      className={`min-h-11 flex-1 border text-[13px] font-bold ${
+                        abyssWanted
+                          ? "border-[#f43f5e] bg-[#f43f5e]/20 text-[#f43f5e]"
+                          : "border-[color:var(--line)] text-[color:var(--ink)]"
+                      }`}
+                    >
+                      {abyssWanted
+                        ? t("snatchInsuranceOn")
+                        : t("snatchInsuranceOff")}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => setAbyssDetailOpen(false)}
                     className="min-h-11 flex-1 border border-[color:var(--line)] text-[13px] font-semibold text-[color:var(--ink)]"
                   >
                     {t("snatchInsuranceDetailClose")}

@@ -38,6 +38,8 @@ export const SNATCH_STAKE_T = 1800 as const;
 
 /** Lobby auto-stake: 60% of current remaining life. */
 export const SNATCH_STAKE_LIFE_RATIO = 0.6 as const;
+/** 深淵ステーク: one-match 90% of remaining life. */
+export const SNATCH_STAKE_LIFE_RATIO_ABYSS = 0.9 as const;
 
 /** @deprecated Presets removed from lobby — kept for older callers. */
 export const SNATCH_STAKE_PRESETS_T = [600, 1800, 3600] as const;
@@ -71,11 +73,19 @@ export function normalizeStakeT(
   return clamped;
 }
 
-/** Lobby stake = 60% of current life (clamped to affordability). */
-export function autoStakeFromLife(remainingTimeT: number): number {
+/**
+ * Lobby stake = ratio of current life (default 60%; abyss item → 90%).
+ * Clamped to affordability / min-max stake rules.
+ */
+export function autoStakeFromLife(
+  remainingTimeT: number,
+  ratio: number = SNATCH_STAKE_LIFE_RATIO
+): number {
   const life = Math.max(0, Math.floor(Number(remainingTimeT)) || 0);
   if (life < SNATCH_STAKE_MIN_T) return 0;
-  const raw = Math.floor(life * SNATCH_STAKE_LIFE_RATIO);
+  const r =
+    Number.isFinite(ratio) && ratio > 0 ? ratio : SNATCH_STAKE_LIFE_RATIO;
+  const raw = Math.floor(life * r);
   return normalizeStakeT(Math.max(SNATCH_STAKE_MIN_T, raw), life);
 }
 

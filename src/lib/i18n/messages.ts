@@ -146,6 +146,10 @@ const ja = {
   itemLossInsurance: "敗北30%保証",
   itemLossInsuranceShort: "30%保証",
   itemLossInsuranceBlurb: "Snatch敗北時、賭け寿命の30%を返還。",
+  itemAbyssStake: "深淵ステーク",
+  itemAbyssStakeShort: "深淵",
+  itemAbyssStakeBlurb:
+    "次のTime Snatchで手持ち寿命の90%を賭ける。1試合で消費。",
   itemCapExtend: "配当上限拡張",
   itemCapExtendShort: "上限拡張",
   itemCapExtendBlurb: "放置配当の上限を+2時間相当（24時間）。",
@@ -668,6 +672,10 @@ const en: Record<MessageKey, string> = {
   itemLossInsurance: "30% loss cover",
   itemLossInsuranceShort: "30% cover",
   itemLossInsuranceBlurb: "On Snatch loss, refund 30% of stake life.",
+  itemAbyssStake: "Abyss Stake",
+  itemAbyssStakeShort: "Abyss",
+  itemAbyssStakeBlurb:
+    "Stake 90% of remaining life for one Time Snatch. Consumed after that match.",
   itemCapExtend: "Dividend cap extend",
   itemCapExtendShort: "Cap+",
   itemCapExtendBlurb: "+2h idle cap equivalent (24h).",

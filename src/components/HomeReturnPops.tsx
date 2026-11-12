@@ -7,6 +7,7 @@ import type { MessageKey } from "@/lib/i18n/messages";
 
 const ITEM_NAME: Record<InventoryItemId, MessageKey> = {
   loss_insurance_30: "itemLossInsurance",
+  abyss_stake_90: "itemAbyssStake",
   dividend_cap_extend: "itemCapExtend",
   dividend_boost: "itemDivBoost",
   future_eye: "itemFutureEye",

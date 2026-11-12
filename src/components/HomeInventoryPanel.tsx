@@ -23,6 +23,7 @@ export type HomeInventoryPanelProps = {
 
 const SHORT_NAME: Record<InventoryItemId, MessageKey> = {
   loss_insurance_30: "itemLossInsuranceShort",
+  abyss_stake_90: "itemAbyssStakeShort",
   dividend_cap_extend: "itemCapExtendShort",
   dividend_boost: "itemDivBoostShort",
   future_eye: "itemFutureEyeShort",
@@ -31,6 +32,7 @@ const SHORT_NAME: Record<InventoryItemId, MessageKey> = {
 
 const FULL_NAME: Record<InventoryItemId, MessageKey> = {
   loss_insurance_30: "itemLossInsurance",
+  abyss_stake_90: "itemAbyssStake",
   dividend_cap_extend: "itemCapExtend",
   dividend_boost: "itemDivBoost",
   future_eye: "itemFutureEye",
@@ -39,6 +41,7 @@ const FULL_NAME: Record<InventoryItemId, MessageKey> = {
 
 const BLURB: Record<InventoryItemId, MessageKey> = {
   loss_insurance_30: "itemLossInsuranceBlurb",
+  abyss_stake_90: "itemAbyssStakeBlurb",
   dividend_cap_extend: "itemCapExtendBlurb",
   dividend_boost: "itemDivBoostBlurb",
   future_eye: "itemFutureEyeBlurb",
@@ -47,6 +50,7 @@ const BLURB: Record<InventoryItemId, MessageKey> = {
 
 function itemAccent(id: InventoryItemId): string {
   if (id === "loss_insurance_30") return "var(--accent)";
+  if (id === "abyss_stake_90") return "#f43f5e";
   if (id === "dividend_cap_extend") return "var(--gain)";
   if (id === "dividend_boost") return "#e8b84a";
   if (id === "future_eye") return "#67e8f9";
@@ -86,6 +90,27 @@ function ItemIcon({ id, active }: { id: InventoryItemId; active?: boolean }) {
               fontFamily="var(--font-mono)"
             >
               30%
+            </text>
+          </>
+        ) : null}
+        {id === "abyss_stake_90" ? (
+          <>
+            <path
+              d="M8 12 Q20 4 32 12 Q28 28 20 34 Q12 28 8 12 Z"
+              fill="none"
+              stroke={accent}
+              strokeWidth="2.2"
+            />
+            <text
+              x="20"
+              y="23"
+              textAnchor="middle"
+              fill={accent}
+              fontSize="10"
+              fontWeight="700"
+              fontFamily="var(--font-mono)"
+            >
+              90%
             </text>
           </>
         ) : null}
@@ -226,7 +251,9 @@ export function HomeInventoryPanel({
   }
 
   function useHint(id: InventoryItemId): string | null {
-    if (id === "loss_insurance_30") return t("homeInventorySnatchOnly");
+    if (id === "loss_insurance_30" || id === "abyss_stake_90") {
+      return t("homeInventorySnatchOnly");
+    }
     return null;
   }
 
