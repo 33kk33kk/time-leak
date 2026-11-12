@@ -30,6 +30,7 @@ import {
   ensureStartedAt,
 } from "@/lib/playerStats";
 import { clearPrestige } from "@/lib/prestige";
+import { isTimePactActive } from "@/lib/inventory";
 
 export type LifeFlash = {
   id: number;
@@ -273,6 +274,10 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
   // LifeChip uses useLifeDisplayMs() for tenths without Provider setState.
   useEffect(() => {
     const sync = () => {
+      // 時を削る契約: pull deadline forward 1s/real-s → life drains at 2×.
+      if (isTimePactActive() && deadlineRef.current > Date.now()) {
+        applyDeadline(deadlineRef.current - 1_000, true);
+      }
       const left = Math.max(0, deadlineRef.current - Date.now());
       setCoarseMs((prev) => {
         // Skip React update when whole-second bucket unchanged.
@@ -285,7 +290,7 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
     sync();
     const id = window.setInterval(sync, 1000);
     return () => window.clearInterval(id);
-  }, [deadlineEpochMs]);
+  }, [deadlineEpochMs, applyDeadline]);
 
   const isDead = coarseMs <= 0;
 

@@ -27,6 +27,7 @@ import { SNATCH_STAKE_T } from "@/lib/timeSnatchRules";
 type Body = {
   simulateOpponent?: boolean;
   stakeT?: number;
+  rating?: number;
   /** Client already consumed inventory; arm loss-cover on this match. */
   insuranceArmed?: boolean;
 };
@@ -66,12 +67,16 @@ export async function POST(req: NextRequest) {
     typeof body.stakeT === "number" && Number.isFinite(body.stakeT)
       ? body.stakeT
       : SNATCH_STAKE_T;
+  const rating =
+    typeof body.rating === "number" && Number.isFinite(body.rating)
+      ? body.rating
+      : undefined;
   const insuranceArmed = body.insuranceArmed === true;
 
   if (!supabaseEnvPresent()) {
     try {
       syncDemoBalanceFromClient(readMockLifeHeader(req.headers));
-      let match = createMockMatch(SNATCH_DEMO_USER_ID, stakeT);
+      let match = createMockMatch(SNATCH_DEMO_USER_ID, stakeT, { rating });
       if (simulateOpponent) {
         simulateMockOpponent(match.id);
         match = lockBothMockStakes(match.id);

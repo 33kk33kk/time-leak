@@ -4,40 +4,66 @@
  * Production must call the Postgres RPCs for atomicity.
  */
 
-/** Index classes + named stock / crypto tickers. */
+/** Index classes + named stock / crypto / real-estate tickers. */
 export const ASSET_IDS = [
+  // Stocks (~8)
   "STOCKS",
-  "CRYPTO",
-  "REAL_ESTATE",
   "AAPL",
   "TSLA",
   "NVDA",
   "GOOGL",
+  "AMZN",
+  "META",
+  "MSFT",
+  // Crypto (~8)
+  "CRYPTO",
   "BTC",
   "ETH",
   "SOL",
   "DOGE",
+  "XRP",
+  "ADA",
+  "AVAX",
+  // Real estate (~6)
+  "REAL_ESTATE",
+  "RE_TOKYO",
+  "RE_OSAKA",
+  "RE_OFFICE",
+  "RE_MALL",
+  "RE_LOGIS",
 ] as const;
 
 export type AssetId = (typeof ASSET_IDS)[number];
 
 export type AssetKind = "index" | "stock" | "crypto" | "real_estate";
 
+/** Display symbols — near-miss spellings (not real tickers). */
 export const ASSET_META: Record<
   AssetId,
   { kind: AssetKind; symbol: string }
 > = {
-  STOCKS: { kind: "index", symbol: "STOCKS" },
-  CRYPTO: { kind: "index", symbol: "CRYPTO" },
-  REAL_ESTATE: { kind: "real_estate", symbol: "RE" },
-  AAPL: { kind: "stock", symbol: "AAPL" },
-  TSLA: { kind: "stock", symbol: "TSLA" },
-  NVDA: { kind: "stock", symbol: "NVDA" },
-  GOOGL: { kind: "stock", symbol: "GOOGL" },
-  BTC: { kind: "crypto", symbol: "BTC" },
-  ETH: { kind: "crypto", symbol: "ETH" },
-  SOL: { kind: "crypto", symbol: "SOL" },
-  DOGE: { kind: "crypto", symbol: "DOGE" },
+  STOCKS: { kind: "index", symbol: "STOK" },
+  AAPL: { kind: "stock", symbol: "APPL" },
+  TSLA: { kind: "stock", symbol: "TSLL" },
+  NVDA: { kind: "stock", symbol: "NVDIA" },
+  GOOGL: { kind: "stock", symbol: "GOODL" },
+  AMZN: { kind: "stock", symbol: "AMZNN" },
+  META: { kind: "stock", symbol: "METTA" },
+  MSFT: { kind: "stock", symbol: "MSFTX" },
+  CRYPTO: { kind: "index", symbol: "CRYP" },
+  BTC: { kind: "crypto", symbol: "BTCY" },
+  ETH: { kind: "crypto", symbol: "ETHM" },
+  SOL: { kind: "crypto", symbol: "SOLN" },
+  DOGE: { kind: "crypto", symbol: "DOGX" },
+  XRP: { kind: "crypto", symbol: "XRQ" },
+  ADA: { kind: "crypto", symbol: "ADX" },
+  AVAX: { kind: "crypto", symbol: "AVAQ" },
+  REAL_ESTATE: { kind: "real_estate", symbol: "REX" },
+  RE_TOKYO: { kind: "real_estate", symbol: "TYOX" },
+  RE_OSAKA: { kind: "real_estate", symbol: "OSAX" },
+  RE_OFFICE: { kind: "real_estate", symbol: "OFFX" },
+  RE_MALL: { kind: "real_estate", symbol: "MALX" },
+  RE_LOGIS: { kind: "real_estate", symbol: "LOGX" },
 };
 
 export function isAssetId(value: string): value is AssetId {

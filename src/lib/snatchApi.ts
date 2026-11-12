@@ -23,7 +23,13 @@ export type SnatchMatchRow = {
   status: SnatchMatchStatus;
   playerA: string;
   playerB: string | null;
+  /** Display / legacy — usually seat A's own stake. */
   stakeT: number;
+  /** House-paid own stakes (optional; fall back to stakeT). */
+  stakeAT?: number;
+  stakeBT?: number;
+  ratingA?: number;
+  ratingB?: number;
   stakeLockedA: boolean;
   stakeLockedB: boolean;
   /** Round wins (first to 3). */
@@ -42,6 +48,11 @@ export type SnatchMatchRow = {
   /** True while a seat has locked a commit this round (pre-reveal). */
   pendingCommitA: boolean;
   pendingCommitB: boolean;
+  /** Post-lock life seconds at duel start (wall-clock mid-match death). */
+  lifeClockAT?: number;
+  lifeClockBT?: number;
+  /** Set when a seat retired because remaining life hit 0. */
+  lifeDeathUserId?: string | null;
 };
 
 export type SnatchSessionResponse = {
@@ -91,6 +102,9 @@ export type SnatchSettleResponse = {
   bankKept?: number;
   /** 敗北30%保証 refund credited on this settle (0 if none). */
   insuranceRefundT?: number;
+  /** Present when settle followed a mid-match life-death forfeit. */
+  endReason?: "life_death";
+  lifeDeathUserId?: string;
 };
 
 export type SnatchCreateBody = {

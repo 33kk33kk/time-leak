@@ -6,7 +6,7 @@
  * At cap: stop accruing (opportunity loss only) — never confiscate held life.
  */
 
-import { readActiveBuffs } from "@/lib/inventory";
+import { effectiveWageMult, readActiveBuffs } from "@/lib/inventory";
 
 export const IDLE_DIV_KEY = "time-leak.idleDividends.v1";
 
@@ -89,12 +89,7 @@ function boostedOnlineHourly(
   onlineHourlyRateT: number,
   nowMs: number
 ): number {
-  const buffs = readActiveBuffs(nowMs);
-  const mult =
-    buffs.boostUntilMs != null && buffs.boostUntilMs > nowMs
-      ? buffs.boostMult
-      : 1;
-  return Math.max(0, onlineHourlyRateT) * mult;
+  return Math.max(0, onlineHourlyRateT) * effectiveWageMult(nowMs);
 }
 
 /**

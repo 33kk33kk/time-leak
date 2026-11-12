@@ -1,11 +1,6 @@
-"use client";
-
-import { SnatchLobby } from "@/components/SnatchLobby";
-
-export default function SnatchPage() {
-  return (
-    <div data-scene="snatch" className="snatch-fit px-3 pt-2 sm:px-4">
-      <SnatchLobby />
-    </div>
-  );
+/**
+ * Route marker for `/snatch`. Content is kept alive in MainTabs.
+ */
+export default function SnatchRoute() {
+  return null;
 }

@@ -3,8 +3,8 @@
 import type { ReactNode } from "react";
 
 /**
- * Desktop / wide viewports: black letterbox with a centered iPhone-width
- * (~390px) content rectangle. Real phones ≤390px fill the width.
+ * Desktop / wide viewports: black letterbox with a centered iPhone portrait
+ * frame (~390×844 / 9:19.5). Real phones ≤390px fill the device viewport.
  * `transform` makes fixed overlays (modals, death, atmosphere) stay inside
  * the phone frame instead of covering the letterbox.
  */

@@ -1,16 +1,53 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef } from "react";
 import { useI18n } from "@/components/I18nProvider";
 import { LifeChip } from "@/components/LifeChip";
 import { DeathOverlay } from "@/components/DeathOverlay";
+import { MainTabs } from "@/components/MainTabs";
 import { SceneAtmosphere } from "@/components/SceneAtmosphere";
+import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
+import { markAppAway, markAppReturn } from "@/lib/idleReturnSignal";
+import { emitTabReset, tabFromHref } from "@/lib/tabReset";
 
-export function AppChrome({ children }: { children: React.ReactNode }) {
+export function AppChrome({ children: _children }: { children: React.ReactNode }) {
   const { t } = useI18n();
   const pathname = usePathname();
-  const isSnatch = pathname.startsWith("/snatch");
+  const router = useRouter();
+  const coldHomeDone = useRef(false);
+  void _children; // Routes are markers; screens stay mounted in MainTabs.
+
+  // Cold document start (layout remount): always land on Home — ignore last URL tab.
+  // Client Link switches do not remount AppChrome, so in-session tab memory stays.
+  useEffect(() => {
+    if (coldHomeDone.current) return;
+    coldHomeDone.current = true;
+    const path = window.location.pathname || "/";
+    if (path !== "/") {
+      emitTabReset("home");
+      router.replace("/");
+    }
+  }, [router]);
+
+  // Always-on away/return latch so idle claim works from any tab.
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState === "hidden") markAppAway();
+      else markAppReturn();
+    };
+    const onBlur = () => markAppAway();
+    const onFocus = () => markAppReturn();
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, []);
 
   const links = [
     { href: "/", label: t("navHome") },
@@ -54,15 +91,9 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      {/* Nav is in-flow below main — no nav-height padding (avoids a dead gap). */}
-      <main
-        className={`relative z-10 mx-auto flex w-full min-h-0 flex-1 flex-col ${
-          isSnatch
-            ? "overflow-hidden"
-            : "overflow-y-auto overscroll-contain pb-3"
-        }`}
-      >
-        {children}
+      {/* Stable overflow host — each tab pane owns its own scroll. */}
+      <main className="relative z-10 mx-auto flex w-full min-h-0 flex-1 flex-col overflow-hidden">
+        <MainTabs />
       </main>
 
       {/* Bottom primary tabs — thumb-friendly */}
@@ -82,17 +113,25 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
                 key={link.href}
                 href={link.href}
                 prefetch={false}
+                onClick={() => {
+                  unlockGameAudio();
+                  playGameSfx("tabSwitch");
+                  // Always reset the target tab to its default start screen
+                  // (even when already active). Snatch mid-match is protected
+                  // inside SnatchLobby.
+                  emitTabReset(tabFromHref(link.href));
+                }}
                 className={`relative flex min-h-11 items-center justify-center px-1 text-center text-[13px] font-semibold tracking-wide transition ${
                   active
                     ? "text-[color:var(--death-ink)]"
-                    : "text-[color:var(--muted)] active:text-[color:var(--ink)]"
+                    : "text-[color:var(--ink)]/80 active:text-[color:var(--ink)]"
                 }`}
               >
                 <span
                   className={`absolute inset-0 ${
                     active
                       ? "bg-[color:var(--accent)]"
-                      : "bg-[color:var(--surface)]"
+                      : "bg-[color:var(--surface-strong)]"
                   }`}
                 />
                 <span className="relative z-[1]">{link.label}</span>

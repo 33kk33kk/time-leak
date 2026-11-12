@@ -48,9 +48,9 @@ begin
   end if;
 
   if p_asset_id not in (
-    'STOCKS', 'CRYPTO', 'REAL_ESTATE',
-    'AAPL', 'TSLA', 'NVDA', 'GOOGL',
-    'BTC', 'ETH', 'SOL', 'DOGE'
+    'STOCKS', 'AAPL', 'TSLA', 'NVDA', 'GOOGL', 'AMZN', 'META', 'MSFT',
+    'CRYPTO', 'BTC', 'ETH', 'SOL', 'DOGE', 'XRP', 'ADA', 'AVAX',
+    'REAL_ESTATE', 'RE_TOKYO', 'RE_OSAKA', 'RE_OFFICE', 'RE_MALL', 'RE_LOGIS'
   ) then
     raise exception 'invalid asset_id %', p_asset_id
       using errcode = '22023';
@@ -161,9 +161,9 @@ begin
   end if;
 
   if p_asset_id not in (
-    'STOCKS', 'CRYPTO', 'REAL_ESTATE',
-    'AAPL', 'TSLA', 'NVDA', 'GOOGL',
-    'BTC', 'ETH', 'SOL', 'DOGE'
+    'STOCKS', 'AAPL', 'TSLA', 'NVDA', 'GOOGL', 'AMZN', 'META', 'MSFT',
+    'CRYPTO', 'BTC', 'ETH', 'SOL', 'DOGE', 'XRP', 'ADA', 'AVAX',
+    'REAL_ESTATE', 'RE_TOKYO', 'RE_OSAKA', 'RE_OFFICE', 'RE_MALL', 'RE_LOGIS'
   ) then
     raise exception 'invalid asset_id %', p_asset_id
       using errcode = '22023';

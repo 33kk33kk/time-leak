@@ -3,7 +3,10 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { SNATCH_STAKE_T, canAffordStake } from "@/lib/timeSnatchRules";
+import {
+  autoStakeFromLife,
+  canAffordStake,
+} from "@/lib/timeSnatchRules";
 import type { SnatchSessionResponse } from "@/lib/snatchApi";
 import {
   getMockBalance,
@@ -24,12 +27,13 @@ const NOTE_LIVE =
 function mockSession(req: NextRequest): SnatchSessionResponse {
   syncDemoBalanceFromClient(readMockLifeHeader(req.headers));
   const bal = getMockBalance();
+  const stakeT = autoStakeFromLife(bal.remainingTimeT);
   return {
     mode: "mock",
     remainingTimeT: bal.remainingTimeT,
     isDead: bal.isDead,
-    canAffordStake: !bal.isDead && canAffordStake(bal.remainingTimeT),
-    stakeT: SNATCH_STAKE_T,
+    canAffordStake: !bal.isDead && canAffordStake(bal.remainingTimeT, stakeT),
+    stakeT,
     note: NOTE_MOCK,
   };
 }
@@ -68,13 +72,14 @@ async function liveSession(
 
   const remainingTimeT = Number(profile.remaining_time_t);
   const isDead = Boolean(profile.is_dead);
+  const stakeT = autoStakeFromLife(remainingTimeT);
 
   return NextResponse.json({
     mode: "live",
     remainingTimeT,
     isDead,
-    canAffordStake: !isDead && canAffordStake(remainingTimeT),
-    stakeT: SNATCH_STAKE_T,
+    canAffordStake: !isDead && canAffordStake(remainingTimeT, stakeT),
+    stakeT,
     note: NOTE_LIVE,
   } satisfies SnatchSessionResponse);
 }

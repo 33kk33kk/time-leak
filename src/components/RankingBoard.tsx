@@ -32,6 +32,7 @@ function RankingRowView({
   isYou,
   title,
   valueLabel,
+  secondaryLabel,
   sticky,
   youLabel,
 }: {
@@ -39,6 +40,7 @@ function RankingRowView({
   isYou: boolean;
   title: string | null | undefined;
   valueLabel: string;
+  secondaryLabel?: string | null;
   sticky?: boolean;
   youLabel?: string | null;
 }) {
@@ -93,6 +95,17 @@ function RankingRowView({
           {changeLabel(row.rankChange)}
         </span>
         <span className="font-semibold">{valueLabel}</span>
+        {secondaryLabel ? (
+          <span
+            className={
+              isYou
+                ? "text-[color:var(--death-ink)]/80"
+                : "text-[color:var(--ink)]/65"
+            }
+          >
+            {secondaryLabel}
+          </span>
+        ) : null}
       </div>
     </li>
   );
@@ -126,7 +139,7 @@ export function RankingBoard({
 }: RankingBoardProps) {
   const { t, locale } = useI18n();
   const scrollRef = useRef<HTMLDivElement>(null);
-  const rowH = 44;
+  const rowH = kind === "snatch" ? 52 : 44;
   // Leave room for sticky footer inside the visual frame.
   const listH = rowH * Math.max(3, viewportRows - 1);
 
@@ -145,17 +158,32 @@ export function RankingBoard({
       userId: highlightUserId,
       displayName: "You",
       totalAssetsT: 0,
+      snatchRating: kind === "snatch" ? 1000 : undefined,
+      bestStreak: kind === "snatch" ? 0 : undefined,
       rankChange: 0,
       title: null,
     };
-  }, [youInList, outsideYou, highlightUserId, rankings.length]);
+  }, [youInList, outsideYou, highlightUserId, rankings.length, kind]);
 
   const valueFor = useCallback(
-    (row: RankingRow) =>
-      formatDurationSeconds(row.totalAssetsT, locale, {
-        signed: kind === "snatch",
-      }),
-    [kind, locale]
+    (row: RankingRow) => {
+      if (kind === "snatch") {
+        const rate = row.snatchRating ?? 0;
+        return `${t("snatchRatingLabel")} ${rate}`;
+      }
+      return formatDurationSeconds(row.totalAssetsT, locale, {
+        signed: false,
+      });
+    },
+    [kind, locale, t]
+  );
+
+  const secondaryFor = useCallback(
+    (row: RankingRow) => {
+      if (kind !== "snatch") return null;
+      return t("snatchBestStreak", { n: row.bestStreak ?? 0 });
+    },
+    [kind, t]
   );
 
   /** At list edge, forward wheel to the Home/page scroller (scroll chaining). */
@@ -233,6 +261,7 @@ export function RankingBoard({
                   isYou={isYou}
                   title={title}
                   valueLabel={valueFor(row)}
+                  secondaryLabel={secondaryFor(row)}
                   youLabel={highlightDisplayName}
                 />
               );
@@ -252,6 +281,7 @@ export function RankingBoard({
                 sticky
                 title={highlightTitle ?? stickyYou.title}
                 valueLabel={valueFor(stickyYou)}
+                secondaryLabel={secondaryFor(stickyYou)}
                 youLabel={highlightDisplayName}
               />
             </ol>

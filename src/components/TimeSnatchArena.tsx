@@ -4,16 +4,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useAnimation } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 import { useBgmOptional } from "@/components/BgmProvider";
+import { useLife } from "@/components/LifeProvider";
 import type { PlayerSeat } from "@/lib/timeSnatchChannel";
 import type { SnatchCommandResponse, SnatchMatchRow } from "@/lib/snatchApi";
+import { mockLifeHeaders } from "@/lib/mockLifeHeader";
 import {
   BANK_START,
   COMMIT_TURN_MS,
   ROUNDS_TO_WIN,
   SNATCH_STAKE_T,
   VICTORY_BASE_MULT,
-  bankPct,
   lifePayoutT,
+  matchLifeRemaining,
+  safestTimeoutCommit,
   type MatchOutcome,
   type RoundResult,
 } from "@/lib/timeSnatchRules";
@@ -21,6 +24,12 @@ import { formatDurationSeconds } from "@/lib/formatDuration";
 import { lossInsuranceRefundT } from "@/lib/inventory";
 import { springSoft, stampIn } from "@/lib/motion";
 import { playSnatchSfx, unlockSnatchSfx } from "@/lib/snatchSfx";
+import {
+  clearMatchRoundTape,
+  persistMatchRoundTape,
+  readMatchRoundTape,
+  type BestSnatchRound,
+} from "@/lib/bestSnatch";
 
 export type TimeSnatchArenaProps = {
   match: SnatchMatchRow;
@@ -48,8 +57,10 @@ export type TimeSnatchArenaProps = {
     bankKept: number;
     insuranceRefundT?: number;
     remainingTimeT?: number;
+    rounds: BestSnatchRound[];
+    endReason?: "life_death";
+    lifeDeathUserId?: string;
   }) => void;
-  onReturnToLobby?: () => void;
 };
 
 type CinemaPhase =
@@ -76,19 +87,32 @@ function sleep(ms: number) {
   return new Promise<void>((r) => setTimeout(r, ms));
 }
 
-function WinPips({
-  wins,
+function LifeReadout({
+  life,
   label,
   you,
-  pulse,
+  hit,
 }: {
-  wins: number;
+  life: number;
   label: string;
   you?: boolean;
-  pulse?: boolean;
+  hit?: boolean;
 }) {
   return (
-    <div className={`flex flex-col gap-0.5 ${you ? "" : "items-end text-right"}`}>
+    <div
+      className={`relative flex flex-col gap-0.5 ${
+        you ? "" : "items-end text-right"
+      }`}
+    >
+      {hit ? (
+        <motion.span
+          aria-hidden
+          initial={{ opacity: 0.9, scale: 0.6 }}
+          animate={{ opacity: 0, scale: 2.4 }}
+          transition={{ duration: 0.55, ease: "easeOut" }}
+          className="pointer-events-none absolute left-1/2 top-1/2 h-16 w-16 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(248,113,113,0.55),transparent_70%)]"
+        />
+      ) : null}
       <span
         className={`font-prestige text-[10px] font-semibold tracking-wide ${
           you ? "text-[color:var(--accent)]" : "text-[color:var(--muted)]"
@@ -96,27 +120,47 @@ function WinPips({
       >
         {label}
       </span>
+      <motion.p
+        key={`${life}-${hit ? "hit" : "ok"}`}
+        initial={
+          hit
+            ? { scale: 1.85, x: you ? -10 : 10, color: "#fecaca" }
+            : false
+        }
+        animate={{
+          scale: hit ? [1.85, 0.92, 1.12, 1] : 1,
+          x: 0,
+          color: life <= 1 ? "#f87171" : "#f4f0ea",
+        }}
+        transition={{ duration: 0.55, ease: "easeOut" }}
+        className={`font-display text-[2.6rem] leading-none tabular-nums tracking-tight ${
+          hit ? "drop-shadow-[0_0_18px_rgba(248,113,113,0.85)]" : ""
+        }`}
+      >
+        {life}
+      </motion.p>
       <div className={`flex gap-1 ${you ? "" : "flex-row-reverse"}`}>
         {Array.from({ length: ROUNDS_TO_WIN }).map((_, i) => (
           <motion.span
             key={i}
             animate={
-              pulse && i === wins - 1
-                ? { scale: [1, 1.45, 1], boxShadow: ["0 0 0 0 rgba(196,30,58,0)", "0 0 16px 4px rgba(196,30,58,0.7)", "0 0 0 0 rgba(196,30,58,0)"] }
+              hit && i === life
+                ? {
+                    scale: [1, 1.6, 0.4],
+                    opacity: [1, 1, 0.35],
+                    backgroundColor: ["#f87171", "#dc2626", "transparent"],
+                  }
                 : {}
             }
-            transition={{ duration: 0.55 }}
-            className={`h-2.5 w-2.5 border ${
-              i < wins
-                ? "border-[color:var(--accent)] bg-[color:var(--accent)]"
+            transition={{ duration: 0.5 }}
+            className={`h-1.5 w-3 border ${
+              i < life
+                ? "border-[color:var(--gain)] bg-[color:var(--gain)]"
                 : "border-[color:var(--line)] bg-transparent"
             }`}
           />
         ))}
       </div>
-      <span className="font-mono text-[10px] tabular-nums text-[color:var(--fog)]">
-        {wins}/{ROUNDS_TO_WIN}
-      </span>
     </div>
   );
 }
@@ -167,9 +211,9 @@ export function TimeSnatchArena({
   insuranceArmed = false,
   youDisplayName = null,
   onSettled,
-  onReturnToLobby,
 }: TimeSnatchArenaProps) {
   const { t, locale } = useI18n();
+  const life = useLife();
   const bgm = useBgmOptional();
   const stageShake = useAnimation();
   const stakeLabel = formatDurationSeconds(stakeT, locale);
@@ -181,34 +225,59 @@ export function TimeSnatchArena({
   const [turnLeftMs, setTurnLeftMs] = useState<number>(COMMIT_TURN_MS);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [timeoutNote, setTimeoutNote] = useState<string | null>(null);
   const turnDeadlineRef = useRef<number>(0);
   const autoCommitRef = useRef(false);
-  const onCommitRef = useRef<() => void>(() => {});
+  const onCommitRef = useRef<(opts?: { timeout?: boolean }) => void>(() => {});
   const [phase, setPhase] = useState<CinemaPhase>("idle");
   const [reveal, setReveal] = useState<RevealPayload | null>(null);
   const [displayYou, setDisplayYou] = useState<number | null>(null);
-  const [displayOpp, setDisplayOpp] = useState<number | null>(null);
+  /** Opp hand: ones first, then tens (null tens = still hidden). */
+  const [oppOnes, setOppOnes] = useState<number | null>(null);
+  const [oppTens, setOppTens] = useState<number | null>(null);
   const [suspenseTick, setSuspenseTick] = useState(0);
-  const [pipPulse, setPipPulse] = useState(false);
-  const [settledOverlay, setSettledOverlay] = useState(false);
-  const [payoutPreview, setPayoutPreview] = useState<{
-    baseVictory: number;
-    bankBonus: number;
-    bankKept: number;
-    lifeWon: number;
-    efficiency: number;
-    multiplier: number;
-  } | null>(null);
-
+  const [lifeHitSide, setLifeHitSide] = useState<"you" | "opp" | null>(null);
   const settledRef = useRef(false);
+  const lifeRetireRef = useRef(false);
   const onSettledRef = useRef(onSettled);
   onSettledRef.current = onSettled;
   const cinemaLock = useRef(false);
+  const emitSettledFromJsonRef = useRef<
+    (
+      json: {
+        match: SnatchMatchRow;
+        outcome?: MatchOutcome;
+        efficiency?: number;
+        multiplier?: number;
+        baseVictory?: number;
+        bankBonus?: number;
+        bankKept?: number;
+        insuranceRefundT?: number;
+        remainingTimeT?: number;
+        endReason?: "life_death";
+        lifeDeathUserId?: string;
+      },
+      fallbackOutcome: MatchOutcome | null
+    ) => Promise<void>
+  >(async () => {});
+  /** Round timeline for Best Snatch replay. */
+  const roundLogRef = useRef<BestSnatchRound[]>(
+    readMatchRoundTape(initialMatch.id)
+  );
+
+  useEffect(() => {
+    const taped = readMatchRoundTape(initialMatch.id);
+    if (taped.length > roundLogRef.current.length) {
+      roundLogRef.current = taped;
+    }
+  }, [initialMatch.id]);
 
   const myBank = seat === "a" ? match.bankA : match.bankB;
   const oppBank = seat === "a" ? match.bankB : match.bankA;
   const myWins = seat === "a" ? match.winsA : match.winsB;
   const oppWins = seat === "a" ? match.winsB : match.winsA;
+  const myLife = matchLifeRemaining(oppWins);
+  const oppLife = matchLifeRemaining(myWins);
   const myPending = seat === "a" ? match.pendingCommitA : match.pendingCommitB;
 
   const commitMax = myBank;
@@ -222,7 +291,9 @@ export function TimeSnatchArena({
     seat === "a" ? "a" : "b",
     stakeT,
     seat === "a" ? myBank : oppBank,
-    seat === "a" ? oppBank : myBank
+    seat === "a" ? oppBank : myBank,
+    seat === "a" ? myWins + 1 : oppWins,
+    seat === "a" ? oppWins : myWins + 1
   );
 
   // Allocation-phase heartbeat + BGM tension.
@@ -246,7 +317,7 @@ export function TimeSnatchArena({
       phase === "verdict"
     ) {
       bgm.setIntensity("climax");
-    } else if (phase === "matchEnd" || settledOverlay) {
+    } else if (phase === "matchEnd") {
       bgm.setIntensity("climax");
     } else if (match.status === "active") {
       bgm.setIntensity("normal");
@@ -254,13 +325,30 @@ export function TimeSnatchArena({
       bgm.setIntensity("soft");
     }
     return () => bgm.setIntensity("soft");
-  }, [bgm, phase, match.status, settledOverlay]);
+  }, [bgm, phase, match.status]);
 
   useEffect(() => {
     if (myBank >= 1 && Number(commitStr) > myBank) {
       setCommitStr(String(myBank));
     }
   }, [myBank, commitStr]);
+
+  // Empty hand → auto-forfeit (hand 0 loses immediately).
+  useEffect(() => {
+    if (
+      match.status !== "active" ||
+      phase !== "idle" ||
+      myPending ||
+      myBank >= 1 ||
+      cinemaLock.current
+    ) {
+      return;
+    }
+    const id = window.setTimeout(() => {
+      void onCommitRef.current();
+    }, 280);
+    return () => window.clearTimeout(id);
+  }, [match.status, phase, myPending, myBank]);
 
   // Reset per-turn timer when a new commit window opens.
   useEffect(() => {
@@ -270,13 +358,14 @@ export function TimeSnatchArena({
     autoCommitRef.current = false;
     turnDeadlineRef.current = Date.now() + COMMIT_TURN_MS;
     setTurnLeftMs(COMMIT_TURN_MS);
+    setTimeoutNote(null);
     let raf = 0;
     const tick = () => {
       const left = Math.max(0, turnDeadlineRef.current - Date.now());
       setTurnLeftMs(left);
       if (left <= 0 && !autoCommitRef.current) {
         autoCommitRef.current = true;
-        onCommitRef.current();
+        onCommitRef.current({ timeout: true });
         return;
       }
       raf = requestAnimationFrame(tick);
@@ -290,16 +379,20 @@ export function TimeSnatchArena({
       if (busy || myPending || commitMax < 1) return;
       const next = Math.min(commitMax, Math.max(1, commitVal + delta));
       setCommitStr(String(next));
-      playSnatchSfx("tick");
+      playSnatchSfx(Math.abs(delta) >= 10 ? "step" : "tick");
     },
     [busy, myPending, commitMax, commitVal]
   );
 
   const shake = useCallback(
     async (strength = 6) => {
+      const heavy = strength >= 14;
       await stageShake.start({
-        x: [0, -strength, strength, -strength * 0.6, strength * 0.4, 0],
-        transition: { duration: 0.28 },
+        x: heavy
+          ? [0, -strength, strength, -strength * 0.85, strength * 0.7, -strength * 0.35, 0]
+          : [0, -strength, strength, -strength * 0.6, strength * 0.4, 0],
+        y: heavy ? [0, 4, -3, 5, -2, 0] : 0,
+        transition: { duration: heavy ? 0.48 : 0.28 },
       });
     },
     [stageShake]
@@ -311,8 +404,9 @@ export function TimeSnatchArena({
       cinemaLock.current = true;
       setReveal(payload);
       setDisplayYou(null);
-      setDisplayOpp(null);
-      setPipPulse(false);
+      setOppOnes(null);
+      setOppTens(null);
+      setLifeHitSide(null);
 
       setPhase("locking");
       playSnatchSfx("lock");
@@ -320,52 +414,101 @@ export function TimeSnatchArena({
       await sleep(320);
 
       setPhase("suspense");
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 7; i++) {
         setSuspenseTick(i);
         playSnatchSfx(i % 2 === 0 ? "heartbeat" : "tick");
-        await sleep(220 + i * 40);
+        await sleep(300 + i * 55);
       }
 
       setPhase("blackout");
       playSnatchSfx("whoosh");
-      await sleep(380);
+      await sleep(420);
 
       setPhase("reveal");
       playSnatchSfx("slam");
       await shake(8);
-      await sleep(420);
+      await sleep(480);
 
       setPhase("slam");
-      await sleep(160);
+      await sleep(180);
       setDisplayYou(seat === "a" ? payload.commitA : payload.commitB);
       playSnatchSfx("slam");
       await shake(10);
-      await sleep(340);
-      setDisplayOpp(seat === "a" ? payload.commitB : payload.commitA);
+      // Longer tension — your hand is locked, opp still unknown.
+      await sleep(920);
+      playSnatchSfx("heartbeat");
+      await sleep(420);
+      const oppCommit =
+        seat === "a" ? payload.commitB : payload.commitA;
+      const ones = ((Math.floor(oppCommit) % 10) + 10) % 10;
+      const tens = Math.floor(Math.max(0, Math.floor(oppCommit)) / 10);
+      // Ones digit first, then tens — longer hold between.
+      setOppOnes(ones);
+      playSnatchSfx("tick");
+      await shake(6);
+      await sleep(1100);
+      setOppTens(tens);
       playSnatchSfx("slam");
-      await shake(10);
-      await sleep(480);
+      await shake(12);
+      await sleep(720);
 
       setPhase("compare");
       playSnatchSfx("compare");
-      await sleep(700);
+      await sleep(780);
 
       setPhase("verdict");
       setMatch(payload.after);
-      setPipPulse(true);
       const youWinRound =
         (seat === "a" && payload.result === "a_wins") ||
         (seat === "b" && payload.result === "b_wins");
+      if (payload.result !== "tie") {
+        setLifeHitSide(youWinRound ? "opp" : "you");
+        await shake(youWinRound ? 14 : 18);
+      }
+      const roundResult: BestSnatchRound["result"] =
+        payload.result === "tie"
+          ? "tie"
+          : youWinRound
+            ? "win"
+            : "lose";
+      const commitYou =
+        seat === "a" ? payload.commitA : payload.commitB;
+      const commitOpp =
+        seat === "a" ? payload.commitB : payload.commitA;
+      const winsYouAfter =
+        seat === "a" ? payload.after.winsA : payload.after.winsB;
+      const winsOppAfter =
+        seat === "a" ? payload.after.winsB : payload.after.winsA;
+      const bankYouAfter =
+        seat === "a" ? payload.after.bankA : payload.after.bankB;
+      const bankOppAfter =
+        seat === "a" ? payload.after.bankB : payload.after.bankA;
+      const nextTape: BestSnatchRound[] = [
+        ...roundLogRef.current,
+        {
+          round: roundLogRef.current.length + 1,
+          commitYou,
+          commitOpp,
+          result: roundResult,
+          bankYouAfter,
+          bankOppAfter,
+          winsYouAfter,
+          winsOppAfter,
+        },
+      ];
+      roundLogRef.current = nextTape;
+      persistMatchRoundTape(payload.after.id, nextTape);
       if (payload.result === "tie") playSnatchSfx("tie");
       else if (youWinRound) playSnatchSfx("winRound");
       else playSnatchSfx("loseRound");
-      await sleep(980);
-      setPipPulse(false);
+      await sleep(1180);
+      setLifeHitSide(null);
 
       setPhase("idle");
       setReveal(null);
       setDisplayYou(null);
-      setDisplayOpp(null);
+      setOppOnes(null);
+      setOppTens(null);
       cinemaLock.current = false;
 
       if (!payload.matchOver) return;
@@ -388,6 +531,8 @@ export function TimeSnatchArena({
           bankKept?: number;
           insuranceRefundT?: number;
           remainingTimeT?: number;
+          endReason?: "life_death";
+          lifeDeathUserId?: string;
           error?: string;
         } | null;
         if (!res.ok || !json?.match) {
@@ -395,78 +540,10 @@ export function TimeSnatchArena({
           setPhase("idle");
           return;
         }
-        setMatch(json.match);
-        const outcome = json.outcome ?? payload.outcome ?? "draw";
-        const payout = lifePayoutT(
-          outcome,
-          stakeT,
-          json.match.bankA,
-          json.match.bankB
+        await emitSettledFromJsonRef.current(
+          { ...json, match: json.match },
+          payload.outcome ?? null
         );
-        const lost =
-          (seat === "a" && outcome === "b") ||
-          (seat === "b" && outcome === "a");
-        const insuranceRefundT = Math.max(
-          0,
-          Math.floor(
-            typeof json.insuranceRefundT === "number"
-              ? json.insuranceRefundT
-              : insuranceArmed && lost
-                ? lossInsuranceRefundT(stakeT)
-                : 0
-          )
-        );
-        const lifeWon =
-          (seat === "a" ? payout.toA : seat === "b" ? payout.toB : 0) +
-          (lost ? insuranceRefundT : 0);
-        const baseVictory = json.baseVictory ?? payout.baseVictory;
-        const bankBonus = json.bankBonus ?? payout.bankBonus;
-        const bankKept = json.bankKept ?? payout.bankKept;
-        setPayoutPreview({
-          baseVictory,
-          bankBonus,
-          bankKept,
-          lifeWon,
-          efficiency: json.efficiency ?? payout.efficiency,
-          multiplier: json.multiplier ?? payout.multiplier,
-        });
-        setSettledOverlay(true);
-        const won =
-          (seat === "a" && outcome === "a") ||
-          (seat === "b" && outcome === "b");
-        if (won) {
-          playSnatchSfx("victory");
-          await sleep(280);
-          if (bankBonus > 0) playSnatchSfx("bonus");
-        } else if (outcome === "draw") {
-          playSnatchSfx("tie");
-        } else {
-          playSnatchSfx("defeat");
-        }
-        await shake(won ? 7 : 5);
-        if (!settledRef.current) {
-          settledRef.current = true;
-          window.setTimeout(() => {
-            onSettledRef.current?.({
-              outcome,
-              seat,
-              winnerId: json.match!.winnerId,
-              bankA: json.match!.bankA,
-              bankB: json.match!.bankB,
-              winsA: json.match!.winsA,
-              winsB: json.match!.winsB,
-              efficiency: json.efficiency ?? payout.efficiency,
-              multiplier: json.multiplier ?? payout.multiplier,
-              lifeWon,
-              baseVictory,
-              bankBonus,
-              bankKept,
-              insuranceRefundT:
-                insuranceRefundT > 0 ? insuranceRefundT : undefined,
-              remainingTimeT: json.remainingTimeT,
-            });
-          }, 1800);
-        }
       } catch {
         setError("settle failed");
         setPhase("idle");
@@ -475,68 +552,382 @@ export function TimeSnatchArena({
     [seat, stakeT, shake, insuranceArmed]
   );
 
-  const onCommit = useCallback(async () => {
-    if (busy || myPending || myBank < 1 || phase !== "idle" || cinemaLock.current)
-      return;
-    unlockSnatchSfx();
-    bgm?.unlock();
-    setBusy(true);
-    setError(null);
-    playSnatchSfx("lock");
-    try {
-      const res = await fetch("/api/snatch/command", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ matchId: match.id, commit: commitVal }),
-        cache: "no-store",
-      });
-      const json = (await res.json().catch(() => null)) as
-        | (SnatchCommandResponse & { error?: string })
-        | null;
-      if (!res.ok || !json?.match) {
-        setError(json?.error ?? "commit failed");
+  const emitSettledFromJson = useCallback(
+    async (
+      json: {
+        match: SnatchMatchRow;
+        outcome?: MatchOutcome;
+        efficiency?: number;
+        multiplier?: number;
+        baseVictory?: number;
+        bankBonus?: number;
+        bankKept?: number;
+        insuranceRefundT?: number;
+        remainingTimeT?: number;
+        endReason?: "life_death";
+        lifeDeathUserId?: string;
+      },
+      fallbackOutcome: MatchOutcome | null
+    ) => {
+      setMatch(json.match);
+      const outcome = json.outcome ?? fallbackOutcome ?? "draw";
+      const payout = lifePayoutT(
+        outcome,
+        stakeT,
+        json.match.bankA,
+        json.match.bankB,
+        json.match.winsA,
+        json.match.winsB
+      );
+      const lost =
+        (seat === "a" && outcome === "b") ||
+        (seat === "b" && outcome === "a");
+      const insuranceRefundT = Math.max(
+        0,
+        Math.floor(
+          typeof json.insuranceRefundT === "number"
+            ? json.insuranceRefundT
+            : insuranceArmed && lost
+              ? lossInsuranceRefundT(stakeT)
+              : 0
+        )
+      );
+      const lifeWon =
+        (seat === "a" ? payout.toA : seat === "b" ? payout.toB : 0) +
+        (lost ? insuranceRefundT : 0);
+      const baseVictory = json.baseVictory ?? payout.baseVictory;
+      const bankBonus = json.bankBonus ?? payout.bankBonus;
+      const bankKept = json.bankKept ?? payout.bankKept;
+      const won =
+        (seat === "a" && outcome === "a") ||
+        (seat === "b" && outcome === "b");
+      if (won) {
+        playSnatchSfx("victory");
+        await sleep(280);
+        if (bankBonus > 0) playSnatchSfx("bonus");
+      } else if (outcome === "draw") {
+        playSnatchSfx("tie");
+      } else {
+        playSnatchSfx("defeat");
+      }
+      await shake(won ? 7 : 5);
+      if (!settledRef.current) {
+        settledRef.current = true;
+        const fromRef = [...roundLogRef.current];
+        const fromTape = readMatchRoundTape(json.match.id);
+        const rounds =
+          fromRef.length >= fromTape.length ? fromRef : fromTape;
+        clearMatchRoundTape(json.match.id);
+        onSettledRef.current?.({
+          outcome,
+          seat,
+          winnerId: json.match.winnerId,
+          bankA: json.match.bankA,
+          bankB: json.match.bankB,
+          winsA: json.match.winsA,
+          winsB: json.match.winsB,
+          efficiency: json.efficiency ?? payout.efficiency,
+          multiplier: json.multiplier ?? payout.multiplier,
+          lifeWon,
+          baseVictory,
+          bankBonus,
+          bankKept,
+          insuranceRefundT:
+            insuranceRefundT > 0 ? insuranceRefundT : undefined,
+          remainingTimeT: json.remainingTimeT,
+          rounds,
+          endReason: json.endReason,
+          lifeDeathUserId: json.lifeDeathUserId,
+        });
+      }
+    },
+    [seat, stakeT, shake, insuranceArmed]
+  );
+  emitSettledFromJsonRef.current = emitSettledFromJson;
+
+  const retireByLifeDeath = useCallback(
+    async (deadUserId: string) => {
+      if (
+        settledRef.current ||
+        lifeRetireRef.current ||
+        match.status !== "active"
+      ) {
         return;
       }
-      if (json.revealed) {
-        await runRevealCinema({
-          ...json.revealed,
-          after: json.match,
+      lifeRetireRef.current = true;
+      cinemaLock.current = true;
+      setBusy(true);
+      setPhase("matchEnd");
+      setError(null);
+      const outcome: MatchOutcome =
+        deadUserId === match.playerA
+          ? "b"
+          : deadUserId === match.playerB
+            ? "a"
+            : seat === "a"
+              ? "b"
+              : "a";
+      try {
+        const res = await fetch("/api/snatch/settle", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(mockLifeHeaders(Math.floor(life.remainingTimeT)) as Record<
+              string,
+              string
+            >),
+          },
+          body: JSON.stringify({
+            matchId: match.id,
+            lifeDeathUserId: deadUserId,
+          }),
+          cache: "no-store",
         });
-      } else {
-        setMatch(json.match);
-        setPhase("suspense");
-        playSnatchSfx("heartbeat");
+        const json = (await res.json().catch(() => null)) as {
+          match?: SnatchMatchRow;
+          outcome?: MatchOutcome;
+          efficiency?: number;
+          multiplier?: number;
+          baseVictory?: number;
+          bankBonus?: number;
+          bankKept?: number;
+          insuranceRefundT?: number;
+          remainingTimeT?: number;
+          endReason?: "life_death";
+          lifeDeathUserId?: string;
+          error?: string;
+        } | null;
+        if (res.ok && json?.match) {
+          await emitSettledFromJson(
+            {
+              ...json,
+              match: json.match,
+              endReason: "life_death",
+              lifeDeathUserId:
+                json.lifeDeathUserId ?? deadUserId,
+            },
+            outcome
+          );
+          return;
+        }
+      } catch {
+        // fall through to local result so arena never sticks
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "commit failed");
-    } finally {
-      setBusy(false);
+      // Local fallback — house-paid: stake already locked; survivor wins.
+      const payout = lifePayoutT(
+        outcome,
+        stakeT,
+        match.bankA,
+        match.bankB,
+        match.winsA,
+        match.winsB
+      );
+      const lost =
+        (seat === "a" && outcome === "b") ||
+        (seat === "b" && outcome === "a");
+      const insuranceRefundT =
+        insuranceArmed && lost ? lossInsuranceRefundT(stakeT) : 0;
+      const lifeWon =
+        (seat === "a" ? payout.toA : seat === "b" ? payout.toB : 0) +
+        insuranceRefundT;
+      if (!settledRef.current) {
+        settledRef.current = true;
+        playSnatchSfx(lost ? "defeat" : "victory");
+        clearMatchRoundTape(match.id);
+        onSettledRef.current?.({
+          outcome,
+          seat,
+          winnerId:
+            outcome === "a"
+              ? match.playerA
+              : outcome === "b"
+                ? match.playerB
+                : null,
+          bankA: match.bankA,
+          bankB: match.bankB,
+          winsA: match.winsA,
+          winsB: match.winsB,
+          efficiency: payout.efficiency,
+          multiplier: payout.multiplier,
+          lifeWon,
+          baseVictory: payout.baseVictory,
+          bankBonus: payout.bankBonus,
+          bankKept: payout.bankKept,
+          insuranceRefundT:
+            insuranceRefundT > 0 ? insuranceRefundT : undefined,
+          remainingTimeT: Math.floor(life.remainingTimeT),
+          rounds: [...roundLogRef.current],
+          endReason: "life_death",
+          lifeDeathUserId: deadUserId,
+        });
+      }
+    },
+    [
+      match,
+      seat,
+      stakeT,
+      insuranceArmed,
+      life.remainingTimeT,
+      emitSettledFromJson,
+    ]
+  );
+
+  // Mid-match real-life death (you or opp clock) → forfeit / retire.
+  useEffect(() => {
+    if (match.status !== "active" || settledRef.current || lifeRetireRef.current) {
+      return;
     }
+    const youDead = life.ready && life.isDead;
+    const startedMs = match.startedAt ? Date.parse(match.startedAt) : NaN;
+    let oppDead = false;
+    let oppId: string | null = null;
+    if (Number.isFinite(startedMs)) {
+      const elapsed = Math.max(0, (Date.now() - startedMs) / 1000);
+      const oppClock =
+        seat === "a" ? match.lifeClockBT : match.lifeClockAT;
+      oppId = seat === "a" ? match.playerB : match.playerA;
+      if (
+        typeof oppClock === "number" &&
+        Number.isFinite(oppClock) &&
+        oppId &&
+        oppClock - elapsed <= 0
+      ) {
+        oppDead = true;
+      }
+    }
+    if (youDead) {
+      void retireByLifeDeath(userId);
+      return;
+    }
+    if (oppDead && oppId) {
+      void retireByLifeDeath(oppId);
+    }
+    const id = window.setInterval(() => {
+      if (settledRef.current || lifeRetireRef.current) return;
+      if (life.ready && life.isDead) {
+        void retireByLifeDeath(userId);
+        return;
+      }
+      if (!Number.isFinite(startedMs)) return;
+      const elapsed = Math.max(0, (Date.now() - startedMs) / 1000);
+      const oppClock =
+        seat === "a" ? match.lifeClockBT : match.lifeClockAT;
+      const oid = seat === "a" ? match.playerB : match.playerA;
+      if (
+        typeof oppClock === "number" &&
+        Number.isFinite(oppClock) &&
+        oid &&
+        oppClock - elapsed <= 0
+      ) {
+        void retireByLifeDeath(oid);
+      }
+    }, 500);
+    return () => window.clearInterval(id);
   }, [
-    busy,
-    myPending,
-    myBank,
-    phase,
-    match.id,
-    commitVal,
-    runRevealCinema,
-    bgm,
+    match.status,
+    match.startedAt,
+    match.lifeClockAT,
+    match.lifeClockBT,
+    match.playerA,
+    match.playerB,
+    life.ready,
+    life.isDead,
+    seat,
+    userId,
+    retireByLifeDeath,
   ]);
-  onCommitRef.current = () => {
-    void onCommit();
+
+  const onCommit = useCallback(
+    async (opts?: { timeout?: boolean }) => {
+      if (busy || myPending || phase !== "idle" || cinemaLock.current) return;
+
+      let sendCommit: number;
+      if (myBank < 1) {
+        sendCommit = 0;
+      } else if (opts?.timeout) {
+        const lastOpp =
+          seat === "a" ? match.lastCommitB : match.lastCommitA;
+        sendCommit = safestTimeoutCommit(
+          myBank,
+          myWins,
+          oppWins,
+          oppBank,
+          lastOpp
+        );
+        setCommitStr(String(Math.max(1, sendCommit)));
+        setTimeoutNote(
+          t("snatchTurnExpired", { n: String(sendCommit) })
+        );
+      } else {
+        sendCommit = commitVal;
+      }
+      if (myBank >= 1 && sendCommit < 1) return;
+
+      unlockSnatchSfx();
+      bgm?.unlock();
+      setBusy(true);
+      setError(null);
+      playSnatchSfx("lock");
+      try {
+        const res = await fetch("/api/snatch/command", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ matchId: match.id, commit: sendCommit }),
+          cache: "no-store",
+        });
+        const json = (await res.json().catch(() => null)) as
+          | (SnatchCommandResponse & { error?: string })
+          | null;
+        if (!res.ok || !json?.match) {
+          const raw = json?.error ?? "commit failed";
+          // Never surface raw EN validation like "commit must be ≥ 1".
+          if (/commit must|invalid commit/i.test(raw)) {
+            setError(null);
+          } else {
+            setError(raw);
+          }
+          return;
+        }
+        if (json.revealed) {
+          await runRevealCinema({
+            ...json.revealed,
+            after: json.match,
+          });
+        } else {
+          setMatch(json.match);
+          setPhase("suspense");
+          playSnatchSfx("heartbeat");
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "commit failed");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [
+      busy,
+      myPending,
+      myBank,
+      phase,
+      match.id,
+      match.lastCommitA,
+      match.lastCommitB,
+      commitVal,
+      myWins,
+      oppWins,
+      oppBank,
+      seat,
+      runRevealCinema,
+      bgm,
+      t,
+    ]
+  );
+  onCommitRef.current = (opts) => {
+    void onCommit(opts);
   };
 
   const turnSec = (turnLeftMs / 1000).toFixed(1);
   const turnUrgent = turnLeftMs <= 5_000;
-
-  const won =
-    match.status === "settled" &&
-    ((seat === "a" && match.winnerId === match.playerA) ||
-      (seat === "b" && match.winnerId === match.playerB));
-  const drew = match.status === "settled" && match.winnerId == null;
-  const lost = match.status === "settled" && !won && !drew;
-
-  void userId;
 
   return (
     <motion.div
@@ -563,6 +954,26 @@ export function TimeSnatchArena({
         />
       ) : null}
 
+      <AnimatePresence>
+        {lifeHitSide ? (
+          <motion.div
+            key={`life-hit-${lifeHitSide}`}
+            aria-hidden
+            initial={{ opacity: 0.85 }}
+            animate={{ opacity: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.7, ease: "easeOut" }}
+            className="pointer-events-none absolute inset-0 z-[28]"
+            style={{
+              background:
+                lifeHitSide === "you"
+                  ? "radial-gradient(ellipse at 18% 22%, rgba(248,113,113,0.55), transparent 55%), linear-gradient(180deg, rgba(127,29,29,0.35), transparent 60%)"
+                  : "radial-gradient(ellipse at 82% 22%, rgba(248,113,113,0.45), transparent 55%), linear-gradient(180deg, rgba(127,29,29,0.28), transparent 60%)",
+            }}
+          />
+        ) : null}
+      </AnimatePresence>
+
       <header className="relative z-[2] flex shrink-0 items-center justify-between gap-2 px-2.5 pb-0.5 pt-1.5">
         <div className="min-w-0">
           <p className="font-display text-base tracking-[0.08em] text-[color:var(--accent)]">
@@ -583,7 +994,12 @@ export function TimeSnatchArena({
       </header>
 
       <section className="relative z-[2] grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1.5 px-2.5 py-1">
-        <WinPips wins={myWins} label={youLabel} you pulse={pipPulse} />
+        <LifeReadout
+          life={myLife}
+          label={youLabel}
+          you
+          hit={lifeHitSide === "you"}
+        />
         <motion.div
           key={match.roundNumber}
           initial={{ scale: 0.7, opacity: 0 }}
@@ -592,20 +1008,20 @@ export function TimeSnatchArena({
         >
           VS
         </motion.div>
-        <WinPips
-          wins={oppWins}
+        <LifeReadout
+          life={oppLife}
           label={seat === "a" ? t("snatchOppB") : t("snatchOppA")}
-          pulse={pipPulse}
+          hit={lifeHitSide === "opp"}
         />
       </section>
 
       <section className="relative z-[2] grid shrink-0 grid-cols-2 gap-2 px-2.5 pb-0.5">
         <BankMeter
           bank={myBank}
-          label={t("snatchBankYou")}
+          label={t("snatchHandBank")}
           tense={phase === "idle"}
         />
-        <BankMeter bank={oppBank} label={t("snatchBankOpp")} />
+        <BankMeter bank={oppBank} label={t("snatchHandBank")} />
       </section>
 
       <p className="relative z-[2] shrink-0 truncate px-2.5 pb-0.5 text-[9px] text-[color:var(--muted)]">
@@ -637,84 +1053,65 @@ export function TimeSnatchArena({
               ) : null}
             </div>
 
-            <div className="flex items-center gap-1">
+            {/* Thumb-first hand select: big −/+ steppers, huge value, few presets. */}
+            <div className="mt-1 grid grid-cols-[4.25rem_minmax(0,1fr)_4.25rem] items-center gap-2">
               <button
                 type="button"
                 disabled={busy || myPending || commitVal <= 1}
-                onClick={() => nudgeCommit(-10)}
-                className="min-h-11 min-w-10 border border-[color:var(--line)] bg-black/35 font-mono text-[11px] text-[color:var(--fog)] disabled:opacity-40"
+                onClick={() => nudgeCommit(-1)}
+                aria-label="−1"
+                className="flex min-h-16 items-center justify-center border border-[color:var(--line)] bg-black/40 font-display text-3xl text-[color:var(--fog)] disabled:opacity-35 active:bg-[color:var(--accent)]/20"
               >
-                −10
+                −
               </button>
+              <div className="flex min-h-16 flex-col items-center justify-center border border-[color:var(--line)] bg-black/45 px-2">
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={commitMax}
+                  value={commitStr}
+                  disabled={busy || myPending || commitMax < 1}
+                  onChange={(e) => setCommitStr(e.target.value)}
+                  aria-label={t("snatchCommitAmount")}
+                  className="w-full bg-transparent text-center font-display text-4xl tabular-nums leading-none text-[color:var(--ink)] outline-none"
+                />
+                <p className="mt-1 text-[9px] uppercase tracking-[0.16em] text-[color:var(--haze)]">
+                  / {commitMax}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={busy || myPending || commitVal >= commitMax}
+                onClick={() => nudgeCommit(1)}
+                aria-label="+1"
+                className="flex min-h-16 items-center justify-center border border-[color:var(--line)] bg-black/40 font-display text-3xl text-[color:var(--fog)] disabled:opacity-35 active:bg-[color:var(--accent)]/20"
+              >
+                +
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 disabled={busy || myPending || commitVal <= 1}
                 onClick={() => nudgeCommit(-5)}
-                className="min-h-11 min-w-9 border border-[color:var(--line)] bg-black/35 font-mono text-[11px] text-[color:var(--fog)] disabled:opacity-40"
+                className="min-h-12 border border-[color:var(--line)] bg-black/30 font-mono text-base font-semibold text-[color:var(--fog)] disabled:opacity-35"
               >
                 −5
               </button>
               <button
                 type="button"
-                disabled={busy || myPending || commitVal <= 1}
-                onClick={() => nudgeCommit(-1)}
-                className="min-h-11 min-w-9 border border-[color:var(--line)] bg-black/35 font-mono text-sm text-[color:var(--fog)] disabled:opacity-40"
-              >
-                −1
-              </button>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={commitMax}
-                value={commitStr}
-                disabled={busy || myPending || commitMax < 1}
-                onChange={(e) => setCommitStr(e.target.value)}
-                aria-label={t("snatchCommitAmount")}
-                className="min-h-11 min-w-0 flex-1 border border-[color:var(--line)] bg-black/45 px-1.5 text-center font-mono text-xl tabular-nums text-[color:var(--ink)] outline-none focus:border-[color:var(--accent)]"
-              />
-              <button
-                type="button"
-                disabled={busy || myPending || commitVal >= commitMax}
-                onClick={() => nudgeCommit(1)}
-                className="min-h-11 min-w-9 border border-[color:var(--line)] bg-black/35 font-mono text-sm text-[color:var(--fog)] disabled:opacity-40"
-              >
-                +1
-              </button>
-              <button
-                type="button"
                 disabled={busy || myPending || commitVal >= commitMax}
                 onClick={() => nudgeCommit(5)}
-                className="min-h-11 min-w-9 border border-[color:var(--line)] bg-black/35 font-mono text-[11px] text-[color:var(--fog)] disabled:opacity-40"
+                className="min-h-12 border border-[color:var(--line)] bg-black/30 font-mono text-base font-semibold text-[color:var(--fog)] disabled:opacity-35"
               >
                 +5
               </button>
-              <button
-                type="button"
-                disabled={busy || myPending || commitVal >= commitMax}
-                onClick={() => nudgeCommit(10)}
-                className="min-h-11 min-w-10 border border-[color:var(--line)] bg-black/35 font-mono text-[11px] text-[color:var(--fog)] disabled:opacity-40"
-              >
-                +10
-              </button>
             </div>
 
-            <input
-              type="range"
-              min={1}
-              max={Math.max(1, commitMax)}
-              step={1}
-              value={commitVal}
-              disabled={busy || myPending || commitMax < 1}
-              onChange={(e) => {
-                setCommitStr(e.target.value);
-                playSnatchSfx("tick");
-              }}
-              className="w-full accent-[color:var(--accent)]"
-            />
-
-            <div className="grid grid-cols-6 gap-1">
-              {[1, 5, 10, 20, 50]
+            <div className="grid grid-cols-4 gap-1.5">
+              {[1, 10, 25]
                 .filter((n) => n <= commitMax)
                 .map((n) => (
                   <button
@@ -725,7 +1122,7 @@ export function TimeSnatchArena({
                       setCommitStr(String(n));
                       playSnatchSfx("tick");
                     }}
-                    className={`min-h-10 font-mono text-[12px] disabled:opacity-40 ${
+                    className={`min-h-11 font-mono text-sm disabled:opacity-40 ${
                       commitVal === n
                         ? "border border-[color:var(--accent)] bg-[color:var(--accent)]/25 text-[color:var(--accent)]"
                         : "border border-[color:var(--line)] bg-black/30 text-[color:var(--fog)]"
@@ -741,7 +1138,11 @@ export function TimeSnatchArena({
                   setCommitStr(String(commitMax));
                   playSnatchSfx("tick");
                 }}
-                className="min-h-10 border border-[color:var(--accent)]/50 bg-[color:var(--accent)]/20 font-mono text-[11px] font-bold tracking-wide text-[color:var(--accent)] disabled:opacity-40"
+                className={`min-h-11 font-mono text-sm font-bold tracking-wide disabled:opacity-40 ${
+                  commitVal === commitMax
+                    ? "border border-[color:var(--accent)] bg-[color:var(--accent)]/30 text-[color:var(--accent)]"
+                    : "border border-[color:var(--accent)]/50 bg-[color:var(--accent)]/15 text-[color:var(--accent)]"
+                }`}
               >
                 MAX
               </button>
@@ -750,9 +1151,9 @@ export function TimeSnatchArena({
             <motion.button
               type="button"
               disabled={busy || myPending || commitMax < 1}
-              whileTap={{ scale: 0.96 }}
+              whileTap={{ scale: 0.97 }}
               onClick={() => void onCommit()}
-              className="btn-primary relative mt-auto min-h-12 w-full overflow-hidden text-sm tracking-wide"
+              className="btn-primary relative mt-auto min-h-14 w-full overflow-hidden text-base tracking-wide"
             >
               <motion.span
                 aria-hidden
@@ -772,6 +1173,16 @@ export function TimeSnatchArena({
         ) : (
           <div className="mt-auto" />
         )}
+
+        {timeoutNote ? (
+          <p
+            className="text-center text-[11px] font-semibold tracking-wide text-[color:var(--fog)]"
+            role="status"
+            aria-live="polite"
+          >
+            {timeoutNote}
+          </p>
+        ) : null}
 
         {error ? (
           <p className="text-center text-sm text-[color:var(--accent)]" role="alert">
@@ -804,16 +1215,25 @@ export function TimeSnatchArena({
               <div className="text-center">
                 <motion.p
                   key={suspenseTick}
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
+                  initial={{ opacity: 0, scale: 0.86, y: 8 }}
+                  animate={{ opacity: 1, scale: [1, 1.06, 1], y: 0 }}
+                  transition={{ duration: 0.28 }}
                   className="font-display text-3xl tracking-[0.28em] text-[color:var(--ink)]"
                 >
                   {phase === "locking"
                     ? t("snatchCinemaLock")
-                    : t("snatchCinemaSuspense")}
+                    : suspenseTick >= 5
+                      ? t("snatchCinemaAnticipate")
+                      : t("snatchCinemaSuspense")}
                 </motion.p>
+                <motion.div
+                  aria-hidden
+                  className="mx-auto mt-4 h-1 w-40 origin-center bg-[color:var(--accent)]"
+                  animate={{ scaleX: [0.35, 1, 0.55], opacity: [0.4, 1, 0.55] }}
+                  transition={{ repeat: Infinity, duration: 0.7 }}
+                />
                 <div className="mt-6 flex justify-center gap-2">
-                  {Array.from({ length: 5 }).map((_, i) => (
+                  {Array.from({ length: 7 }).map((_, i) => (
                     <motion.span
                       key={i}
                       className="h-2 w-2 rounded-full bg-[color:var(--accent)]"
@@ -877,7 +1297,7 @@ export function TimeSnatchArena({
                   VS
                 </motion.p>
                 <motion.div
-                  key={`opp-${displayOpp ?? "q"}`}
+                  key={`opp-${oppOnes ?? "q"}-${oppTens ?? "h"}`}
                   initial={{ scale: 2.2, y: -56, opacity: 0, rotate: 6 }}
                   animate={{ scale: 1, y: 0, opacity: 1, rotate: 0 }}
                   transition={{
@@ -891,122 +1311,86 @@ export function TimeSnatchArena({
                   <p className="text-[10px] uppercase tracking-[0.18em] text-[color:var(--muted)]">
                     {t("snatchOppB")}
                   </p>
-                  <p className="mt-1 font-display text-6xl tabular-nums text-[color:var(--ink)]">
-                    {displayOpp ?? "?"}
+                  <p className="mt-1 flex items-baseline justify-center font-display text-6xl tabular-nums text-[color:var(--ink)]">
+                    {oppOnes == null ? (
+                      <span className="tracking-tight text-[color:var(--fog)]">
+                        ??
+                      </span>
+                    ) : (
+                      <>
+                        <motion.span
+                          key={`tens-${oppTens ?? "?"}`}
+                          initial={
+                            oppTens != null
+                              ? { opacity: 0, y: 18, scale: 0.7 }
+                              : false
+                          }
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          transition={{
+                            type: "spring",
+                            stiffness: 380,
+                            damping: 16,
+                          }}
+                          className={
+                            oppTens == null
+                              ? "text-[color:var(--fog)]"
+                              : undefined
+                          }
+                        >
+                          {oppTens == null ? "?" : oppTens}
+                        </motion.span>
+                        <motion.span
+                          key={`ones-${oppOnes}`}
+                          initial={{ opacity: 0, y: 22, scale: 0.65 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          transition={{
+                            type: "spring",
+                            stiffness: 400,
+                            damping: 15,
+                          }}
+                        >
+                          {oppOnes}
+                        </motion.span>
+                      </>
+                    )}
                   </p>
                 </motion.div>
               </div>
             ) : null}
 
             {phase === "verdict" && reveal ? (
-              <motion.p
-                initial={{ opacity: 0, scale: 0.6, y: 20 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                transition={springSoft}
-                className={`mt-8 border px-5 py-3 font-display text-3xl tracking-[0.12em] ${
-                  reveal.result === "tie"
-                    ? "border-[color:var(--line)] text-[color:var(--ink)]"
+              <div className="relative mt-8 flex flex-col items-center">
+                {reveal.result !== "tie" ? (
+                  <motion.div
+                    aria-hidden
+                    initial={{ opacity: 0, scale: 0.4 }}
+                    animate={{ opacity: [0, 1, 0], scale: [0.4, 1.8, 2.4] }}
+                    transition={{ duration: 0.55 }}
+                    className="pointer-events-none absolute inset-0 -m-10 rounded-full bg-[radial-gradient(circle,rgba(248,113,113,0.55),transparent_65%)]"
+                  />
+                ) : null}
+                <motion.p
+                  initial={{ opacity: 0, scale: 0.6, y: 20 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  transition={springSoft}
+                  className={`relative border px-5 py-3 font-display text-3xl tracking-[0.12em] ${
+                    reveal.result === "tie"
+                      ? "border-[color:var(--line)] text-[color:var(--ink)]"
+                      : (seat === "a" && reveal.result === "a_wins") ||
+                          (seat === "b" && reveal.result === "b_wins")
+                        ? "border-[color:var(--gain)] bg-[color:var(--gain)]/25 text-[color:var(--gain)] shadow-[0_0_28px_rgba(93,204,160,0.45)]"
+                        : "border-[color:var(--accent)] bg-[color:var(--accent)]/30 text-[color:var(--accent)] shadow-[0_0_28px_rgba(248,113,113,0.4)]"
+                  }`}
+                >
+                  {reveal.result === "tie"
+                    ? t("snatchRoundTie")
                     : (seat === "a" && reveal.result === "a_wins") ||
                         (seat === "b" && reveal.result === "b_wins")
-                      ? "border-[color:var(--gain)] bg-[color:var(--gain)]/25 text-[color:var(--gain)]"
-                      : "border-[color:var(--accent)] bg-[color:var(--accent)]/30 text-[color:var(--accent)]"
-                }`}
-              >
-                {reveal.result === "tie"
-                  ? t("snatchRoundTie")
-                  : (seat === "a" && reveal.result === "a_wins") ||
-                      (seat === "b" && reveal.result === "b_wins")
-                    ? t("snatchRoundWin")
-                    : t("snatchRoundLose")}
-              </motion.p>
+                      ? t("snatchHitDamage")
+                      : t("snatchRoundLose")}
+                </motion.p>
+              </div>
             ) : null}
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {settledOverlay ? (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="absolute inset-0 z-40 flex items-center justify-center bg-black/80 px-4"
-          >
-            <motion.div
-              {...stampIn}
-              transition={springSoft}
-              className={`w-full border px-5 py-7 text-center ${
-                won
-                  ? "border-[color:var(--gain)] bg-[color:var(--gain)]/20"
-                  : drew
-                    ? "border-[color:var(--line)] bg-[color:var(--surface)]"
-                    : "border-[color:var(--accent)] bg-[color:var(--accent)]/25"
-              }`}
-            >
-              <p className="font-display text-5xl tracking-[0.08em] text-[color:var(--ink)]">
-                {won
-                  ? t("snatchVictory")
-                  : drew
-                    ? t("snatchDrawTitle")
-                    : t("snatchDefeat")}
-              </p>
-
-              {won && payoutPreview ? (
-                <div className="mt-5 space-y-2 border border-[color:var(--line)] bg-black/35 px-3 py-3 text-left font-mono text-[12px] text-[color:var(--ink)]">
-                  <p className="flex justify-between gap-2">
-                    <span className="text-[color:var(--muted)]">{t("snatchVictoryReward")}</span>
-                    <span>
-                      +{formatDurationSeconds(payoutPreview.baseVictory, locale)}
-                      <span className="text-[color:var(--haze)]"> (×{VICTORY_BASE_MULT})</span>
-                    </span>
-                  </p>
-                  <p className="flex justify-between gap-2">
-                    <span className="text-[color:var(--muted)]">
-                      {t("snatchBankKeepBonus")}
-                      <span className="text-[color:var(--haze)]">
-                        {" "}
-                        ({bankPct(payoutPreview.bankKept)}%)
-                      </span>
-                    </span>
-                    <motion.span
-                      initial={{ opacity: 0, x: 8 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: 0.35 }}
-                      className="text-[color:var(--gain)]"
-                    >
-                      +{formatDurationSeconds(payoutPreview.bankBonus, locale)}
-                    </motion.span>
-                  </p>
-                  <p className="flex justify-between gap-2 border-t border-[color:var(--line)] pt-2 text-sm font-semibold text-[color:var(--gain)]">
-                    <span>{t("snatchPayoutTotal")}</span>
-                    <span>
-                      +{formatDurationSeconds(payoutPreview.lifeWon, locale)}
-                    </span>
-                  </p>
-                </div>
-              ) : (
-                <p className="mt-3 font-prestige text-base text-[color:var(--ink)]">
-                  {drew ? t("snatchDrawRefund") : t("snatchLoseStake")}
-                </p>
-              )}
-
-              {lost ? (
-                <motion.div
-                  aria-hidden
-                  className="mx-auto mt-4 h-px w-24 bg-[color:var(--accent)]"
-                  initial={{ scaleX: 0 }}
-                  animate={{ scaleX: 1 }}
-                />
-              ) : null}
-              {onReturnToLobby ? (
-                <button
-                  type="button"
-                  onClick={onReturnToLobby}
-                  className="btn-primary mt-7 min-h-12 px-6"
-                >
-                  {t("snatchReturnLobby")}
-                </button>
-              ) : null}
-            </motion.div>
           </motion.div>
         ) : null}
       </AnimatePresence>

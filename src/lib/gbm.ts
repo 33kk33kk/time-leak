@@ -43,16 +43,27 @@ const REAL_ESTATE_GBM = {
 /** Default GBM params used by the ranking batch (dt = 1 cron step). */
 export const GBM_PRESETS: Record<AssetId, GbmParams> = {
   STOCKS: INDEX_STOCK,
-  CRYPTO: INDEX_CRYPTO,
-  REAL_ESTATE: REAL_ESTATE_GBM,
   AAPL: STOCK_GBM,
   TSLA: { mu: 0.0003, sigma: 0.04, dt: 1 },
   NVDA: { mu: 0.00035, sigma: 0.038, dt: 1 },
   GOOGL: { mu: 0.00022, sigma: 0.022, dt: 1 },
+  AMZN: { mu: 0.00028, sigma: 0.028, dt: 1 },
+  META: { mu: 0.0003, sigma: 0.032, dt: 1 },
+  MSFT: { mu: 0.00024, sigma: 0.02, dt: 1 },
+  CRYPTO: INDEX_CRYPTO,
   BTC: CRYPTO_GBM,
   ETH: { mu: 0.00055, sigma: 0.06, dt: 1 },
   SOL: { mu: 0.0007, sigma: 0.08, dt: 1 },
   DOGE: { mu: 0.0004, sigma: 0.09, dt: 1 },
+  XRP: { mu: 0.00045, sigma: 0.07, dt: 1 },
+  ADA: { mu: 0.0005, sigma: 0.075, dt: 1 },
+  AVAX: { mu: 0.00065, sigma: 0.085, dt: 1 },
+  REAL_ESTATE: REAL_ESTATE_GBM,
+  RE_TOKYO: { mu: 0.00006, sigma: 0.0022, dt: 1 },
+  RE_OSAKA: { mu: 0.00005, sigma: 0.0024, dt: 1 },
+  RE_OFFICE: { mu: 0.00004, sigma: 0.003, dt: 1 },
+  RE_MALL: { mu: 0.000045, sigma: 0.0035, dt: 1 },
+  RE_LOGIS: { mu: 0.00007, sigma: 0.002, dt: 1 },
 };
 
 /**

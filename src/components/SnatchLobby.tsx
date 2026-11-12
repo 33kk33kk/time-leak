@@ -1,15 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { TimeSnatchArena } from "@/components/TimeSnatchArena";
+import { SnatchResultScreen } from "@/components/SnatchResultScreen";
 import { useI18n } from "@/components/I18nProvider";
-import { useLife, useLifeDisplayMs } from "@/components/LifeProvider";
-import {
-  formatCountdownClock,
-  formatDeltaSeconds,
-  formatDurationSeconds,
-} from "@/lib/formatDuration";
+import { useLife } from "@/components/LifeProvider";
+import { formatDurationSeconds } from "@/lib/formatDuration";
 import { mockLifeHeaders } from "@/lib/mockLifeHeader";
+import { setSnatchDeathDefer } from "@/lib/snatchDeathDefer";
 import type {
   SnatchMatchResponse,
   SnatchMatchRow,
@@ -17,14 +16,16 @@ import type {
 } from "@/lib/snatchApi";
 import type { PlayerSeat } from "@/lib/timeSnatchChannel";
 import {
-  SNATCH_STAKE_PRESETS_T,
-  SNATCH_STAKE_T,
-  canAffordStake,
+  SNATCH_STAKE_LIFE_RATIO,
+  SNATCH_STAKE_LIFE_RATIO_ABYSS,
+  autoStakeFromLife,
   lifePayoutT,
-  normalizeStakeT,
   type MatchOutcome,
 } from "@/lib/timeSnatchRules";
-import { recordSnatchOutcome } from "@/lib/playerStats";
+import {
+  readSnatchStats,
+  recordSnatchOutcome,
+} from "@/lib/playerStats";
 import {
   VIP_ENTRY_FEE_T,
   addWastedT,
@@ -36,20 +37,26 @@ import {
   getInventoryCount,
   lossInsuranceRefundT,
 } from "@/lib/inventory";
-import { saveBestSnatch } from "@/lib/bestSnatch";
 import {
   addLifetimeEarnedT,
   readProfile,
 } from "@/lib/playerProfile";
-
-const STAKE_PRESET_KEYS = [
-  "snatchStakePreset10",
-  "snatchStakePreset30",
-  "snatchStakePreset60",
-] as const;
+import {
+  applySnatchRatingResult,
+  ratingWinPayoutMult,
+  readSnatchRating,
+} from "@/lib/snatchRating";
+import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
+import {
+  rivalDisplayName,
+  type BestSnatchRound,
+} from "@/lib/bestSnatch";
+import { springSoft } from "@/lib/motion";
 
 export type SnatchLobbyProps = {
   accessToken?: string;
+  /** False while Snatch pane is keep-alive-hidden. */
+  active?: boolean;
 };
 
 type Phase =
@@ -78,6 +85,21 @@ type Phase =
       userId: string;
     }
   | {
+      kind: "vsIntro";
+      session: SnatchSessionResponse;
+      match: SnatchMatchRow;
+      seat: PlayerSeat;
+      userId: string;
+      mode: "mock" | "live";
+      insuranceArmed: boolean;
+      youName: string;
+      oppName: string;
+      youRating: number;
+      oppRating: number;
+      youBestStreak: number;
+      oppBestStreak: number;
+    }
+  | {
       kind: "arena";
       session: SnatchSessionResponse;
       match: SnatchMatchRow;
@@ -94,13 +116,24 @@ type Phase =
       deltaT: number;
       remainingTimeT: number;
       insuranceRefundT?: number;
-      /** Afterglow then return. */
-      afterglow: boolean;
       stakeT: number;
+      baseVictory: number;
+      bankBonus: number;
+      bankKept: number;
       winsYou: number;
       winsOpp: number;
       bankYou: number;
       bankOpp: number;
+      rounds: BestSnatchRound[];
+      youName: string;
+      oppName: string;
+      ratingBefore?: number;
+      ratingAfter?: number;
+      /** Mid-match life-death forfeit. */
+      endReason?: "life_death";
+      lifeDeathSide?: "you" | "opp";
+      /** Dev Chronos VFX preview — no economy. */
+      preview?: boolean;
     };
 
 function authHeaders(
@@ -115,106 +148,92 @@ function authHeaders(
   return headers;
 }
 
-export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
+export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
   const { t, locale } = useI18n();
   const life = useLife();
-  const lifeDisplayMs = useLifeDisplayMs(life.ready && !life.isDead);
   const lifeRef = useRef(life);
   lifeRef.current = life;
-  const [stakeT, setStakeT] = useState<number>(SNATCH_STAKE_T);
-  const [customOpen, setCustomOpen] = useState(false);
-  const [customMinutesStr, setCustomMinutesStr] = useState("30");
-  const stakeLabel = formatDurationSeconds(stakeT, locale);
+  void active;
+  const [rating, setRating] = useState(1000);
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
-  const stakeRef = useRef(stakeT);
-  stakeRef.current = stakeT;
+  const ratingRef = useRef(rating);
+  ratingRef.current = rating;
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
   const [vipActive, setVipActive] = useState(false);
   const [titleLabel, setTitleLabel] = useState<string | null>(null);
   const [vipPrefOn, setVipPrefOn] = useState(false);
-  const [insuranceCount, setInsuranceCount] = useState(() =>
-    typeof window !== "undefined"
-      ? getInventoryCount("loss_insurance_30")
-      : 1
-  );
+  // SSR-safe; hydrate count after mount.
+  const [insuranceCount, setInsuranceCount] = useState(0);
+  const [abyssCount, setAbyssCount] = useState(0);
+  const [youDisplayName, setYouDisplayName] = useState("自分");
   const [insuranceWanted, setInsuranceWanted] = useState(false);
+  const [abyssWanted, setAbyssWanted] = useState(false);
+  const [insuranceDetailOpen, setInsuranceDetailOpen] = useState(false);
+  const [abyssDetailOpen, setAbyssDetailOpen] = useState(false);
   const insuranceWantedRef = useRef(false);
+  const abyssWantedRef = useRef(false);
   /** Armed for the current match after consume-at-lock-in. */
   const insuranceArmedRef = useRef(false);
+  const stakeRatio =
+    abyssWanted && abyssCount >= 1
+      ? SNATCH_STAKE_LIFE_RATIO_ABYSS
+      : SNATCH_STAKE_LIFE_RATIO;
+  const stakeT = autoStakeFromLife(
+    Math.floor(life.remainingTimeT),
+    stakeRatio
+  );
+  const stakeLabel = formatDurationSeconds(stakeT, locale);
+  const stakeRef = useRef(stakeT);
+  stakeRef.current = stakeT;
   /** Whole seconds — avoid reloading lobby on every rAF tick. */
   const lifeSeconds = Math.floor(life.remainingTimeT);
 
-  const applyStake = useCallback(
-    (next: number) => {
-      const remaining = Math.floor(lifeRef.current.remainingTimeT);
-      const normalized = normalizeStakeT(next, Math.max(remaining, next));
-      setStakeT(normalized);
-      setCustomOpen(false);
-      setPhase((prev) => {
-        if (prev.kind !== "lobby") return prev;
-        const vipExtra =
-          readPrestigeSnapshot().hasVipPass &&
-          readPrestigeSnapshot().vipPref
-            ? VIP_ENTRY_FEE_T
-            : 0;
-        const need = normalized + vipExtra;
-        const remainingTimeT =
-          prev.session.mode === "mock"
-            ? Math.floor(lifeRef.current.remainingTimeT)
-            : prev.session.remainingTimeT;
-        const isDead =
-          prev.session.mode === "mock"
-            ? lifeRef.current.isDead
-            : prev.session.isDead;
-        return {
-          ...prev,
-          session: {
-            ...prev.session,
-            stakeT: normalized,
-            remainingTimeT,
-            isDead,
-            canAffordStake: !isDead && remainingTimeT >= need,
-          },
-        };
-      });
-    },
-    []
-  );
-
-  const applyCustomStake = useCallback(() => {
-    const minutes = Number(customMinutesStr);
-    if (!(minutes > 0) || !Number.isFinite(minutes)) {
-      setFlash(t("snatchStakeCustomHint"));
-      return;
-    }
-    const remaining = Math.floor(lifeRef.current.remainingTimeT);
-    const requested = Math.floor(minutes * 60);
-    const normalized = normalizeStakeT(requested, remaining);
-    if (!canAffordStake(remaining, normalized)) {
-      setFlash(t("snatchStakeUnaffordable"));
-      return;
-    }
-    setCustomMinutesStr(String(Math.max(1, Math.floor(normalized / 60))));
-    applyStake(normalized);
-  }, [applyStake, customMinutesStr, t]);
+  useEffect(() => {
+    setRating(readSnatchRating().rating);
+  }, [life.flash]);
 
   useEffect(() => {
+    const syncName = () => setYouDisplayName(readProfile().displayName);
     const snap = readPrestigeSnapshot();
     const item = snap.titleId ? getPrestigeItem(snap.titleId) : null;
     setTitleLabel(item ? t(item.nameKey) : null);
     setVipPrefOn(snap.hasVipPass && snap.vipPref);
     const count = getInventoryCount("loss_insurance_30");
     setInsuranceCount(count);
-    if (count < 1) setInsuranceWanted(false);
+    if (count < 1) {
+      insuranceWantedRef.current = false;
+      setInsuranceWanted(false);
+    }
+    const abyss = getInventoryCount("abyss_stake_90");
+    setAbyssCount(abyss);
+    if (abyss < 1) {
+      abyssWantedRef.current = false;
+      setAbyssWanted(false);
+    }
+    syncName();
+    window.addEventListener("time-leak:profile", syncName);
+    return () => window.removeEventListener("time-leak:profile", syncName);
   }, [t, life.flash]);
 
   const refreshInsuranceCount = useCallback(() => {
     const count = getInventoryCount("loss_insurance_30");
     setInsuranceCount(count);
-    if (count < 1) setInsuranceWanted(false);
+    if (count < 1) {
+      insuranceWantedRef.current = false;
+      setInsuranceWanted(false);
+    }
+  }, []);
+
+  const refreshAbyssCount = useCallback(() => {
+    const count = getInventoryCount("abyss_stake_90");
+    setAbyssCount(count);
+    if (count < 1) {
+      abyssWantedRef.current = false;
+      setAbyssWanted(false);
+    }
   }, []);
 
   /**
@@ -239,6 +258,8 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
       refreshInsuranceCount();
       return false;
     }
+    unlockGameAudio();
+    playGameSfx("insuranceConsume");
     insuranceArmedRef.current = true;
     insuranceWantedRef.current = false;
     setInsuranceWanted(false);
@@ -246,9 +267,31 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
     return true;
   }, [refreshInsuranceCount]);
 
+  /** Consume 1 深淵ステーク when lobby toggle was ON — stake already captured at 90%. */
+  const armAbyssIfWanted = useCallback((): boolean => {
+    if (!abyssWantedRef.current) return false;
+    if (getInventoryCount("abyss_stake_90") < 1) {
+      abyssWantedRef.current = false;
+      setAbyssWanted(false);
+      refreshAbyssCount();
+      return false;
+    }
+    if (!consumeInventoryItem("abyss_stake_90")) {
+      refreshAbyssCount();
+      return false;
+    }
+    unlockGameAudio();
+    playGameSfx("insuranceConsume");
+    abyssWantedRef.current = false;
+    setAbyssWanted(false);
+    refreshAbyssCount();
+    return true;
+  }, [refreshAbyssCount]);
+
   const loadSession = useCallback(async () => {
     setPhase({ kind: "loading" });
     refreshInsuranceCount();
+    refreshAbyssCount();
     insuranceArmedRef.current = false;
     const snap = lifeRef.current;
     const prestige = readPrestigeSnapshot();
@@ -305,12 +348,30 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         note: "Offline mock lobby — server unreachable.",
       });
     }
-  }, [accessToken, refreshInsuranceCount]);
+  }, [accessToken, refreshInsuranceCount, refreshAbyssCount]);
 
   useEffect(() => {
     if (!life.ready) return;
     void loadSession();
   }, [life.ready, loadSession]);
+
+  // Tab → Snatch default lobby. Never yank out of an active duel.
+  useEffect(() => {
+    const onReset = (e: Event) => {
+      const tab = (e as CustomEvent<{ tab?: string }>).detail?.tab;
+      if (tab && tab !== "snatch") return;
+      const cur = phaseRef.current;
+      if (cur.kind === "arena" && cur.match.status === "active") {
+        return;
+      }
+      setFlash(null);
+      setInsuranceDetailOpen(false);
+      setAbyssDetailOpen(false);
+      void loadSession();
+    };
+    window.addEventListener("time-leak:tab-reset", onReset);
+    return () => window.removeEventListener("time-leak:tab-reset", onReset);
+  }, [loadSession]);
 
   useEffect(() => {
     const onVis = () => {
@@ -425,14 +486,40 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
 
       if (data.readyForArena && data.match.status === "active") {
         insuranceArmedRef.current = insuranceArmed;
+        const youName =
+          youDisplayName.trim() || (locale === "en" ? "You" : "自分");
+        const oppName = rivalDisplayName(
+          data.match.id,
+          locale === "en" ? "en" : "ja"
+        );
+        const youRating =
+          (data.seat === "a"
+            ? data.match.ratingA
+            : data.match.ratingB) ?? ratingRef.current;
+        const oppRating =
+          (data.seat === "a"
+            ? data.match.ratingB
+            : data.match.ratingA) ?? ratingRef.current;
+        const youBestStreak = readSnatchStats().bestWinStreak;
+        // Opp streak is display-only for bots/peers — plausible from rating.
+        const oppBestStreak = Math.max(
+          0,
+          Math.min(12, Math.floor((oppRating - 920) / 55) + (oppRating % 3))
+        );
         setPhase({
-          kind: "arena",
+          kind: "vsIntro",
           session: nextSession,
           match: data.match,
           seat: data.seat,
           userId: data.userId,
           mode: data.mode,
           insuranceArmed,
+          youName,
+          oppName,
+          youRating,
+          oppRating,
+          youBestStreak,
+          oppBestStreak,
         });
         return;
       }
@@ -456,7 +543,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         userId: data.userId,
       });
     },
-    [life]
+    [life, locale, youDisplayName]
   );
 
   const postMatch = useCallback(
@@ -491,28 +578,42 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
   /**
    * Single matchmaking entry: search for a human, then silently fall back
    * to a bot if none appear — never label the opponent as a bot in UI.
+   * Also used from result 「もう一回」 so rematch always shows matching wait.
    */
   const onMatchmake = async () => {
     const current = phaseRef.current;
-    if (current.kind !== "lobby") return;
+    if (current.kind !== "lobby" && current.kind !== "result") return;
     if (!burnVipIfNeeded()) return;
 
+    const prestige = readPrestigeSnapshot();
+    const lifeLeft = Math.floor(lifeRef.current.remainingTimeT);
+    const entryNeed =
+      stakeRef.current +
+      (prestige.hasVipPass && prestige.vipPref ? VIP_ENTRY_FEE_T : 0);
+    const session: SnatchSessionResponse = {
+      ...current.session,
+      remainingTimeT: lifeLeft,
+      isDead: lifeRef.current.isDead,
+      stakeT: stakeRef.current,
+      canAffordStake: !lifeRef.current.isDead && lifeLeft >= entryNeed,
+    };
+
+    // Capture stake while abyss toggle still applies (90%), then consume.
+    const stake = stakeRef.current;
+    const insuranceArmed = armInsuranceIfWanted();
+    armAbyssIfWanted();
+
     setFlash(null);
-    setPhase({ kind: "searching", session: current.session });
+    setPhase({ kind: "searching", session: { ...session, stakeT: stake } });
     setBusy(true);
 
     // Brief search beat so PvP → silent bot feels like real matchmaking.
     await new Promise((r) => setTimeout(r, 1600 + Math.floor(Math.random() * 900)));
 
-    const session = current.session;
-    const stake = stakeRef.current;
-
-    // Consume + arm before create/queue so the match is flagged server-side.
-    const insuranceArmed = armInsuranceIfWanted();
-
     // Prefer open queue (human-first when available).
     let data = await postMatch("/api/snatch/queue", {
       stakeT: stake,
+      rating: ratingRef.current,
       insuranceArmed,
     });
 
@@ -537,6 +638,7 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
     data = await postMatch("/api/snatch/create", {
       simulateOpponent: true,
       stakeT: stake,
+      rating: ratingRef.current,
       insuranceArmed,
     });
     if (data) {
@@ -570,8 +672,25 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
     if (data.readyForArena || data.match.status === "active") {
       const insuranceArmed = armInsuranceIfWanted();
       insuranceArmedRef.current = insuranceArmed;
+      const youName =
+        youDisplayName.trim() || (locale === "en" ? "You" : "自分");
+      const oppName = rivalDisplayName(
+        data.match.id,
+        locale === "en" ? "en" : "ja"
+      );
+      const youRating =
+        (data.seat === "a" ? data.match.ratingA : data.match.ratingB) ??
+        ratingRef.current;
+      const oppRating =
+        (data.seat === "a" ? data.match.ratingB : data.match.ratingA) ??
+        ratingRef.current;
+      const youBestStreak = readSnatchStats().bestWinStreak;
+      const oppBestStreak = Math.max(
+        0,
+        Math.min(12, Math.floor((oppRating - 920) / 55) + (oppRating % 3))
+      );
       setPhase({
-        kind: "arena",
+        kind: "vsIntro",
         session: {
           ...phase.session,
           remainingTimeT: data.remainingTimeT,
@@ -582,6 +701,12 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         userId: data.userId,
         mode: data.mode,
         insuranceArmed,
+        youName,
+        oppName,
+        youRating,
+        oppRating,
+        youBestStreak,
+        oppBestStreak,
       });
       return;
     }
@@ -598,6 +723,17 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
     });
     setFlash("Stake locked — waiting…");
   };
+
+  // Defer global DeathOverlay during arena / life-death result.
+  useEffect(() => {
+    const defer =
+      phase.kind === "arena" ||
+      phase.kind === "vsIntro" ||
+      (phase.kind === "result" &&
+        (phase.endReason === "life_death" || life.isDead));
+    setSnatchDeathDefer(defer);
+    return () => setSnatchDeathDefer(false);
+  }, [phase, life.isDead]);
 
   const onSettled = useCallback(
     (info: {
@@ -616,30 +752,52 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
       bankKept?: number;
       insuranceRefundT?: number;
       remainingTimeT?: number;
+      rounds?: BestSnatchRound[];
+      endReason?: "life_death";
+      lifeDeathUserId?: string;
     }) => {
       // Compute outside setState — Strict Mode double-invokes updaters and
       // previously cleared insuranceArmedRef before the kept update ran.
       const prev = phaseRef.current;
       if (prev.kind !== "arena") return;
 
-      const stake = prev.match.stakeT;
+      const stakeA = prev.match.stakeAT ?? prev.match.stakeT;
+      const stakeB = prev.match.stakeBT ?? prev.match.stakeT;
+      const stake = prev.seat === "a" ? stakeA : stakeB;
+      const myRating =
+        (prev.seat === "a" ? prev.match.ratingA : prev.match.ratingB) ??
+        ratingRef.current;
+      const oppRating =
+        (prev.seat === "a" ? prev.match.ratingB : prev.match.ratingA) ??
+        ratingRef.current;
       const postLock = prev.session.remainingTimeT;
       const matchOutcome: MatchOutcome =
         info.outcome === "a" || info.outcome === "b" || info.outcome === "draw"
           ? info.outcome
           : "draw";
-      const payout = lifePayoutT(
-        matchOutcome,
-        stake,
-        info.bankA,
-        info.bankB
-      );
-      let chipDelta =
-        prev.seat === "a" ? payout.toA : prev.seat === "b" ? payout.toB : 0;
       let outcome: "win" | "lose" | "draw" = "draw";
       if (matchOutcome === "draw") outcome = "draw";
       else if (matchOutcome === prev.seat) outcome = "win";
       else outcome = "lose";
+
+      const winMult =
+        outcome === "win" ? ratingWinPayoutMult(myRating, oppRating) : 1;
+      const payout = lifePayoutT(
+        matchOutcome,
+        stake,
+        info.bankA,
+        info.bankB,
+        info.winsA ?? prev.match.winsA,
+        info.winsB ?? prev.match.winsB,
+        { stakeA, stakeB, winPayoutMult: winMult }
+      );
+      let chipDelta =
+        prev.seat === "a" ? payout.toA : prev.seat === "b" ? payout.toB : 0;
+
+      const ratingBefore = readSnatchRating().rating;
+      const nextRating = applySnatchRatingResult(oppRating, outcome);
+      const ratingAfter = nextRating.rating;
+      setRating(ratingAfter);
 
       const armed =
         prev.insuranceArmed || insuranceArmedRef.current === true;
@@ -664,8 +822,29 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
           ? Math.floor(info.remainingTimeT)
           : postLock + chipDelta;
 
-      // Prefer absolute settle balance (mock already applied payout + insurance).
-      if (
+      const baseVictory =
+        typeof info.baseVictory === "number"
+          ? Math.max(0, Math.floor(info.baseVictory))
+          : payout.baseVictory;
+      const bankBonus =
+        typeof info.bankBonus === "number"
+          ? Math.max(0, Math.floor(info.bankBonus))
+          : payout.bankBonus;
+      const bankKept =
+        typeof info.bankKept === "number"
+          ? Math.max(0, Math.floor(info.bankKept))
+          : payout.bankKept;
+
+      // Win: hold payout out of the header until the absorb motion credits it.
+      // Loss/draw: apply final balance immediately (no fake drain).
+      if (outcome === "win") {
+        const absorb = baseVictory + bankBonus;
+        const preAbsorb = Math.max(0, remainingTimeT - absorb);
+        life.syncFromServer({
+          remainingTimeT: preAbsorb,
+          mode: prev.mode,
+        });
+      } else if (
         typeof info.remainingTimeT === "number" &&
         Number.isFinite(info.remainingTimeT)
       ) {
@@ -691,6 +870,22 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         prev.seat === "a" ? info.bankA : info.bankB;
       const bankOpp =
         prev.seat === "a" ? info.bankB : info.bankA;
+      const youName =
+        youDisplayName.trim() || (locale === "en" ? "You" : "自分");
+      const oppName = rivalDisplayName(
+        prev.match.id,
+        locale === "en" ? "en" : "ja"
+      );
+      const lifeDeathSide: "you" | "opp" | undefined =
+        info.endReason === "life_death" && info.lifeDeathUserId
+          ? info.lifeDeathUserId === prev.userId
+            ? "you"
+            : "opp"
+          : info.endReason === "life_death"
+            ? outcome === "lose"
+              ? "you"
+              : "opp"
+            : undefined;
       setPhase({
         kind: "result",
         session: prev.session,
@@ -699,15 +894,24 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
         remainingTimeT,
         insuranceRefundT:
           insuranceRefundT > 0 ? insuranceRefundT : undefined,
-        afterglow: true,
         stakeT: stake,
+        baseVictory,
+        bankBonus,
+        bankKept,
         winsYou,
         winsOpp,
         bankYou,
         bankOpp,
+        rounds: Array.isArray(info.rounds) ? info.rounds : [],
+        youName,
+        oppName,
+        ratingBefore,
+        ratingAfter,
+        endReason: info.endReason,
+        lifeDeathSide,
       });
     },
-    [life]
+    [life, locale, youDisplayName]
   );
 
   if (!life.ready || phase.kind === "loading") {
@@ -736,113 +940,90 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
   }
 
   if (phase.kind === "result") {
-    const resultStake = formatDurationSeconds(phase.stakeT || stakeT, locale);
-    const label =
-      phase.outcome === "win"
-        ? t("snatchWin", { stake: resultStake })
-        : phase.outcome === "lose"
-          ? t("snatchLose", { stake: resultStake })
-          : t("snatchDraw");
-    const afterglowCopy =
-      phase.outcome === "win"
-        ? t("snatchAfterglowWin")
-        : phase.outcome === "lose"
-          ? t("snatchAfterglowLose")
-          : t("snatchAfterglowDraw");
-    const youName = readProfile().displayName;
     return (
-      <div className="flex h-full min-h-0 flex-col justify-center overflow-hidden px-1">
-        <p className="text-[12px] font-semibold text-[color:var(--accent)]">
-          {youName}
-        </p>
-        <p className="font-display text-4xl tracking-[0.04em] text-[color:var(--ink)]">
-          {t("snatchResult")}
-        </p>
-        <p className="mt-3 text-base text-[color:var(--ink)]">{label}</p>
-        <p
-          className={`mt-2 font-mono text-2xl tabular-nums ${
-            phase.deltaT > 0
-              ? "text-[color:var(--gain)]"
-              : phase.deltaT < 0
-                ? "text-[color:var(--danger)]"
-                : "text-[color:var(--ink)]"
-          }`}
-        >
-          {formatDeltaSeconds(phase.deltaT, locale)}
-        </p>
-        {phase.insuranceRefundT != null && phase.insuranceRefundT > 0 ? (
-          <p className="mt-1 font-mono text-sm tabular-nums text-[color:var(--gain)]">
-            {t("snatchInsuranceRefund", {
-              amount: formatDurationSeconds(phase.insuranceRefundT, locale),
-            })}
-          </p>
-        ) : null}
-        <p className="mt-2 font-mono text-sm tabular-nums text-[color:var(--ink)]/85">
-          {t("snatchLifeNow")}{" "}
-          {formatCountdownClock(Math.max(0, phase.remainingTimeT * 1000))}
-        </p>
-        {phase.afterglow ? (
-          <p className="mt-4 animate-pulse text-[14px] font-semibold leading-snug text-[color:var(--accent)]">
-            {afterglowCopy}
-          </p>
-        ) : null}
-        <button
-          type="button"
-          onClick={() => {
-            saveBestSnatch({
-              stakeT: phase.stakeT,
-              outcome: phase.outcome,
-              deltaT: phase.deltaT,
-              winsYou: phase.winsYou,
-              winsOpp: phase.winsOpp,
-              bankYou: phase.bankYou,
-              bankOpp: phase.bankOpp,
-              rounds: [],
-              isPublic: false,
-            });
-            setFlash(t("homeBestSnatchSaved"));
-          }}
-          className="mt-4 min-h-11 w-full border border-[color:var(--accent)] text-[13px] font-bold text-[color:var(--accent)]"
-        >
-          {t("homeBestSnatchSave")}
-        </button>
-        {flash ? (
-          <p className="mt-1 text-center text-[12px] text-[color:var(--gain)]">
-            {flash}
-          </p>
-        ) : null}
-        <button
-          type="button"
-          onClick={() => {
-            if (phase.afterglow) {
-              setPhase({ ...phase, afterglow: false });
-              return;
-            }
-            void loadSession();
-          }}
-          className="btn-primary mt-3 min-h-12 w-full"
-        >
-          {phase.afterglow
-            ? t("snatchAfterglowContinue")
-            : t("snatchReturnLobby")}
-        </button>
-      </div>
+      <SnatchResultScreen
+        outcome={phase.outcome}
+        deltaT={phase.deltaT}
+        remainingTimeT={phase.remainingTimeT}
+        stakeT={phase.stakeT || stakeT}
+        baseVictory={phase.baseVictory}
+        bankBonus={phase.bankBonus}
+        bankKept={phase.bankKept}
+        winsYou={phase.winsYou}
+        winsOpp={phase.winsOpp}
+        bankYou={phase.bankYou}
+        bankOpp={phase.bankOpp}
+        rounds={phase.rounds}
+        youName={phase.youName}
+        oppName={phase.oppName}
+        insuranceRefundT={phase.insuranceRefundT}
+        ratingBefore={phase.ratingBefore}
+        ratingAfter={phase.ratingAfter}
+        endReason={phase.endReason}
+        lifeDeathSide={phase.lifeDeathSide}
+        preview={Boolean(phase.preview)}
+        onContinue={() => void onMatchmake()}
+        onReturnLobby={() => void loadSession()}
+      />
     );
   }
 
-  if (phase.kind === "arena") {
+  // VS intro ↔ arena: 2.5s crossfade (exit VS + enter arena overlap).
+  if (phase.kind === "vsIntro" || phase.kind === "arena") {
     return (
-      <TimeSnatchArena
-        className="h-full min-h-0 flex-1 border-0"
-        match={phase.match}
-        userId={phase.userId}
-        seat={phase.seat}
-        stakeT={phase.match.stakeT}
-        insuranceArmed={phase.insuranceArmed}
-        youDisplayName={readProfile().displayName}
-        onSettled={onSettled}
-        onReturnToLobby={() => void loadSession()}
-      />
+      <div className="relative h-full min-h-0 flex-1 overflow-hidden">
+        <AnimatePresence mode="sync">
+          {phase.kind === "vsIntro" ? (
+            <motion.div
+              key="vs-intro"
+              className="absolute inset-0 z-10"
+              initial={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 2.5, ease: "easeInOut" }}
+            >
+              <VsIntroScreen
+                youName={phase.youName}
+                oppName={phase.oppName}
+                youRating={phase.youRating}
+                oppRating={phase.oppRating}
+                youBestStreak={phase.youBestStreak}
+                oppBestStreak={phase.oppBestStreak}
+                onDone={() => {
+                  setPhase({
+                    kind: "arena",
+                    session: phase.session,
+                    match: phase.match,
+                    seat: phase.seat,
+                    userId: phase.userId,
+                    mode: phase.mode,
+                    insuranceArmed: phase.insuranceArmed,
+                  });
+                }}
+              />
+            </motion.div>
+          ) : null}
+          {phase.kind === "arena" ? (
+            <motion.div
+              key="arena"
+              className="absolute inset-0"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 2.5, ease: "easeInOut" }}
+            >
+              <TimeSnatchArena
+                className="h-full min-h-0 flex-1 border-0"
+                match={phase.match}
+                userId={phase.userId}
+                seat={phase.seat}
+                stakeT={phase.match.stakeT}
+                insuranceArmed={phase.insuranceArmed}
+                youDisplayName={youDisplayName}
+                onSettled={onSettled}
+              />
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      </div>
     );
   }
 
@@ -924,9 +1105,6 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
   const blocked = session.isDead || !session.canAffordStake;
   const entryNeed = stakeT + (vipPrefOn ? VIP_ENTRY_FEE_T : 0);
   const shortfall = Math.max(0, entryNeed - session.remainingTimeT);
-  const isCustomStake = !(SNATCH_STAKE_PRESETS_T as readonly number[]).includes(
-    stakeT
-  );
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-1.5 overflow-hidden">
@@ -973,182 +1151,447 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_80%_0%,rgba(196,30,58,0.25),transparent_55%)]"
         />
         <div className="relative flex items-baseline justify-between gap-2">
-          <p className="eyebrow">{t("snatchStakePick")}</p>
-          <p className="font-mono text-[11px] tabular-nums text-[color:var(--fog)]">
-            {t("snatchPot")} {formatDurationSeconds(session.stakeT * 2, locale)}
+          <p className="eyebrow">{t("snatchAutoStake")}</p>
+          <p className="font-mono text-[11px] font-semibold tabular-nums text-[color:var(--fog)]">
+            {t("snatchRatingLabel")}{" "}
+            <span className="text-[color:var(--accent)]">{rating}</span>
           </p>
         </div>
         <p className="relative mt-0.5 font-display text-2xl tracking-[0.05em] text-[color:var(--accent)]">
-          {formatDurationSeconds(session.stakeT, locale)}
+          {formatDurationSeconds(stakeT || session.stakeT, locale)}
         </p>
-
-        <div
-          role="group"
-          aria-label={t("snatchStakePick")}
-          className="relative mt-2.5 grid grid-cols-4 gap-1.5"
-        >
-          {SNATCH_STAKE_PRESETS_T.map((preset, i) => {
-            const affordable =
-              !session.isDead && session.remainingTimeT >= preset;
-            const selected = !customOpen && stakeT === preset;
-            return (
-              <button
-                key={preset}
-                type="button"
-                disabled={busy || session.isDead}
-                onClick={() => {
-                  if (!affordable) {
-                    setFlash(t("snatchStakeUnaffordable"));
-                    return;
-                  }
-                  applyStake(preset);
-                }}
-                className={`min-h-9 px-1 text-[11px] font-semibold tracking-wide transition active:scale-[0.98] disabled:opacity-40 ${
-                  selected
-                    ? "bg-[color:var(--accent)] text-[color:var(--death-ink)]"
-                    : affordable
-                      ? "border border-[color:var(--ink)]/25 bg-[color:var(--surface)] text-[color:var(--ink)]"
-                      : "border border-[color:var(--danger)]/30 bg-[color:var(--danger)]/10 text-[color:var(--danger)]"
-                }`}
-              >
-                {t(STAKE_PRESET_KEYS[i]!)}
-              </button>
-            );
+        <p className="relative mt-1 text-[11px] leading-snug text-[color:var(--fog)]">
+          {t("snatchAutoStakeHint", {
+            pct: Math.round(stakeRatio * 100),
           })}
-          <button
-            type="button"
-            disabled={busy || session.isDead}
-            onClick={() => {
-              setCustomOpen(true);
-              setCustomMinutesStr(
-                String(Math.max(1, Math.floor(stakeT / 60)))
-              );
-            }}
-            className={`min-h-9 px-1 text-[11px] font-semibold tracking-wide transition active:scale-[0.98] disabled:opacity-40 ${
-              customOpen || isCustomStake
-                ? "bg-[color:var(--accent)] text-[color:var(--death-ink)]"
-                : "border border-[color:var(--ink)]/25 bg-[color:var(--surface)] text-[color:var(--ink)]"
-            }`}
-          >
-            {t("snatchStakeCustom")}
-          </button>
-        </div>
-
-        {customOpen ? (
-          <div className="relative mt-2 flex gap-2">
-            <label className="min-w-0 flex-1">
-              <span className="sr-only">{t("snatchStakeCustomHint")}</span>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={1}
-                step={1}
-                value={customMinutesStr}
-                onChange={(e) => setCustomMinutesStr(e.target.value)}
-                placeholder={t("snatchStakeCustomHint")}
-                className="min-h-9 w-full border border-[color:var(--line)] bg-[color:var(--surface-strong)] px-2 font-mono text-sm text-[color:var(--ink)] outline-none focus:border-[color:var(--accent)]"
-              />
-            </label>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={applyCustomStake}
-              className="shrink-0 border border-[color:var(--accent)] bg-[color:var(--accent)] px-3 text-[11px] font-semibold text-[color:var(--death-ink)] disabled:opacity-40"
-            >
-              {t("snatchStakeCustomApply")}
-            </button>
-          </div>
-        ) : null}
+        </p>
       </section>
 
       <section className="shrink-0">
-        <button
-          type="button"
-          data-testid="snatch-insurance-toggle"
-          disabled={busy || insuranceCount < 1}
-          aria-pressed={insuranceWanted && insuranceCount >= 1}
-          aria-disabled={insuranceCount < 1}
-          onClick={() => {
-            if (insuranceCount < 1) return;
-            const next = !insuranceWanted;
-            insuranceWantedRef.current = next;
-            setInsuranceWanted(next);
-          }}
-          className={`group relative flex w-full min-h-11 items-center justify-between gap-2 overflow-hidden border px-3 py-2 text-left transition active:scale-[0.98] disabled:cursor-not-allowed disabled:active:scale-100 ${
-            insuranceCount < 1
-              ? "border-[color:var(--line)] bg-[color:var(--steel)]/40 opacity-45"
-              : insuranceWanted
-                ? "border-[color:var(--accent)] bg-[color:var(--accent)] text-[color:var(--death-ink)] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12)]"
-                : "border-[color:var(--ink)]/35 bg-[color:var(--surface)] text-[color:var(--ink)]"
-          }`}
-        >
-          <span
-            aria-hidden
-            className={`pointer-events-none absolute inset-0 opacity-0 transition group-active:opacity-100 ${
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            data-testid="snatch-insurance-toggle"
+            disabled={busy}
+            aria-pressed={insuranceWanted && insuranceCount >= 1}
+            aria-disabled={insuranceCount < 1}
+            aria-label={`${t("itemLossInsuranceShort")} ${t("snatchInsuranceCount", { count: insuranceCount })} ${
               insuranceCount < 1
-                ? ""
-                : "bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.22),transparent_55%)]"
-            }`}
-          />
-          <span className="relative min-w-0">
-            <span className="block text-[13px] font-semibold tracking-wide">
-              {t("snatchInsurance")}
-            </span>
-            <span
-              className={`mt-0.5 block text-[11px] leading-snug ${
-                insuranceWanted && insuranceCount >= 1
-                  ? "text-[color:var(--death-ink)]/85"
-                  : "text-[color:var(--ink)]/85"
-              }`}
-            >
-              {insuranceCount < 1
                 ? t("snatchInsuranceNone")
-                : t("snatchInsuranceHint")}
-            </span>
-          </span>
-          <span className="relative flex shrink-0 flex-col items-end gap-0.5">
-            <span className="font-mono text-[12px] font-bold tabular-nums">
-              {t("snatchInsuranceCount", { count: insuranceCount })}
-            </span>
-            <span className="text-[11px] font-bold tracking-wide">
-              {insuranceCount < 1
-                ? t("snatchInsuranceOff")
                 : insuranceWanted
                   ? t("snatchInsuranceOn")
-                  : t("snatchInsuranceOff")}
-            </span>
-          </span>
-        </button>
-      </section>
-
-      <section className="panel shrink-0 text-[12px]">
-        <div className="flex items-center justify-between gap-2 px-3 py-1.5">
-          <span className="text-[color:var(--fog)]">{t("snatchRemaining")}</span>
-          <span
-            className={`font-mono tabular-nums ${
-              session.canAffordStake
-                ? "text-[color:var(--accent)]"
-                : "text-[color:var(--danger)]"
+                  : t("snatchInsuranceOff")
+            }`}
+            onClick={() => {
+              if (insuranceCount < 1) {
+                unlockGameAudio();
+                playGameSfx("uiSoft");
+                setInsuranceDetailOpen(true);
+                return;
+              }
+              const next = !insuranceWanted;
+              insuranceWantedRef.current = next;
+              unlockGameAudio();
+              playGameSfx("insuranceToggle");
+              setInsuranceWanted(next);
+            }}
+            className={`flex min-h-11 min-w-0 flex-1 items-center gap-2.5 border px-2.5 py-1.5 text-left transition active:scale-[0.98] disabled:cursor-not-allowed disabled:active:scale-100 ${
+              insuranceCount < 1
+                ? "border-[color:var(--line)] bg-[color:var(--steel)]/35 opacity-55"
+                : insuranceWanted
+                  ? "border-[color:var(--accent)] bg-[color:var(--accent)]/20 text-[color:var(--ink)]"
+                  : "border-[color:var(--ink)]/30 bg-[color:var(--surface)] text-[color:var(--ink)]"
             }`}
           >
-            {formatCountdownClock(lifeDisplayMs)}
-            <span className="ml-1 text-[10px] text-[color:var(--haze)]">
-              {session.canAffordStake ? t("snatchAffordOk") : t("snatchTooLow")}
+            <span
+              className="relative flex h-9 w-9 shrink-0 items-center justify-center border"
+              style={{
+                borderColor: "var(--accent)",
+                background:
+                  "color-mix(in srgb, var(--accent) 18%, #12161c)",
+                boxShadow:
+                  insuranceWanted && insuranceCount >= 1
+                    ? "0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)"
+                    : undefined,
+              }}
+              aria-hidden
+            >
+              <svg viewBox="0 0 40 40" width="28" height="28" className="block">
+                <path
+                  d="M20 5 L32 10 V20 C32 28 26 33 20 35 C14 33 8 28 8 20 V10 Z"
+                  fill="none"
+                  stroke="var(--accent)"
+                  strokeWidth="2.2"
+                />
+                <text
+                  x="20"
+                  y="23"
+                  textAnchor="middle"
+                  fill="var(--accent)"
+                  fontSize="11"
+                  fontWeight="700"
+                  fontFamily="var(--font-mono)"
+                >
+                  30%
+                </text>
+              </svg>
+              <span className="absolute -right-1.5 -top-1.5 min-w-[1.15rem] border border-[color:var(--accent)] bg-[color:var(--surface-strong)] px-0.5 text-center font-mono text-[9px] font-bold tabular-nums leading-4 text-[color:var(--accent)]">
+                {t("snatchInsuranceCount", { count: insuranceCount })}
+              </span>
             </span>
-          </span>
-        </div>
-        <div className="flex items-center justify-between gap-2 border-t border-[color:var(--line)] px-3 py-1.5">
-          <span className="text-[color:var(--fog)]">{t("snatchAlive")}</span>
-          <span
-            className={
-              session.isDead
-                ? "text-[color:var(--danger)]"
-                : "text-[color:var(--gain)]"
-            }
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[12px] font-semibold tracking-wide text-[color:var(--ink)]">
+                {t("itemLossInsuranceShort")}
+              </span>
+              <span
+                className={`mt-0.5 block font-mono text-[11px] font-bold tracking-wide ${
+                  insuranceWanted && insuranceCount >= 1
+                    ? "text-[color:var(--accent)]"
+                    : "text-[color:var(--ink)]/70"
+                }`}
+              >
+                {insuranceCount < 1
+                  ? t("snatchInsuranceNone")
+                  : insuranceWanted
+                    ? t("snatchInsuranceOn")
+                    : t("snatchInsuranceOff")}
+              </span>
+            </span>
+          </button>
+          <button
+            type="button"
+            aria-label={t("snatchInsuranceDetail")}
+            onClick={() => {
+              unlockGameAudio();
+              playGameSfx("uiSoft");
+              setInsuranceDetailOpen(true);
+            }}
+            className="flex h-11 w-11 shrink-0 items-center justify-center border border-[color:var(--line)] bg-[color:var(--surface)] text-[13px] font-bold text-[color:var(--ink)]/80"
           >
-            {session.isDead ? t("snatchAliveDead") : t("snatchAliveOk")}
-          </span>
+            ?
+          </button>
         </div>
+
+        <div className="mt-1.5 flex items-center gap-2">
+          <button
+            type="button"
+            data-testid="snatch-abyss-toggle"
+            disabled={busy}
+            aria-pressed={abyssWanted && abyssCount >= 1}
+            aria-disabled={abyssCount < 1}
+            aria-label={`${t("itemAbyssStakeShort")} ${t("snatchInsuranceCount", { count: abyssCount })} ${
+              abyssCount < 1
+                ? t("snatchInsuranceNone")
+                : abyssWanted
+                  ? t("snatchInsuranceOn")
+                  : t("snatchInsuranceOff")
+            }`}
+            onClick={() => {
+              if (abyssCount < 1) {
+                unlockGameAudio();
+                playGameSfx("uiSoft");
+                setAbyssDetailOpen(true);
+                return;
+              }
+              const next = !abyssWanted;
+              abyssWantedRef.current = next;
+              unlockGameAudio();
+              playGameSfx("insuranceToggle");
+              setAbyssWanted(next);
+            }}
+            className={`flex min-h-11 min-w-0 flex-1 items-center gap-2.5 border px-2.5 py-1.5 text-left transition active:scale-[0.98] disabled:cursor-not-allowed disabled:active:scale-100 ${
+              abyssCount < 1
+                ? "border-[color:var(--line)] bg-[color:var(--steel)]/35 opacity-55"
+                : abyssWanted
+                  ? "border-[#f43f5e] bg-[#f43f5e]/20 text-[color:var(--ink)]"
+                  : "border-[color:var(--ink)]/30 bg-[color:var(--surface)] text-[color:var(--ink)]"
+            }`}
+          >
+            <span
+              className="relative flex h-9 w-9 shrink-0 items-center justify-center border"
+              style={{
+                borderColor: "#f43f5e",
+                background: "color-mix(in srgb, #f43f5e 18%, #12161c)",
+                boxShadow:
+                  abyssWanted && abyssCount >= 1
+                    ? "0 0 12px color-mix(in srgb, #f43f5e 40%, transparent)"
+                    : undefined,
+              }}
+              aria-hidden
+            >
+              <svg viewBox="0 0 40 40" width="28" height="28" className="block">
+                <path
+                  d="M8 12 Q20 4 32 12 Q28 28 20 34 Q12 28 8 12 Z"
+                  fill="none"
+                  stroke="#f43f5e"
+                  strokeWidth="2.2"
+                />
+                <text
+                  x="20"
+                  y="23"
+                  textAnchor="middle"
+                  fill="#f43f5e"
+                  fontSize="10"
+                  fontWeight="700"
+                  fontFamily="var(--font-mono)"
+                >
+                  90%
+                </text>
+              </svg>
+              <span className="absolute -right-1.5 -top-1.5 min-w-[1.15rem] border border-[#f43f5e] bg-[color:var(--surface-strong)] px-0.5 text-center font-mono text-[9px] font-bold tabular-nums leading-4 text-[#f43f5e]">
+                {t("snatchInsuranceCount", { count: abyssCount })}
+              </span>
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[12px] font-semibold tracking-wide text-[color:var(--ink)]">
+                {t("itemAbyssStakeShort")}
+              </span>
+              <span
+                className={`mt-0.5 block font-mono text-[11px] font-bold tracking-wide ${
+                  abyssWanted && abyssCount >= 1
+                    ? "text-[#f43f5e]"
+                    : "text-[color:var(--ink)]/70"
+                }`}
+              >
+                {abyssCount < 1
+                  ? t("snatchInsuranceNone")
+                  : abyssWanted
+                    ? t("snatchInsuranceOn")
+                    : t("snatchInsuranceOff")}
+              </span>
+            </span>
+          </button>
+          <button
+            type="button"
+            aria-label={t("itemAbyssStake")}
+            onClick={() => {
+              unlockGameAudio();
+              playGameSfx("uiSoft");
+              setAbyssDetailOpen(true);
+            }}
+            className="flex h-11 w-11 shrink-0 items-center justify-center border border-[color:var(--line)] bg-[color:var(--surface)] text-[13px] font-bold text-[color:var(--ink)]/80"
+          >
+            ?
+          </button>
+        </div>
+
+        <AnimatePresence>
+          {insuranceDetailOpen ? (
+            <motion.div
+              key="ins-detail"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-[75] flex items-center justify-center px-5"
+              role="dialog"
+              aria-modal="true"
+              aria-label={t("snatchInsurance")}
+            >
+              <button
+                type="button"
+                aria-label={t("snatchInsuranceDetailClose")}
+                className="absolute inset-0 bg-black/70"
+                onClick={() => setInsuranceDetailOpen(false)}
+              />
+              <motion.div
+                initial={{ opacity: 0.92, y: 12, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 8 }}
+                transition={springSoft}
+                className="relative z-[1] w-full max-w-[320px] border border-[color:var(--accent)]/40 bg-[color:var(--surface-strong)] px-4 py-4 shadow-[0_18px_48px_rgba(0,0,0,0.55)]"
+              >
+                <div className="flex items-start gap-3">
+                  <span
+                    className="flex h-12 w-12 shrink-0 items-center justify-center border"
+                    style={{
+                      borderColor: "var(--accent)",
+                      background:
+                        "color-mix(in srgb, var(--accent) 18%, #12161c)",
+                    }}
+                    aria-hidden
+                  >
+                    <svg viewBox="0 0 40 40" width="32" height="32">
+                      <path
+                        d="M20 5 L32 10 V20 C32 28 26 33 20 35 C14 33 8 28 8 20 V10 Z"
+                        fill="none"
+                        stroke="var(--accent)"
+                        strokeWidth="2.2"
+                      />
+                      <text
+                        x="20"
+                        y="23"
+                        textAnchor="middle"
+                        fill="var(--accent)"
+                        fontSize="11"
+                        fontWeight="700"
+                        fontFamily="var(--font-mono)"
+                      >
+                        30%
+                      </text>
+                    </svg>
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[15px] font-bold text-[color:var(--ink)]">
+                      {t("snatchInsurance")}
+                    </p>
+                    <p className="mt-0.5 font-mono text-[11px] text-[color:var(--accent)]">
+                      {t("snatchInsuranceCount", { count: insuranceCount })}
+                      {" · "}
+                      {insuranceCount < 1
+                        ? t("snatchInsuranceNone")
+                        : insuranceWanted
+                          ? t("snatchInsuranceOn")
+                          : t("snatchInsuranceOff")}
+                    </p>
+                  </div>
+                </div>
+                <p className="mt-3 text-[13px] leading-snug text-[color:var(--ink)]/90">
+                  {t("snatchInsuranceHint")}
+                </p>
+                <div className="mt-4 flex gap-2">
+                  {insuranceCount >= 1 ? (
+                    <button
+                      type="button"
+                      data-testid="snatch-insurance-detail-toggle"
+                      onClick={() => {
+                        const next = !insuranceWanted;
+                        insuranceWantedRef.current = next;
+                        unlockGameAudio();
+                        playGameSfx("insuranceToggle");
+                        setInsuranceWanted(next);
+                      }}
+                      className={`min-h-11 flex-1 border text-[13px] font-bold ${
+                        insuranceWanted
+                          ? "border-[color:var(--accent)] bg-[color:var(--accent)]/20 text-[color:var(--accent)]"
+                          : "border-[color:var(--line)] text-[color:var(--ink)]"
+                      }`}
+                    >
+                      {insuranceWanted
+                        ? t("snatchInsuranceOn")
+                        : t("snatchInsuranceOff")}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => setInsuranceDetailOpen(false)}
+                    className="min-h-11 flex-1 border border-[color:var(--line)] text-[13px] font-semibold text-[color:var(--ink)]"
+                  >
+                    {t("snatchInsuranceDetailClose")}
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+
+        <AnimatePresence>
+          {abyssDetailOpen ? (
+            <motion.div
+              key="abyss-detail"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-[75] flex items-center justify-center px-5"
+              role="dialog"
+              aria-modal="true"
+              aria-label={t("itemAbyssStake")}
+            >
+              <button
+                type="button"
+                aria-label={t("snatchInsuranceDetailClose")}
+                className="absolute inset-0 bg-black/70"
+                onClick={() => setAbyssDetailOpen(false)}
+              />
+              <motion.div
+                initial={{ opacity: 0.92, y: 12, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 8 }}
+                transition={springSoft}
+                className="relative z-[1] w-full max-w-[320px] border border-[#f43f5e]/40 bg-[color:var(--surface-strong)] px-4 py-4 shadow-[0_18px_48px_rgba(0,0,0,0.55)]"
+              >
+                <div className="flex items-start gap-3">
+                  <span
+                    className="flex h-12 w-12 shrink-0 items-center justify-center border"
+                    style={{
+                      borderColor: "#f43f5e",
+                      background:
+                        "color-mix(in srgb, #f43f5e 18%, #12161c)",
+                    }}
+                    aria-hidden
+                  >
+                    <svg viewBox="0 0 40 40" width="32" height="32">
+                      <path
+                        d="M8 12 Q20 4 32 12 Q28 28 20 34 Q12 28 8 12 Z"
+                        fill="none"
+                        stroke="#f43f5e"
+                        strokeWidth="2.2"
+                      />
+                      <text
+                        x="20"
+                        y="23"
+                        textAnchor="middle"
+                        fill="#f43f5e"
+                        fontSize="10"
+                        fontWeight="700"
+                        fontFamily="var(--font-mono)"
+                      >
+                        90%
+                      </text>
+                    </svg>
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[15px] font-bold text-[color:var(--ink)]">
+                      {t("itemAbyssStake")}
+                    </p>
+                    <p className="mt-0.5 font-mono text-[11px] text-[#f43f5e]">
+                      {t("snatchInsuranceCount", { count: abyssCount })}
+                      {" · "}
+                      {abyssCount < 1
+                        ? t("snatchInsuranceNone")
+                        : abyssWanted
+                          ? t("snatchInsuranceOn")
+                          : t("snatchInsuranceOff")}
+                    </p>
+                  </div>
+                </div>
+                <p className="mt-3 text-[13px] leading-snug text-[color:var(--ink)]/90">
+                  {t("itemAbyssStakeBlurb")}
+                </p>
+                <div className="mt-4 flex gap-2">
+                  {abyssCount >= 1 ? (
+                    <button
+                      type="button"
+                      data-testid="snatch-abyss-detail-toggle"
+                      onClick={() => {
+                        const next = !abyssWanted;
+                        abyssWantedRef.current = next;
+                        unlockGameAudio();
+                        playGameSfx("insuranceToggle");
+                        setAbyssWanted(next);
+                      }}
+                      className={`min-h-11 flex-1 border text-[13px] font-bold ${
+                        abyssWanted
+                          ? "border-[#f43f5e] bg-[#f43f5e]/20 text-[#f43f5e]"
+                          : "border-[color:var(--line)] text-[color:var(--ink)]"
+                      }`}
+                    >
+                      {abyssWanted
+                        ? t("snatchInsuranceOn")
+                        : t("snatchInsuranceOff")}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => setAbyssDetailOpen(false)}
+                    className="min-h-11 flex-1 border border-[color:var(--line)] text-[13px] font-semibold text-[color:var(--ink)]"
+                  >
+                    {t("snatchInsuranceDetailClose")}
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
       </section>
 
       <div className="mt-1 flex shrink-0 flex-col gap-1.5 pb-1">
@@ -1196,7 +1639,185 @@ export function SnatchLobby({ accessToken }: SnatchLobbyProps) {
             {t("snatchReady")}
           </p>
         ) : null}
+
+        {/* DEV — jump straight into win Chronos absorb (ghost, no life change). */}
+        <button
+          type="button"
+          data-testid="snatch-chronos-preview"
+          onClick={() => {
+            const baseVictory = Math.floor(stakeT * 1.5);
+            const bankBonus = Math.floor(stakeT * 0.35);
+            const net = baseVictory + bankBonus - stakeT;
+            unlockGameAudio();
+            playGameSfx("uiSoft");
+            setPhase({
+              kind: "result",
+              session,
+              outcome: "win",
+              deltaT: net,
+              remainingTimeT: Math.max(
+                0,
+                Math.floor(session.remainingTimeT)
+              ),
+              stakeT,
+              baseVictory,
+              bankBonus,
+              bankKept: 35,
+              winsYou: 3,
+              winsOpp: 1,
+              bankYou: 35,
+              bankOpp: 0,
+              rounds: [
+                {
+                  round: 1,
+                  commitYou: 12,
+                  commitOpp: 8,
+                  result: "win",
+                  winsYouAfter: 1,
+                  winsOppAfter: 0,
+                  bankYouAfter: 88,
+                  bankOppAfter: 92,
+                },
+                {
+                  round: 2,
+                  commitYou: 18,
+                  commitOpp: 22,
+                  result: "lose",
+                  winsYouAfter: 1,
+                  winsOppAfter: 1,
+                  bankYouAfter: 70,
+                  bankOppAfter: 70,
+                },
+                {
+                  round: 3,
+                  commitYou: 25,
+                  commitOpp: 15,
+                  result: "win",
+                  winsYouAfter: 2,
+                  winsOppAfter: 1,
+                  bankYouAfter: 45,
+                  bankOppAfter: 55,
+                },
+                {
+                  round: 4,
+                  commitYou: 10,
+                  commitOpp: 6,
+                  result: "win",
+                  winsYouAfter: 3,
+                  winsOppAfter: 1,
+                  bankYouAfter: 35,
+                  bankOppAfter: 49,
+                },
+              ],
+              youName: youDisplayName.trim() || (locale === "en" ? "You" : "自分"),
+              oppName: rivalDisplayName("chronos-preview", locale === "en" ? "en" : "ja"),
+              preview: true,
+            });
+          }}
+          className="mt-1 min-h-9 w-full border border-dashed border-cyan-400/50 bg-cyan-400/5 text-[11px] font-bold tracking-wide text-cyan-200"
+        >
+          {t("snatchChronosPreviewBtn")}
+        </button>
       </div>
+    </div>
+  );
+}
+
+function VsIntroScreen({
+  youName,
+  oppName,
+  youRating,
+  oppRating,
+  youBestStreak,
+  oppBestStreak,
+  onDone,
+}: {
+  youName: string;
+  oppName: string;
+  youRating: number;
+  oppRating: number;
+  youBestStreak: number;
+  oppBestStreak: number;
+  onDone: () => void;
+}) {
+  const { t } = useI18n();
+  // Parent re-renders every life tick; keep onDone stable so the timer isn't reset.
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
+  const advancedRef = useRef(false);
+
+  useEffect(() => {
+    unlockGameAudio();
+    playGameSfx("uiSoft");
+    const id = window.setTimeout(() => {
+      if (advancedRef.current) return;
+      advancedRef.current = true;
+      playGameSfx("lock");
+      onDoneRef.current();
+    }, 3800);
+    return () => window.clearTimeout(id);
+  }, []);
+
+  return (
+    <div className="relative flex h-full min-h-0 flex-col items-center justify-center overflow-hidden px-3">
+      <p className="absolute left-3 top-3 eyebrow text-[color:var(--accent)]">
+        {t("snatchVsIntro")}
+      </p>
+
+      {/* Diagonal stack — no absolute overlap on VS */}
+      <div className="flex w-full max-w-[320px] flex-col gap-3">
+        <motion.div
+          initial={{ opacity: 0, x: 28, y: -18, scale: 0.9 }}
+          animate={{ opacity: 1, x: 12, y: 0, scale: 1 }}
+          transition={springSoft}
+          className="ml-auto w-[11.5rem] border border-[color:var(--line)] bg-[color:var(--surface)] px-2.5 py-3 text-right"
+        >
+          <p className="truncate text-[11px] font-bold text-[color:var(--ink)]">
+            {oppName}
+          </p>
+          <p className="mt-1 font-mono text-lg tabular-nums text-[color:var(--ink)]">
+            {t("snatchRatingLabel")} {oppRating}
+          </p>
+          <p className="mt-0.5 text-[10px] text-[color:var(--fog)]">
+            {t("snatchBestStreak", { n: oppBestStreak })}
+          </p>
+        </motion.div>
+
+        <motion.p
+          initial={{ opacity: 0, scale: 0.5 }}
+          animate={{ opacity: 1, scale: [0.5, 1.18, 1] }}
+          transition={{ duration: 0.55, ease: "easeOut" }}
+          className="py-1 text-center font-display text-5xl tracking-[0.18em] text-[color:var(--accent)]"
+        >
+          VS
+        </motion.p>
+
+        <motion.div
+          initial={{ opacity: 0, x: -28, y: 18, scale: 0.9 }}
+          animate={{ opacity: 1, x: -12, y: 0, scale: 1 }}
+          transition={{ ...springSoft, delay: 0.06 }}
+          className="mr-auto w-[11.5rem] border border-[color:var(--accent)]/50 bg-[color:var(--accent)]/15 px-2.5 py-3 text-left"
+        >
+          <p className="truncate text-[11px] font-bold text-[color:var(--accent)]">
+            {youName}
+          </p>
+          <p className="mt-1 font-mono text-lg tabular-nums text-[color:var(--ink)]">
+            {t("snatchRatingLabel")} {youRating}
+          </p>
+          <p className="mt-0.5 text-[10px] text-[color:var(--fog)]">
+            {t("snatchBestStreak", { n: youBestStreak })}
+          </p>
+        </motion.div>
+      </div>
+
+      <motion.p
+        initial={{ opacity: 0 }}
+        animate={{ opacity: [0, 1, 1, 0] }}
+        transition={{ duration: 2.6, times: [0, 0.2, 0.85, 1] }}
+        className="mt-8 font-display text-sm tracking-[0.28em] text-[color:var(--fog)]"
+      >
+        {t("snatchVsReady")}
+      </motion.p>
     </div>
   );
 }

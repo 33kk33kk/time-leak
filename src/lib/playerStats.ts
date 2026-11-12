@@ -35,6 +35,10 @@ export type SnatchStats = {
   draws: number;
   /** Net life-seconds won across matches (can be negative). */
   winningsT: number;
+  /** Current consecutive wins (resets on lose/draw). */
+  winStreak: number;
+  /** Best consecutive wins ever. */
+  bestWinStreak: number;
 };
 
 export type CostBasisMap = Record<AssetId, number>;
@@ -44,12 +48,20 @@ export function emptyCostBasis(): CostBasisMap {
 }
 
 export function emptySnatchStats(): SnatchStats {
-  return { wins: 0, losses: 0, draws: 0, winningsT: 0 };
+  return {
+    wins: 0,
+    losses: 0,
+    draws: 0,
+    winningsT: 0,
+    winStreak: 0,
+    bestWinStreak: 0,
+  };
 }
 
 export function genreOf(assetId: AssetId): InvestGenre {
   const kind = ASSET_META[assetId].kind;
-  if (kind === "crypto") return "crypto";
+  // CRYPTO is kind "index" but belongs on the crypto tab.
+  if (kind === "crypto" || assetId === "CRYPTO") return "crypto";
   if (kind === "real_estate") return "real_estate";
   // index STOCKS + named stocks
   return "stocks";
@@ -61,8 +73,9 @@ export function assetsInGenre(genre: InvestGenre): AssetId[] {
 
 export function paysDividend(assetId: AssetId): boolean {
   const kind = ASSET_META[assetId].kind;
-  return kind === "stock" || kind === "index" || kind === "real_estate";
-  // index STOCKS treated as stock-class dividend; CRYPTO index does not.
+  if (kind === "stock" || kind === "real_estate") return true;
+  // index STOCKS pays; CRYPTO index does not.
+  return kind === "index" && assetId === "STOCKS";
 }
 
 export function dividendKind(
@@ -218,6 +231,11 @@ export function readSnatchStats(): SnatchStats {
       winningsT: Number.isFinite(Number(parsed.winningsT))
         ? Number(parsed.winningsT)
         : 0,
+      winStreak: Math.max(0, Math.floor(Number(parsed.winStreak) || 0)),
+      bestWinStreak: Math.max(
+        0,
+        Math.floor(Number(parsed.bestWinStreak) || 0)
+      ),
     };
   } catch {
     return emptySnatchStats();
@@ -242,9 +260,17 @@ export function recordSnatchOutcome(
     ...prev,
     winningsT: prev.winningsT + deltaT,
   };
-  if (outcome === "win") next.wins += 1;
-  else if (outcome === "lose") next.losses += 1;
-  else next.draws += 1;
+  if (outcome === "win") {
+    next.wins += 1;
+    next.winStreak = prev.winStreak + 1;
+    next.bestWinStreak = Math.max(prev.bestWinStreak, next.winStreak);
+  } else if (outcome === "lose") {
+    next.losses += 1;
+    next.winStreak = 0;
+  } else {
+    next.draws += 1;
+    next.winStreak = 0;
+  }
   writeSnatchStats(next);
   return next;
 }

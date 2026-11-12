@@ -3,6 +3,8 @@
  * Level is NEVER shown in UI.
  */
 
+import { isBannedDisplayName } from "@/lib/bannedUsernames";
+
 export const PROFILE_STORAGE_KEY = "time-leak.profile.v1";
 export const LIFETIME_EARNED_KEY = "time-leak.lifetimeEarnedT";
 
@@ -25,6 +27,11 @@ const DEFAULT_PROFILE: PlayerProfile = {
   nameSet: false,
 };
 
+/** SSR-safe seed — never reads localStorage. */
+export function defaultPlayerProfile(): PlayerProfile {
+  return { ...DEFAULT_PROFILE };
+}
+
 function readJson<T>(key: string): unknown {
   if (typeof window === "undefined") return null;
   try {
@@ -46,14 +53,24 @@ function writeJson(key: string, value: unknown): void {
 }
 
 export function normalizeDisplayName(raw: string): string {
-  return raw.replace(/\s+/g, " ").trim();
+  // Strip zero-width / bidi tricks before store; collapse whitespace.
+  return raw
+    .normalize("NFKC")
+    .replace(/[\u200B-\u200D\uFEFF\u00AD\u2060\u200E\u200F]/g, "")
+    .replace(/[\u0000-\u001F\u007F]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
-export function validateDisplayName(raw: string): string | null {
+/**
+ * @returns null if ok, else reason key: `len` | `banned`
+ */
+export function validateDisplayName(raw: string): "len" | "banned" | null {
   const name = normalizeDisplayName(raw);
   if (name.length < DISPLAY_NAME_MIN || name.length > DISPLAY_NAME_MAX) {
     return "len";
   }
+  if (isBannedDisplayName(name)) return "banned";
   return null;
 }
 
@@ -94,8 +111,11 @@ export function canChangeDisplayName(
 export function setDisplayName(
   raw: string,
   nowMs: number = Date.now()
-): { ok: true; profile: PlayerProfile } | { ok: false; reason: string } {
-  if (validateDisplayName(raw)) return { ok: false, reason: "len" };
+):
+  | { ok: true; profile: PlayerProfile }
+  | { ok: false; reason: "len" | "banned" | "cooldown" } {
+  const bad = validateDisplayName(raw);
+  if (bad) return { ok: false, reason: bad };
   const gate = canChangeDisplayName(nowMs);
   if (!gate.ok) return { ok: false, reason: "cooldown" };
   const profile: PlayerProfile = {
