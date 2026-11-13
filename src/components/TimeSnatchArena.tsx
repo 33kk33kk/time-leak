@@ -455,11 +455,14 @@ export function TimeSnatchArena({
         seat === "a" ? payload.commitB : payload.commitA;
       const ones = ((Math.floor(oppCommit) % 10) + 10) % 10;
       const tens = Math.floor(Math.max(0, Math.floor(oppCommit)) / 10);
-      // Ones digit first, then tens — longer hold between.
+      // Ones first; tens gets a heavier ため (pause + heartbeat) before landing.
       setOppOnes(ones);
       playSnatchSfx("tick");
       await shake(6);
-      await sleep(1100);
+      // Was a single 1100ms hold → now 1450 + heartbeat + 700 = 2150ms ため.
+      await sleep(1450);
+      playSnatchSfx("heartbeat");
+      await sleep(700);
       setOppTens(tens);
       playSnatchSfx("slam");
       await shake(12);
@@ -1335,15 +1338,23 @@ export function TimeSnatchArena({
                           key={`tens-${oppTens ?? "?"}`}
                           initial={
                             oppTens != null
-                              ? { opacity: 0, y: 18, scale: 0.7 }
+                              ? { opacity: 0, y: 22, scale: 0.55 }
                               : false
                           }
-                          animate={{ opacity: 1, y: 0, scale: 1 }}
-                          transition={{
-                            type: "spring",
-                            stiffness: 380,
-                            damping: 16,
-                          }}
+                          animate={
+                            oppTens == null
+                              ? { opacity: [0.4, 1, 0.4], scale: [1, 1.08, 1] }
+                              : { opacity: 1, y: 0, scale: 1 }
+                          }
+                          transition={
+                            oppTens == null
+                              ? { repeat: Infinity, duration: 0.9, ease: "easeInOut" }
+                              : {
+                                  type: "spring",
+                                  stiffness: 260,
+                                  damping: 18,
+                                }
+                          }
                           className={
                             oppTens == null
                               ? "text-[color:var(--fog)]"

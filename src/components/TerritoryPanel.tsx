@@ -156,6 +156,11 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
     const hex = selectedId ? state.hexes[selectedId] : null;
     if (!hex) return;
     unlockGameAudio();
+    if (!playerFactionId(state, playerId)) {
+      showPopup(t("territoryNeedFaction"), "warn");
+      playGameSfx("tabSwitch");
+      return;
+    }
     const remainingLifeT = Math.floor(life.remainingMs / 1000);
     const res = claimHex({
       playerId,
@@ -165,7 +170,9 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
     });
     if (!res.ok) {
       showPopup(
-        t(`territoryClaimErr_${res.reason}` as "territoryClaimErr_no_faction"),
+        res.reason === "no_faction"
+          ? t("territoryNeedFaction")
+          : t(`territoryClaimErr_${res.reason}` as "territoryClaimErr_no_faction"),
         "warn"
       );
       playGameSfx("tabSwitch");
@@ -199,6 +206,11 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
         !!fid && !hasLand && !hex.footholdReserved;
 
       if (selectedId === id) {
+        if (!fid) {
+          showPopup(t("territoryNeedFaction"), "warn");
+          playGameSfx("tabSwitch");
+          return;
+        }
         if (needsYellowFirst) {
           showPopup(t("territoryClaimErr_need_foothold"), "warn");
           playGameSfx("tabSwitch");
@@ -394,9 +406,8 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
 
               <button
                 type="button"
-                disabled={!myFid}
                 onClick={onClaim}
-                className="mt-3 min-h-12 w-full bg-[color:var(--accent)] text-base font-bold tracking-wide text-[color:var(--death-ink)] disabled:opacity-40"
+                className="mt-3 min-h-12 w-full bg-[color:var(--accent)] text-base font-bold tracking-wide text-[color:var(--death-ink)]"
               >
                 {selected.ownerFactionId
                   ? t("territoryRaidCta")
@@ -404,11 +415,6 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
                 {" · "}
                 {formatDurationSeconds(nextClaimCostT(selected), locale)}
               </button>
-              {!myFid && (
-                <p className="mt-2 text-xs font-semibold text-[color:var(--ink)]">
-                  {t("territoryNeedFaction")}
-                </p>
-              )}
             </div>
           )}
         </div>
