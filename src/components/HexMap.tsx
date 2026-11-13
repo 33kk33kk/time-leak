@@ -28,10 +28,37 @@ export type HexMapProps = {
   onSelect: (hexId: string) => void;
 };
 
-const MIN_SCALE = 0.85;
-const MAX_SCALE = 3.2;
+const MIN_USER_SCALE = 0.85;
+const MAX_USER_SCALE = 3.2;
 /** Finger/mouse slop before a gesture counts as pan (not tap). */
 const TAP_SLOP_PX = 10;
+
+function clampUserScale(s: number): number {
+  return Math.min(MAX_USER_SCALE, Math.max(MIN_USER_SCALE, s));
+}
+
+/**
+ * Zoom so the world point under host-local (fx,fy) stays put.
+ * screen = translate + scale * worldLocal
+ * ⇒ tx' = fx - (fx - tx) * (newScale / oldScale)
+ */
+function zoomTowardFocal(
+  fx: number,
+  fy: number,
+  oldScale: number,
+  newScale: number,
+  tx: number,
+  ty: number
+): { tx: number; ty: number } {
+  if (oldScale <= 0 || newScale <= 0 || oldScale === newScale) {
+    return { tx, ty };
+  }
+  const k = newScale / oldScale;
+  return {
+    tx: fx - (fx - tx) * k,
+    ty: fy - (fy - ty) * k,
+  };
+}
 
 export function HexMap({
   state,
@@ -49,12 +76,18 @@ export function HexMap({
   const [tx, setTx] = useState(0);
   const [ty, setTy] = useState(0);
 
-  // Live transform refs so hit-test on pointerup uses current values.
   const txRef = useRef(tx);
   const tyRef = useRef(ty);
+  const fitScaleRef = useRef(fitScale);
+  const userScaleRef = useRef(userScale);
   const scaleRef = useRef(1);
   txRef.current = tx;
   tyRef.current = ty;
+  fitScaleRef.current = fitScale;
+  userScaleRef.current = userScale;
+
+  /** Last zoom focal in host-local px (wheel/pinch); buttons fall back to this or center. */
+  const lastFocalRef = useRef<{ x: number; y: number } | null>(null);
 
   const drag = useRef<{
     pointerId: number;
@@ -66,7 +99,9 @@ export function HexMap({
   } | null>(null);
   const pinch = useRef<{
     dist: number;
-    scale: number;
+    userScale: number;
+    midX: number;
+    midY: number;
   } | null>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
 
@@ -95,9 +130,13 @@ export function HexMap({
       const h = el.clientHeight || 1;
       const s = Math.min(w / contentW, h / contentH) * 1.02;
       setFitScale(s);
+      fitScaleRef.current = s;
       setTx((w - contentW * s) / 2);
       setTy((h - contentH * s) / 2);
       setUserScale(1);
+      userScaleRef.current = 1;
+      scaleRef.current = s;
+      lastFocalRef.current = { x: w / 2, y: h / 2 };
     };
     apply();
     const ro = new ResizeObserver(apply);
@@ -108,13 +147,50 @@ export function HexMap({
   const scale = fitScale * userScale;
   scaleRef.current = scale;
 
+  const hostLocal = useCallback((clientX: number, clientY: number) => {
+    const el = hostRef.current;
+    if (!el) return { x: 0, y: 0 };
+    const rect = el.getBoundingClientRect();
+    return { x: clientX - rect.left, y: clientY - rect.top };
+  }, []);
+
+  /** Apply a new userScale zoomed toward host-local focal. */
+  const applyZoomAt = useCallback((nextUserScale: number, fx: number, fy: number) => {
+    const clamped = clampUserScale(nextUserScale);
+    const oldScale = scaleRef.current;
+    const newScale = fitScaleRef.current * clamped;
+    const next = zoomTowardFocal(
+      fx,
+      fy,
+      oldScale,
+      newScale,
+      txRef.current,
+      tyRef.current
+    );
+    userScaleRef.current = clamped;
+    scaleRef.current = newScale;
+    txRef.current = next.tx;
+    tyRef.current = next.ty;
+    lastFocalRef.current = { x: fx, y: fy };
+    setUserScale(clamped);
+    setTx(next.tx);
+    setTy(next.ty);
+  }, []);
+
+  const zoomButton = useCallback(
+    (factor: number) => {
+      const el = hostRef.current;
+      const w = el?.clientWidth ?? 1;
+      const h = el?.clientHeight ?? 1;
+      const focal = lastFocalRef.current ?? { x: w / 2, y: h / 2 };
+      applyZoomAt(userScaleRef.current * factor, focal.x, focal.y);
+    },
+    [applyZoomAt]
+  );
+
   const pickHexAtClient = useCallback(
     (clientX: number, clientY: number): string | null => {
-      const el = hostRef.current;
-      if (!el) return null;
-      const rect = el.getBoundingClientRect();
-      const sx = clientX - rect.left;
-      const sy = clientY - rect.top;
+      const { x: sx, y: sy } = hostLocal(clientX, clientY);
       const worldX =
         (sx - txRef.current) / scaleRef.current + originXRef.current;
       const worldY =
@@ -123,30 +199,37 @@ export function HexMap({
       const id = hexId(q, r);
       return hexSet.has(id) ? id : null;
     },
-    [hexSet]
+    [hexSet, hostLocal]
   );
 
-  const onWheel = useCallback((e: ReactWheelEvent) => {
-    e.preventDefault();
-    const delta = e.deltaY > 0 ? 0.92 : 1.08;
-    setUserScale((s) =>
-      Math.min(MAX_SCALE, Math.max(MIN_SCALE, s * delta))
-    );
-  }, []);
+  const onWheel = useCallback(
+    (e: ReactWheelEvent) => {
+      e.preventDefault();
+      const factor = e.deltaY > 0 ? 0.92 : 1.08;
+      const { x, y } = hostLocal(e.clientX, e.clientY);
+      applyZoomAt(userScaleRef.current * factor, x, y);
+    },
+    [applyZoomAt, hostLocal]
+  );
 
   const onPointerDown = (e: ReactPointerEvent) => {
-    // Ignore chrome controls (+/−).
     if ((e.target as HTMLElement).closest("[data-map-chrome]")) return;
 
-    // Capture on the host: child polygons never see pointerup after this —
-    // selection is done via hit-test on pointerup instead.
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (pointers.current.size === 2) {
       const pts = [...pointers.current.values()];
       const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-      pinch.current = { dist, scale: userScale };
+      const midClientX = (pts[0].x + pts[1].x) / 2;
+      const midClientY = (pts[0].y + pts[1].y) / 2;
+      const mid = hostLocal(midClientX, midClientY);
+      pinch.current = {
+        dist,
+        userScale: userScaleRef.current,
+        midX: mid.x,
+        midY: mid.y,
+      };
       drag.current = null;
       return;
     }
@@ -168,13 +251,43 @@ export function HexMap({
     if (pointers.current.size === 2 && pinch.current) {
       const pts = [...pointers.current.values()];
       const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const midClientX = (pts[0].x + pts[1].x) / 2;
+      const midClientY = (pts[0].y + pts[1].y) / 2;
+      const mid = hostLocal(midClientX, midClientY);
       const ratio = dist / Math.max(1, pinch.current.dist);
-      setUserScale(
-        Math.min(
-          MAX_SCALE,
-          Math.max(MIN_SCALE, pinch.current.scale * ratio)
-        )
+      const nextUser = clampUserScale(pinch.current.userScale * ratio);
+
+      // Zoom toward previous pinch midpoint, then pan by midpoint delta
+      // so the land under the fingers tracks as they move.
+      const oldScale = scaleRef.current;
+      const newScale = fitScaleRef.current * nextUser;
+      const zoomed = zoomTowardFocal(
+        pinch.current.midX,
+        pinch.current.midY,
+        oldScale,
+        newScale,
+        txRef.current,
+        tyRef.current
       );
+      const panDx = mid.x - pinch.current.midX;
+      const panDy = mid.y - pinch.current.midY;
+      const nextTx = zoomed.tx + panDx;
+      const nextTy = zoomed.ty + panDy;
+
+      pinch.current.midX = mid.x;
+      pinch.current.midY = mid.y;
+      // Rebase so continuous pinch stays smooth (avoid compounding from start only).
+      pinch.current.dist = dist;
+      pinch.current.userScale = nextUser;
+
+      userScaleRef.current = nextUser;
+      scaleRef.current = newScale;
+      txRef.current = nextTx;
+      tyRef.current = nextTy;
+      lastFocalRef.current = { x: mid.x, y: mid.y };
+      setUserScale(nextUser);
+      setTx(nextTx);
+      setTy(nextTy);
       return;
     }
 
@@ -186,22 +299,44 @@ export function HexMap({
       d.moved = true;
     }
     if (!d.moved) return;
-    setTx(d.tx + dx);
-    setTy(d.ty + dy);
+    const nextTx = d.tx + dx;
+    const nextTy = d.ty + dy;
+    txRef.current = nextTx;
+    tyRef.current = nextTy;
+    setTx(nextTx);
+    setTy(nextTy);
   };
 
   const onPointerUp = (e: ReactPointerEvent) => {
     pointers.current.delete(e.pointerId);
     if (pointers.current.size < 2) pinch.current = null;
 
-    const d = drag.current;
-    if (!d || d.pointerId !== e.pointerId) return;
-    drag.current = null;
+    // If one finger remains after pinch, start a fresh drag from current transform.
+    if (pointers.current.size === 1) {
+      const [remaining] = pointers.current.entries();
+      drag.current = {
+        pointerId: remaining[0],
+        x: remaining[1].x,
+        y: remaining[1].y,
+        tx: txRef.current,
+        ty: tyRef.current,
+        moved: true,
+      };
+      try {
+        (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+      } catch {
+        /* ignore */
+      }
+      return;
+    }
 
-    // Tap (not pan / not pinch): hit-test world → axial hex.
-    if (!d.moved && pointers.current.size === 0) {
-      const id = pickHexAtClient(e.clientX, e.clientY);
-      if (id) onSelectRef.current(id);
+    const d = drag.current;
+    if (d && d.pointerId === e.pointerId) {
+      drag.current = null;
+      if (!d.moved && pointers.current.size === 0) {
+        const id = pickHexAtClient(e.clientX, e.clientY);
+        if (id) onSelectRef.current(id);
+      }
     }
 
     try {
@@ -270,9 +405,7 @@ export function HexMap({
           <button
             type="button"
             className="min-h-9 min-w-9 bg-[color:var(--surface-strong)] text-sm font-bold text-[color:var(--ink)]"
-            onClick={() =>
-              setUserScale((s) => Math.min(MAX_SCALE, s * 1.15))
-            }
+            onClick={() => zoomButton(1.15)}
             aria-label="Zoom in"
           >
             +
@@ -280,9 +413,7 @@ export function HexMap({
           <button
             type="button"
             className="min-h-9 min-w-9 bg-[color:var(--surface-strong)] text-sm font-bold text-[color:var(--ink)]"
-            onClick={() =>
-              setUserScale((s) => Math.max(MIN_SCALE, s / 1.15))
-            }
+            onClick={() => zoomButton(1 / 1.15)}
             aria-label="Zoom out"
           >
             −
