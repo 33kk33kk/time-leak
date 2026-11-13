@@ -278,6 +278,37 @@ export function isAdjacentToFaction(
   return false;
 }
 
+/** Map chrome: what the local player can do on this hex (ignores life balance). */
+export type HexActionHint = "buy" | "raid" | "none";
+
+export function hexActionHint(
+  s: TerritoryState,
+  hex: HexCell,
+  playerId: string
+): HexActionHint {
+  const fid = playerFactionId(s, playerId);
+  if (!fid) return "none";
+
+  const hasLand = factionHasFoothold(s, fid);
+  const empty = !hex.ownerFactionId;
+  const footholdOnly = isFootholdOnlyField(s);
+
+  if (empty) {
+    if (!hasLand) {
+      if (footholdOnly && !hex.footholdReserved) return "none";
+      return "buy";
+    }
+    if (hex.footholdReserved) return "none";
+    if (!isAdjacentToFaction(s, hex, fid)) return "none";
+    return "buy";
+  }
+
+  if (hex.ownerFactionId === fid) return "none";
+  if (!hasLand) return "none";
+  if (!isAdjacentToFaction(s, hex, fid)) return "none";
+  return "raid";
+}
+
 function recomputeBuyerCounts(s: TerritoryState): void {
   const next: Record<string, number> = {};
   for (const h of Object.values(s.hexes)) {

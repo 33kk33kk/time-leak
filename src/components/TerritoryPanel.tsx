@@ -193,6 +193,7 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
               state={state}
               selectedId={selectedId}
               myFactionId={myFid}
+              playerId={playerId}
               onSelect={setSelectedId}
             />
           </div>

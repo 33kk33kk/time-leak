@@ -615,6 +615,9 @@ const ja = {
   territoryForceReset: "シーズンをリセット（スタブ）",
   territorySeasonReset: "シーズンをリセットした。領地・収入・貢献をクリア。",
   territoryMapZoomHint: "ピンチ／ホイールで拡大",
+  territoryLegendBuy: "購入可",
+  territoryLegendFoothold: "足場",
+  territoryLegendRaid: "奪取可",
 } as const;
 
 const en: Record<MessageKey, string> = {
@@ -1231,6 +1234,9 @@ const en: Record<MessageKey, string> = {
   territoryForceReset: "Reset season (stub)",
   territorySeasonReset: "Season reset. Land, income, and contrib cleared.",
   territoryMapZoomHint: "Pinch / wheel to zoom",
+  territoryLegendBuy: "Buy",
+  territoryLegendFoothold: "Foothold",
+  territoryLegendRaid: "Raid",
 };
 
 export const messages: Record<Locale, Record<MessageKey, string>> = {

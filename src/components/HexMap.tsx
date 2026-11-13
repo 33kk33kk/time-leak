@@ -12,10 +12,12 @@ import {
 import {
   HEX_SIZE,
   axialToPixel,
+  hexActionHint,
   hexId,
   hexPolygonPoints,
   mapPixelBounds,
   pixelToAxial,
+  type HexActionHint,
   type HexCell,
   type TerritoryState,
 } from "@/lib/territory";
@@ -25,8 +27,20 @@ export type HexMapProps = {
   state: TerritoryState;
   selectedId: string | null;
   myFactionId: string | null;
+  playerId: string;
   onSelect: (hexId: string) => void;
 };
+
+/** High-contrast action colors on the dark map (avoid gray mud). */
+const BUY_FILL = "rgba(45, 212, 160, 0.72)";
+const BUY_STROKE = "#9af5d0";
+const BUY_FOOTHOLD_FILL = "rgba(245, 200, 66, 0.78)";
+const BUY_FOOTHOLD_STROKE = "#ffe9a0";
+const RAID_STROKE = "#ff6b81";
+const EMPTY_DIM_FILL = "rgba(70, 100, 130, 0.28)";
+const EMPTY_DIM_STROKE = "rgba(200, 220, 240, 0.22)";
+const OWN_STROKE = "#f3f0ea";
+const ENEMY_STROKE = "rgba(232, 237, 244, 0.22)";
 
 const MIN_USER_SCALE = 0.85;
 const MAX_USER_SCALE = 3.2;
@@ -64,6 +78,7 @@ export function HexMap({
   state,
   selectedId,
   myFactionId,
+  playerId,
   onSelect,
 }: HexMapProps) {
   const { t } = useI18n();
@@ -107,6 +122,14 @@ export function HexMap({
 
   const hexList = useMemo(() => Object.values(state.hexes), [state.hexes]);
   const hexSet = useMemo(() => new Set(Object.keys(state.hexes)), [state.hexes]);
+
+  const actionById = useMemo(() => {
+    const map = new Map<string, HexActionHint>();
+    for (const h of hexList) {
+      map.set(h.id, hexActionHint(state, h, playerId));
+    }
+    return map;
+  }, [hexList, state, playerId]);
 
   const bounds = useMemo(() => {
     const coords = hexList.map((h) => ({ q: h.q, r: h.r }));
@@ -346,20 +369,36 @@ export function HexMap({
     }
   };
 
-  const fillFor = (h: HexCell): string => {
+  const fillFor = (h: HexCell, action: HexActionHint): string => {
+    if (action === "buy") {
+      return h.footholdReserved ? BUY_FOOTHOLD_FILL : BUY_FILL;
+    }
     if (h.ownerFactionId) {
       const f = state.factions[h.ownerFactionId];
-      return f?.color ?? "#5a9ad4";
+      const base = f?.color ?? "#5a9ad4";
+      // Own land full; enemy a bit quieter unless raidable (stroke carries that).
+      if (h.ownerFactionId === myFactionId) return base;
+      return action === "raid" ? base : `${base}99`;
     }
-    if (h.footholdReserved) return "rgba(212, 180, 74, 0.55)";
-    return "rgba(120, 160, 190, 0.42)";
+    // Empty but not currently buyable — dim, still readable.
+    return EMPTY_DIM_FILL;
   };
 
-  const strokeFor = (h: HexCell): string => {
-    if (selectedId === h.id) return "#f3f0ea";
-    if (h.ownerFactionId && h.ownerFactionId === myFactionId) return "#e8edf4";
-    if (h.footholdReserved) return "rgba(212, 180, 74, 0.98)";
-    return "rgba(232, 237, 244, 0.38)";
+  const strokeFor = (h: HexCell, action: HexActionHint): string => {
+    if (selectedId === h.id) return "#ffffff";
+    if (action === "buy") {
+      return h.footholdReserved ? BUY_FOOTHOLD_STROKE : BUY_STROKE;
+    }
+    if (action === "raid") return RAID_STROKE;
+    if (h.ownerFactionId && h.ownerFactionId === myFactionId) return OWN_STROKE;
+    if (h.ownerFactionId) return ENEMY_STROKE;
+    return EMPTY_DIM_STROKE;
+  };
+
+  const strokeWidthFor = (h: HexCell, action: HexActionHint): number => {
+    if (selectedId === h.id) return 2.6;
+    if (action === "buy" || action === "raid") return 2.1;
+    return 1;
   };
 
   return (
@@ -384,13 +423,14 @@ export function HexMap({
           <g transform={`translate(${-originX},${-originY})`}>
             {hexList.map((h) => {
               const { x, y } = axialToPixel(h.q, h.r);
+              const action = actionById.get(h.id) ?? "none";
               return (
                 <polygon
                   key={h.id}
                   points={hexPolygonPoints(x, y, HEX_SIZE - 0.8)}
-                  fill={fillFor(h)}
-                  stroke={strokeFor(h)}
-                  strokeWidth={selectedId === h.id ? 2.4 : 1.1}
+                  fill={fillFor(h, action)}
+                  stroke={strokeFor(h, action)}
+                  strokeWidth={strokeWidthFor(h, action)}
                 />
               );
             })}
@@ -398,9 +438,40 @@ export function HexMap({
         </g>
       </svg>
       <div className="pointer-events-none absolute bottom-2 left-2 right-2 flex items-end justify-between gap-2">
-        <p className="text-[11px] font-semibold tracking-wide text-[color:var(--ink)]">
-          {t("territoryMapZoomHint")}
-        </p>
+        <div className="flex flex-col gap-0.5">
+          <p className="text-[11px] font-semibold tracking-wide text-[color:var(--ink)]">
+            {t("territoryMapZoomHint")}
+          </p>
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-bold text-[color:var(--ink)]">
+            <span className="inline-flex items-center gap-1">
+              <span
+                className="inline-block h-2.5 w-2.5"
+                style={{ background: BUY_FILL, boxShadow: `0 0 0 1px ${BUY_STROKE}` }}
+                aria-hidden
+              />
+              {t("territoryLegendBuy")}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span
+                className="inline-block h-2.5 w-2.5"
+                style={{
+                  background: BUY_FOOTHOLD_FILL,
+                  boxShadow: `0 0 0 1px ${BUY_FOOTHOLD_STROKE}`,
+                }}
+                aria-hidden
+              />
+              {t("territoryLegendFoothold")}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span
+                className="inline-block h-2.5 w-2.5 bg-transparent"
+                style={{ boxShadow: `inset 0 0 0 2px ${RAID_STROKE}` }}
+                aria-hidden
+              />
+              {t("territoryLegendRaid")}
+            </span>
+          </p>
+        </div>
         <div className="pointer-events-auto flex gap-1" data-map-chrome>
           <button
             type="button"
