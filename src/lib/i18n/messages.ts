@@ -389,6 +389,35 @@ const ja = {
   snatchRulesSummary: "ルール",
   snatchRulesDetail:
     "各自100ptバンクから同時コミット。高い方がラウンド勝ち（同点は消費のみ）。先に3勝。勝利＝賭け金×1.5＋残せた持ち点ボーナス。",
+  snatchHowToOpen: "遊び方",
+  snatchHowToTitle: "Time Snatch — 遊び方",
+  snatchHowToLead:
+    "寿命を賭け、手札ポイントをコミットして先に3勝を取る決闘だ。",
+  snatchHowToClose: "閉じる",
+  snatchHowToSecOverview: "試合の流れ",
+  snatchHowToBodyOverview:
+    "入場で寿命を賭ける。試合中は各自100ptの手札バンクからポイントを投じ、ラウンド勝利で相手の♥を1つ削る。先に相手の♥を3つ削った側が勝利。勝利報酬は自分の賭け金×1.5に、残せた手札ぶんのボーナスが乗る。",
+  snatchHowToSecLife: "寿命と♥",
+  snatchHowToBodyLife:
+    "ロビーの賭けは残り寿命から差し引かれる。アリーナ上部の♥はラウンド勝利（ライフダメージ）だ。手札バンクは寿命とは別の100ptで、コミットするたびに減る。",
+  snatchHowToSecCommit: "コミットターン",
+  snatchHowToBodyCommit:
+    "各ラウンド、双方が同時に1〜残りバンクの値を秘密に選ぶ。制限は約20秒。時間切れは安全な手で自動確定される。コミットした分はどちらが勝っても消費される。同点（両方1以上で同値）は消費のみで♥は動かない。",
+  snatchHowToSecReveal: "数字の公開",
+  snatchHowToBodyReveal:
+    "ロック後に演出で公開される。自分の手は先に出る。相手は一の位→十の位の順で開く（十の位の前にためがある）。高い手がそのラウンドの勝者だ。",
+  snatchHowToSecStake: "ステーク 60%／90%",
+  snatchHowToBodyStake:
+    "通常は手持ち寿命の約60%が自動ステークになる。アイテム「深淵ステーク」を使うと、その1試合だけ約90%を賭ける。",
+  snatchHowToSecItems: "アイテム（要点）",
+  snatchHowToBodyItems:
+    "敗北30%保証：負けると賭け寿命の30%が返還され、試合開始時に1個消費。深淵ステーク：上記90%賭け。どちらもロビーで所持時のみ選べる。",
+  snatchHowToSecDeath: "寿命切れ・リタイア",
+  snatchHowToBodyDeath:
+    "試合中に残り寿命が尽きるとその場でリタイアになる。自分が尽きれば敗北扱い、相手が尽きれば勝利扱いになる。",
+  snatchHowToSecRematch: "再戦",
+  snatchHowToBodyRematch:
+    "結果画面の「もう一回」で同じ流れのマッチ待ちに入れる。ロビーへ戻ってからでも、いつでも遊び方を開き直せる。",
   homeSettingsOpen: "設定を開く",
   homeSettingsClose: "閉じる",
   snatchStake: "賭け金",
@@ -1019,6 +1048,35 @@ const en: Record<MessageKey, string> = {
   snatchRulesSummary: "Rules",
   snatchRulesDetail:
     "100pt banks, simultaneous commits. Higher wins the round (ties spend only). First to 3. Win = stake×1.5 + leftover-bank bonus.",
+  snatchHowToOpen: "How to play",
+  snatchHowToTitle: "Time Snatch — How to play",
+  snatchHowToLead:
+    "Stake life, commit hand points, and take the duel first to 3 round wins.",
+  snatchHowToClose: "Close",
+  snatchHowToSecOverview: "Match flow",
+  snatchHowToBodyOverview:
+    "You stake life to enter. In the duel each seat has a 100pt hand bank. Round wins chip the opponent’s ♥. First to deal 3 wins. Payout is your stake×1.5 plus a bonus from leftover bank points.",
+  snatchHowToSecLife: "Life and ♥",
+  snatchHowToBodyLife:
+    "Lobby stake comes from remaining life. Arena ♥ are round-win lives. The 100pt bank is separate from life and shrinks each commit.",
+  snatchHowToSecCommit: "Commit turns",
+  snatchHowToBodyCommit:
+    "Each round both seats secretly pick 1…remaining bank at the same time (~20s). On timeout a safe hand auto-locks. Commits are spent either way. Equal positive commits: spend only, no ♥ change.",
+  snatchHowToSecReveal: "Digit reveal",
+  snatchHowToBodyReveal:
+    "After lock, hands reveal with drama. Yours shows first. Opponent opens ones digit, then tens (with a pause before tens). Higher hand wins the round.",
+  snatchHowToSecStake: "Stake 60% / 90%",
+  snatchHowToBodyStake:
+    "Default auto-stake is about 60% of remaining life. The Abyss Stake item raises that match to about 90%.",
+  snatchHowToSecItems: "Items (brief)",
+  snatchHowToBodyItems:
+    "30% loss cover: on defeat, refund 30% of stake (consumes 1 at match start). Abyss Stake: 90% wager above. Lobby toggles only when you hold them.",
+  snatchHowToSecDeath: "Death / retire",
+  snatchHowToBodyDeath:
+    "If remaining life hits zero mid-match, that seat retires. Your death is a loss; opponent’s death is your win.",
+  snatchHowToSecRematch: "Rematch",
+  snatchHowToBodyRematch:
+    "Result 「Again」 queues another match. You can reopen How to play anytime from the lobby.",
   homeSettingsOpen: "Open settings",
   homeSettingsClose: "Close",
   snatchStake: "Stake",

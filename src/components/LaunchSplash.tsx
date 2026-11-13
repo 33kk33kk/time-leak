@@ -13,6 +13,8 @@ import { useI18n } from "@/components/I18nProvider";
 /** Brand hold, then soft dissolve + TIME morph into home brand. */
 const HOLD_MS = 2800;
 const FADE_MS = 3500;
+/** Show HomeReturnPops mid-morph (~2/3 of FADE_MS) so resume chips aren't empty wait. */
+const RETURN_POPS_AT_MS = Math.round((FADE_MS * 2) / 3);
 
 type Rect = {
   left: number;
@@ -52,6 +54,7 @@ export function LaunchSplash({ children }: { children: ReactNode }) {
   const logoRef = useRef<HTMLParagraphElement | null>(null);
 
   useEffect(() => {
+    document.documentElement.dataset.splashActive = "1";
     const hold = window.setTimeout(() => setPhase("out"), HOLD_MS);
     return () => window.clearTimeout(hold);
   }, []);
@@ -123,9 +126,32 @@ export function LaunchSplash({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(handoff);
   }, [phase]);
 
+  // Mid-morph: lift HomeReturnPops above the splash scrim (same content as home resume).
+  useEffect(() => {
+    if (phase !== "out") {
+      delete document.documentElement.dataset.splashReturnPops;
+      return;
+    }
+    const show = window.setTimeout(() => {
+      document.documentElement.dataset.splashReturnPops = "1";
+    }, RETURN_POPS_AT_MS);
+    return () => {
+      window.clearTimeout(show);
+    };
+  }, [phase]);
+
+  useEffect(() => {
+    if (phase === "done") {
+      delete document.documentElement.dataset.splashReturnPops;
+      delete document.documentElement.dataset.splashActive;
+    }
+  }, [phase]);
+
   useEffect(() => {
     return () => {
       delete document.documentElement.dataset.splashMorph;
+      delete document.documentElement.dataset.splashReturnPops;
+      delete document.documentElement.dataset.splashActive;
     };
   }, []);
 

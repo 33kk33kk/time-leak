@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useI18n } from "@/components/I18nProvider";
 import { formatDurationSeconds } from "@/lib/formatDuration";
 import type { InventoryItemId } from "@/lib/inventory";
@@ -51,6 +53,28 @@ export function HomeReturnPops({
   onDismissRank,
 }: HomeReturnPopsProps) {
   const { t, locale } = useI18n();
+  /** Mid cold-start morph: LaunchSplash sets data-splash-return-pops at ~2/3 fade. */
+  const [aboveSplash, setAboveSplash] = useState(false);
+  const [splashActive, setSplashActive] = useState(false);
+  /** Portal out of LaunchSplash opacity layer so mid-morph pops aren't faded to 0. */
+  const [portalEl, setPortalEl] = useState<Element | null>(null);
+
+  useEffect(() => {
+    setPortalEl(document.querySelector(".phone-frame"));
+    const sync = () => {
+      setAboveSplash(
+        document.documentElement.dataset.splashReturnPops === "1"
+      );
+      setSplashActive(document.documentElement.dataset.splashActive === "1");
+    };
+    sync();
+    const obs = new MutationObserver(sync);
+    obs.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-splash-return-pops", "data-splash-active"],
+    });
+    return () => obs.disconnect();
+  }, []);
 
   const hasIdle =
     idleClaim != null && idleClaim.accruedT >= 1 && claimedDividendT == null;
@@ -66,8 +90,19 @@ export function HomeReturnPops({
     return null;
   }
 
-  return (
-    <div className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center px-3">
+  // Hide until ~2/3 morph (or splash finished) — avoid pops over the hold logo.
+  if (splashActive && !aboveSplash) {
+    return null;
+  }
+
+  // z-110 clears LaunchSplash (z-100); outer pointer-events-none keeps nav locked under splash.
+  const node = (
+    <div
+      className={`pointer-events-none fixed inset-0 flex items-center justify-center px-3 ${
+        aboveSplash ? "z-[110]" : "z-[60]"
+      }`}
+      data-home-return-pops
+    >
       <div className="pointer-events-auto flex w-full max-w-[390px] flex-col gap-2">
         {loginReward ? (
           <div
@@ -203,6 +238,9 @@ export function HomeReturnPops({
       </div>
     </div>
   );
+
+  if (!portalEl) return node;
+  return createPortal(node, portalEl);
 }
 
 export default HomeReturnPops;

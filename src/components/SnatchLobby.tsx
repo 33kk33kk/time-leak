@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { TimeSnatchArena } from "@/components/TimeSnatchArena";
 import { SnatchResultScreen } from "@/components/SnatchResultScreen";
+import { SnatchHowToSheet } from "@/components/SnatchHowToSheet";
 import { useI18n } from "@/components/I18nProvider";
 import { useLife } from "@/components/LifeProvider";
 import { formatDurationSeconds } from "@/lib/formatDuration";
@@ -173,6 +174,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
   const [abyssWanted, setAbyssWanted] = useState(false);
   const [insuranceDetailOpen, setInsuranceDetailOpen] = useState(false);
   const [abyssDetailOpen, setAbyssDetailOpen] = useState(false);
+  const [howToOpen, setHowToOpen] = useState(false);
   const insuranceWantedRef = useRef(false);
   const abyssWantedRef = useRef(false);
   /** Armed for the current match after consume-at-lock-in. */
@@ -1134,15 +1136,22 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         <p className="mt-1 truncate font-prestige text-[13px] text-[color:var(--ink)]">
           {t("snatchHeadline")}
         </p>
-        <details className="mt-1">
-          <summary className="cursor-pointer list-none text-[12px] text-[color:var(--fog)] marker:content-none [&::-webkit-details-marker]:hidden">
-            <span className="text-[color:var(--accent)]">{t("snatchRulesSummary")}</span>
-            <span className="ml-2">{t("snatchLead")}</span>
-          </summary>
-          <p className="mt-1 text-[11px] leading-snug text-[color:var(--fog)]">
-            {t("snatchRulesDetail")}
+        <div className="mt-1.5 flex items-center gap-2">
+          <p className="min-w-0 flex-1 truncate text-[12px] text-[color:var(--fog)]">
+            {t("snatchLead")}
           </p>
-        </details>
+          <button
+            type="button"
+            onClick={() => {
+              unlockGameAudio();
+              playGameSfx("uiSoft");
+              setHowToOpen(true);
+            }}
+            className="shrink-0 border border-[color:var(--accent)]/50 bg-[color:var(--accent)]/15 px-2.5 py-1 text-[11px] font-bold tracking-wide text-[color:var(--accent)]"
+          >
+            {t("snatchHowToOpen")}
+          </button>
+        </div>
       </header>
 
       <section className="stake-mark relative shrink-0 overflow-hidden border border-[color:var(--accent)]/50 px-3 py-2.5">
@@ -1483,6 +1492,11 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
             </motion.div>
           ) : null}
         </AnimatePresence>
+
+        <SnatchHowToSheet
+          open={howToOpen}
+          onClose={() => setHowToOpen(false)}
+        />
 
         <AnimatePresence>
           {abyssDetailOpen ? (

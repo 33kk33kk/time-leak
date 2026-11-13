@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 import { useLife } from "@/components/LifeProvider";
+import { SnatchHowToSheet } from "@/components/SnatchHowToSheet";
 import {
   formatDeltaSeconds,
   formatDurationSeconds,
@@ -159,6 +160,7 @@ export function SnatchResultScreen({
   const [pureClone, setPureClone] = useState<CloneRect | null>(null);
   const [bonusClone, setBonusClone] = useState<CloneRect | null>(null);
   const [valuesHidden, setValuesHidden] = useState(false);
+  const [howToOpen, setHowToOpen] = useState(false);
   const [chipTarget, setChipTarget] = useState<Point | null>(null);
   const [floatTotal, setFloatTotal] = useState(false);
   const [replaceOpen, setReplaceOpen] = useState(false);
@@ -564,7 +566,20 @@ export function SnatchResultScreen({
         >
           {t("snatchReturnLobby")}
         </button>
+        <button
+          type="button"
+          onClick={() => {
+            unlockGameAudio();
+            playGameSfx("uiSoft");
+            setHowToOpen(true);
+          }}
+          className="mt-2 min-h-10 w-full text-[12px] font-bold tracking-wide text-[color:var(--accent)]"
+        >
+          {t("snatchHowToOpen")}
+        </button>
       </motion.div>
+
+      <SnatchHowToSheet open={howToOpen} onClose={() => setHowToOpen(false)} />
 
       {/* —— Chronos: flying clones of the real value nodes only —— */}
       <AnimatePresence>
