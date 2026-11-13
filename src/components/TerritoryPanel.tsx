@@ -66,6 +66,8 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
   } | null>(null);
   const popupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [tick, setTick] = useState(0);
+  /** DEV-only: hours input for rewriting remaining life (TIM-109). */
+  const [devLifeHours, setDevLifeHours] = useState("24");
 
   const bump = useCallback(() => setTick((n) => n + 1), []);
 
@@ -77,6 +79,25 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
       popupTimerRef.current = null;
     }, 1800);
   }, []);
+
+  const applyDevLifeHours = useCallback(
+    (hoursRaw: string) => {
+      const hours = Number(hoursRaw);
+      if (!Number.isFinite(hours) || hours <= 0) {
+        showPopup(t("territoryDevLifeInvalid"), "warn");
+        return;
+      }
+      const seconds = Math.floor(hours * 3600);
+      life.syncFromServer({ remainingTimeT: seconds, mode: "mock" });
+      showPopup(
+        t("territoryDevLifeDone", {
+          amount: formatDurationSeconds(seconds, locale),
+        }),
+        "ok"
+      );
+    },
+    [life, locale, showPopup, t]
+  );
 
   useEffect(() => {
     setPlayerId(getTerritoryPlayerId());
@@ -463,6 +484,57 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
           >
             {t("territoryForceReset")}
           </button>
+
+          {process.env.NODE_ENV === "development" ? (
+            <div className="mt-4 border border-dashed border-[color:var(--accent)] bg-[color:var(--surface)] px-3 py-3">
+              <p className="text-xs font-bold uppercase tracking-[0.14em] text-[color:var(--accent)]">
+                {t("territoryDevLifeTitle")}
+              </p>
+              <p className="mt-1 text-[11px] text-[color:var(--haze)]">
+                {t("territoryDevLifeHint")}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-1">
+                {(["1", "6", "24", "100"] as const).map((h) => (
+                  <button
+                    key={h}
+                    type="button"
+                    className="min-h-9 bg-[color:var(--surface-strong)] px-2.5 text-xs font-bold text-[color:var(--ink)]"
+                    onClick={() => {
+                      setDevLifeHours(h);
+                      applyDevLifeHours(h);
+                    }}
+                  >
+                    {h}
+                    {t("territoryDevLifeHours")}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-2 flex gap-2">
+                <label className="flex min-w-0 flex-1 items-center gap-2 text-sm text-[color:var(--ink)]">
+                  <input
+                    type="number"
+                    min={0.1}
+                    step={0.5}
+                    inputMode="decimal"
+                    value={devLifeHours}
+                    onChange={(e) => setDevLifeHours(e.target.value)}
+                    className="min-h-11 w-full border border-[color:var(--line)] bg-[color:var(--surface-strong)] px-3 font-bold tabular-nums text-[color:var(--ink)]"
+                    aria-label={t("territoryDevLifeTitle")}
+                  />
+                  <span className="shrink-0 text-xs font-semibold text-[color:var(--haze)]">
+                    {t("territoryDevLifeHours")}
+                  </span>
+                </label>
+                <button
+                  type="button"
+                  className="min-h-11 shrink-0 bg-[color:var(--accent)] px-3 text-sm font-bold text-[color:var(--death-ink)]"
+                  onClick={() => applyDevLifeHours(devLifeHours)}
+                >
+                  {t("territoryDevLifeApply")}
+                </button>
+              </div>
+            </div>
+          ) : null}
         </div>
       )}
     </div>

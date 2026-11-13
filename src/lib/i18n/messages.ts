@@ -618,6 +618,12 @@ const ja = {
   territoryLegendBuy: "購入可",
   territoryLegendFoothold: "足場",
   territoryLegendRaid: "奪取可",
+  territoryDevLifeTitle: "DEV · 残り寿命を書き換え",
+  territoryDevLifeHint: "領地購入テスト用。本番ビルドでは出ない。",
+  territoryDevLifeApply: "寿命をセット",
+  territoryDevLifeHours: "時間",
+  territoryDevLifeDone: "残り寿命を {amount} にセットした。",
+  territoryDevLifeInvalid: "正の数値を入力して。",
 } as const;
 
 const en: Record<MessageKey, string> = {
@@ -1237,6 +1243,12 @@ const en: Record<MessageKey, string> = {
   territoryLegendBuy: "Buy",
   territoryLegendFoothold: "Foothold",
   territoryLegendRaid: "Raid",
+  territoryDevLifeTitle: "DEV · Rewrite remaining life",
+  territoryDevLifeHint: "For territory buy testing. Hidden in production builds.",
+  territoryDevLifeApply: "Set life",
+  territoryDevLifeHours: "hours",
+  territoryDevLifeDone: "Remaining life set to {amount}.",
+  territoryDevLifeInvalid: "Enter a positive number.",
 };
 
 export const messages: Record<Locale, Record<MessageKey, string>> = {
