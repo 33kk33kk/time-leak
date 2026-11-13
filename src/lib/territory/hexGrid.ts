@@ -3,6 +3,7 @@ import {
   HEX_SIZE,
   HEX_VERT,
   MAP_LAYOUT_SEED,
+  REGION_AREA_MIN,
   REGION_BORDER_SEED,
   TARGET_HEX_COUNT,
 } from "./constants";
@@ -265,8 +266,9 @@ function continentScore(q: number, r: number, seed: number): number {
   const sin = Math.sin(ang);
   const x = dq * cos - dr * sin;
   const y = dq * sin + dr * cos;
-  const rx = 13.2;
-  const ry = 11.4;
+  // Sized for ~1000-region continent (was ~13/11 for ~400).
+  const rx = 21.5;
+  const ry = 18.6;
   const radial = 1 - Math.sqrt((x * x) / (rx * rx) + (y * y) / (ry * ry));
   const n = fbm(q, r, seed);
   // Extra lobe warps so edges are coast-like.
@@ -283,12 +285,12 @@ export function generateContinentCoords(
   target = TARGET_HEX_COUNT,
   seed = MAP_LAYOUT_SEED
 ): Axial[] {
-  const scanR = 22;
+  const scanR = 36;
   const scored: { q: number; r: number; score: number }[] = [];
   for (let r = -scanR; r <= scanR; r++) {
     for (let q = -scanR; q <= scanR; q++) {
       const score = continentScore(q, r, seed);
-      if (score > -0.05) scored.push({ q, r, score });
+      if (score > -0.08) scored.push({ q, r, score });
     }
   }
   scored.sort((a, b) => b.score - a.score);
@@ -311,7 +313,7 @@ export function generateContinentCoords(
       const id = hexId(n.q, n.r);
       if (chosen.has(id)) continue;
       const sc = scoreMap.get(id);
-      if (sc == null || sc < -0.35) continue;
+      if (sc == null || sc < -0.45) continue;
       chosen.set(id, n);
       frontier.push({ q: n.q, r: n.r, score: sc });
       if (chosen.size >= target) break;
@@ -380,12 +382,44 @@ export function mapPixelBounds(
   };
 }
 
+/** Shoelace area of the prefecture polygon (SVG units²). */
+export function regionPolygonArea(q: number, r: number): number {
+  const poly = regionPolygon(q, r);
+  let sum = 0;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]!;
+    const b = poly[j]!;
+    sum += b.x * a.y - a.x * b.y;
+  }
+  return Math.abs(sum) / 2;
+}
+
+/**
+ * Assign unique area units from organic polygon size (rank → REGION_AREA_MIN+i).
+ * Guarantees every region has a distinct 土地の広さ.
+ */
+export function assignUniqueRegionAreas(
+  hexes: Record<HexId, HexCell>
+): void {
+  const cells = Object.values(hexes);
+  cells.sort((a, b) => {
+    const da = regionPolygonArea(a.q, a.r);
+    const db = regionPolygonArea(b.q, b.r);
+    if (da !== db) return da - db;
+    return a.id.localeCompare(b.id);
+  });
+  for (let i = 0; i < cells.length; i++) {
+    cells[i]!.area = REGION_AREA_MIN + i;
+  }
+}
+
 function emptyCell(q: number, r: number): HexCell {
   const id = hexId(q, r);
   return {
     id,
     q,
     r,
+    area: REGION_AREA_MIN,
     ownerFactionId: null,
     buyerPlayerId: null,
     purchasePriceT: 0,
@@ -400,6 +434,7 @@ export function buildEmptyHexField(): Record<HexId, HexCell> {
   for (const { q, r } of getContinentLayout()) {
     hexes[hexId(q, r)] = emptyCell(q, r);
   }
+  assignUniqueRegionAreas(hexes);
   return hexes;
 }
 

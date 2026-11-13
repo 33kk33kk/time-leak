@@ -21,6 +21,7 @@ import {
   claimHex,
   collectIncome,
   ensureTerritoryState,
+  factionHasFoothold,
   forceResetSeason,
   getTerritoryPlayerId,
   getTerritoryRevision,
@@ -189,9 +190,20 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
   /** TIM-105: retap selected buyable/raidable hex confirms claim if life allows. */
   const onSelectHex = useCallback(
     (id: string) => {
+      const hex = state.hexes[id];
+      if (!hex) return;
+      const fid = playerFactionId(state, playerId);
+      const hasLand = fid ? factionHasFoothold(state, fid) : false;
+      // First land: non-yellow tap → centered toast (same style as insufficient-life).
+      const needsYellowFirst =
+        !!fid && !hasLand && !hex.footholdReserved;
+
       if (selectedId === id) {
-        const hex = state.hexes[id];
-        if (!hex) return;
+        if (needsYellowFirst) {
+          showPopup(t("territoryClaimErr_need_foothold"), "warn");
+          playGameSfx("tabSwitch");
+          return;
+        }
         const action = hexActionHint(state, hex, playerId);
         if (action === "buy" || action === "raid") {
           const cost = nextClaimCostT(hex);
@@ -206,6 +218,10 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
         return;
       }
       setSelectedId(id);
+      if (needsYellowFirst) {
+        showPopup(t("territoryClaimErr_need_foothold"), "warn");
+        playGameSfx("tabSwitch");
+      }
     },
     [selectedId, state, playerId, life.remainingMs, onClaim, showPopup, t]
   );
@@ -324,6 +340,14 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
               </div>
 
               <dl className="mt-2 flex flex-col gap-2">
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-sm font-semibold text-[color:var(--haze)]">
+                    {t("territorySheetArea")}
+                  </dt>
+                  <dd className="text-right font-display text-xl tracking-wide text-[color:var(--ink)]">
+                    {t("territorySheetAreaValue", { n: selected.area })}
+                  </dd>
+                </div>
                 <div className="flex items-baseline justify-between gap-3">
                   <dt className="text-sm font-semibold text-[color:var(--haze)]">
                     {t("territorySheetPrice")}

@@ -1,13 +1,22 @@
 /** Locked design defaults for Territory MVP. */
 
-/** Base empty / foothold price = 1 hour of life (seconds). */
+/** Base empty / foothold price = 1 hour of life (seconds) at AREA_PRICE_REF. */
 export const BASE_PRICE_T = 3_600;
 
 /** Raid compounding: prior × 1.2^n (n = raidCount after claim). */
 export const RAID_FACTOR = 1.2;
 
-/** Playable hex target for organic continent (not a rectangle). */
-export const TARGET_HEX_COUNT = 400;
+/**
+ * Reference land area for BASE_PRICE_T.
+ * Empty buy cost = round(BASE_PRICE_T * region.area / AREA_PRICE_REF).
+ */
+export const AREA_PRICE_REF = 120;
+
+/** Minimum unique area units (rank 0 → this; then +1 per region). */
+export const REGION_AREA_MIN = 48;
+
+/** Playable region target for organic continent (not a rectangle). */
+export const TARGET_HEX_COUNT = 1000;
 
 /** Stable seed so fresh installs share the same landmass silhouette. */
 export const MAP_LAYOUT_SEED = 0x7e99_a1c3;
@@ -15,13 +24,13 @@ export const MAP_LAYOUT_SEED = 0x7e99_a1c3;
 /** Prefects border jitter (shared-corner noise) — bump with geometry changes. */
 export const REGION_BORDER_SEED = 0x51f3_c0de;
 
-/** Bumped when map shape / hex geometry changes — forces clean localStorage reset. */
-export const TERRITORY_STATE_VERSION = 3 as const;
+/** Bumped when map shape / hex geometry / area schema changes. */
+export const TERRITORY_STATE_VERSION = 4 as const;
 
 /** Keep this many foothold-reserved empty tiles mid-season. */
-export const FOOTHOLD_POOL_TARGET = 10;
-export const FOOTHOLD_POOL_MIN = 8;
-export const FOOTHOLD_POOL_MAX = 12;
+export const FOOTHOLD_POOL_TARGET = 16;
+export const FOOTHOLD_POOL_MIN = 12;
+export const FOOTHOLD_POOL_MAX = 20;
 
 /** Personal income: every 12h, 1% of that hex’s purchase price. */
 export const INCOME_INTERVAL_MS = 12 * 60 * 60 * 1000;
@@ -35,11 +44,12 @@ export const FACTION_MAX_MEMBERS = 10;
 export const FACTION_NAME_MIN = 2;
 export const FACTION_NAME_MAX = 12;
 
-export const TERRITORY_STORAGE_KEY = "time-leak.territory.v3";
+export const TERRITORY_STORAGE_KEY = "time-leak.territory.v4";
 export const TERRITORY_PLAYER_KEY = "time-leak.territory.playerId";
-/** Legacy keys — cleared on boot so old hex/parallelogram maps do not linger. */
+/** Legacy keys — cleared on boot so old maps do not linger. */
 export const TERRITORY_STORAGE_KEY_LEGACY = "time-leak.territory.v1";
 export const TERRITORY_STORAGE_KEY_LEGACY_V2 = "time-leak.territory.v2";
+export const TERRITORY_STORAGE_KEY_LEGACY_V3 = "time-leak.territory.v3";
 
 /** High-contrast faction palette on dark (avoid gray mud). */
 export const FACTION_COLORS = [

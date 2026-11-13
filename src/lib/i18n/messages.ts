@@ -559,7 +559,10 @@ const ja = {
   territoryIncomeClaimed: "領地収入 +{amount}",
   territoryClaimErr_not_found: "ヘクスが見つからない。",
   territoryClaimErr_no_faction: "派閥が必要だ。",
-  territoryClaimErr_need_foothold: "足場専用マスから始めろ。",
+  territoryClaimErr_need_foothold:
+    "最初の領地は黄色い足場だけ買える。",
+  territorySheetArea: "土地の広さ",
+  territorySheetAreaValue: "{n}",
   territoryClaimErr_not_adjacent: "自派閥領地に隣接していない。",
   territoryClaimErr_foothold_only: "足場マスは無領地プレイヤー専用。",
   territoryClaimErr_owned_by_self: "自派閥の領地だ。",
@@ -1183,7 +1186,10 @@ const en: Record<MessageKey, string> = {
   territoryIncomeClaimed: "Land income +{amount}",
   territoryClaimErr_not_found: "Hex not found.",
   territoryClaimErr_no_faction: "Faction required.",
-  territoryClaimErr_need_foothold: "Start on a foothold tile.",
+  territoryClaimErr_need_foothold:
+    "Your first land must be a yellow foothold.",
+  territorySheetArea: "Land area",
+  territorySheetAreaValue: "{n}",
   territoryClaimErr_not_adjacent: "Must be adjacent to your land.",
   territoryClaimErr_foothold_only: "Foothold tiles are for 0-land players.",
   territoryClaimErr_owned_by_self: "Already your faction's land.",

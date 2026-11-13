@@ -10,6 +10,11 @@ export type HexCell = {
   id: HexId;
   q: number;
   r: number;
+  /**
+   * Unique land area units (土地の広さ). Stable per region; scales empty buy
+   * price and thus income (income = % of purchase price).
+   */
+  area: number;
   /** Faction that holds title. */
   ownerFactionId: string | null;
   /** Player who paid for the latest buy/raid (personal income + contrib). */
@@ -68,7 +73,7 @@ export type SeasonState = {
 
 export type TerritoryState = {
   /** Bump with map layout / geometry migrations. */
-  version: 3;
+  version: 4;
   /** Matches MAP_LAYOUT_SEED used to carve the continent. */
   layoutSeed: number;
   season: SeasonState;

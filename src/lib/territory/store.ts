@@ -4,6 +4,7 @@
  */
 
 import {
+  AREA_PRICE_REF,
   BASE_PRICE_T,
   FACTION_COLORS,
   FACTION_MAX_MEMBERS,
@@ -23,6 +24,7 @@ import {
   TERRITORY_STORAGE_KEY,
   TERRITORY_STORAGE_KEY_LEGACY,
   TERRITORY_STORAGE_KEY_LEGACY_V2,
+  TERRITORY_STORAGE_KEY_LEGACY_V3,
 } from "./constants";
 import {
   axialNeighbors,
@@ -125,8 +127,12 @@ function isValidState(raw: unknown): raw is TerritoryState {
   if (o.layoutSeed !== MAP_LAYOUT_SEED) return false;
   if (o.hexes == null || o.season == null) return false;
   const n = Object.keys(o.hexes).length;
-  // Reject stale parallelogram / wrong-size maps.
-  if (n < TARGET_HEX_COUNT - 25 || n > TARGET_HEX_COUNT + 25) return false;
+  // Reject stale / wrong-size maps.
+  if (n < TARGET_HEX_COUNT - 40 || n > TARGET_HEX_COUNT + 40) return false;
+  // Require per-region area (v4 schema).
+  for (const h of Object.values(o.hexes)) {
+    if (typeof h.area !== "number" || !(h.area > 0)) return false;
+  }
   return true;
 }
 
@@ -135,6 +141,7 @@ function clearLegacyStorage(): void {
   try {
     window.localStorage.removeItem(TERRITORY_STORAGE_KEY_LEGACY);
     window.localStorage.removeItem(TERRITORY_STORAGE_KEY_LEGACY_V2);
+    window.localStorage.removeItem(TERRITORY_STORAGE_KEY_LEGACY_V3);
   } catch {
     /* ignore */
   }
@@ -263,15 +270,21 @@ export function ensureFootholdPool(s: TerritoryState = ensureTerritoryState()): 
   return countFootholdReserved(s.hexes);
 }
 
+/** Empty-land buy cost from unique region area (土地の広さ). */
+export function emptyBuyCostT(hex: HexCell): number {
+  const area = Math.max(1, hex.area || AREA_PRICE_REF);
+  return Math.max(1, Math.round((BASE_PRICE_T * area) / AREA_PRICE_REF));
+}
+
 export function publicPriceT(hex: HexCell): number {
-  if (!hex.ownerFactionId) return BASE_PRICE_T;
+  if (!hex.ownerFactionId) return emptyBuyCostT(hex);
   return Math.ceil(hex.purchasePriceT * Math.pow(RAID_FACTOR, 1));
   // Equivalent: prior × 1.2 for next raid; raidCount tracks claims.
 }
 
-/** Display / next action cost. Empty = base; owned = prior × 1.2. */
+/** Display / next action cost. Empty = area-scaled base; owned = prior × 1.2. */
 export function nextClaimCostT(hex: HexCell): number {
-  if (!hex.ownerFactionId) return BASE_PRICE_T;
+  if (!hex.ownerFactionId) return emptyBuyCostT(hex);
   // Compounded each raid: base path is purchasePriceT × 1.2 (prior is last paid).
   return Math.ceil(hex.purchasePriceT * RAID_FACTOR);
 }
@@ -337,13 +350,10 @@ export function hexActionHint(
 
   const hasLand = factionHasFoothold(s, fid);
   const empty = !hex.ownerFactionId;
-  const footholdOnly = isFootholdOnlyField(s);
 
   if (empty) {
-    if (!hasLand) {
-      if (footholdOnly && !hex.footholdReserved) return "none";
-      return "buy";
-    }
+    // First land for a faction: yellow foothold tiles only.
+    if (!hasLand) return hex.footholdReserved ? "buy" : "none";
     if (hex.footholdReserved) return "none";
     if (!isAdjacentToFaction(s, hex, fid)) return "none";
     return "buy";
@@ -559,13 +569,13 @@ export function claimHex(args: {
 
   const hasLand = factionHasFoothold(s, fid);
   const empty = !hex.ownerFactionId;
-  const footholdOnly =
-    args.footholdOnlyField ?? isFootholdOnlyField(s);
+  // footholdOnlyField kept on args for callers; first buy always yellow-only.
+  void (args.footholdOnlyField ?? isFootholdOnlyField(s));
 
   if (empty) {
     if (!hasLand) {
-      // Wipe / all-empty season: foothold-reserved only. Else first buy = any empty.
-      if (footholdOnly && !hex.footholdReserved) {
+      // First territory for a faction: yellow foothold only (any season state).
+      if (!hex.footholdReserved) {
         return { ok: false, reason: "need_foothold" };
       }
     } else {
@@ -729,6 +739,7 @@ export function clearTerritoryStorage(): void {
   window.localStorage.removeItem(TERRITORY_STORAGE_KEY);
   window.localStorage.removeItem(TERRITORY_STORAGE_KEY_LEGACY);
   window.localStorage.removeItem(TERRITORY_STORAGE_KEY_LEGACY_V2);
+  window.localStorage.removeItem(TERRITORY_STORAGE_KEY_LEGACY_V3);
   state = null;
   emit();
 }
