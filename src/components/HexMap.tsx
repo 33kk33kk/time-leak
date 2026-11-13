@@ -14,19 +14,15 @@ import {
   axialToPixel,
   hexPolygonPoints,
   mapPixelBounds,
-  nextClaimCostT,
   type HexCell,
   type TerritoryState,
 } from "@/lib/territory";
-import { formatDurationSeconds } from "@/lib/formatDuration";
-import type { Locale } from "@/lib/i18n/messages";
 import { useI18n } from "@/components/I18nProvider";
 
 export type HexMapProps = {
   state: TerritoryState;
   selectedId: string | null;
   myFactionId: string | null;
-  locale: Locale;
   onSelect: (hexId: string) => void;
 };
 
@@ -37,7 +33,6 @@ export function HexMap({
   state,
   selectedId,
   myFactionId,
-  locale,
   onSelect,
 }: HexMapProps) {
   const { t } = useI18n();
@@ -195,37 +190,23 @@ export function HexMap({
             {hexList.map((h) => {
               const { x, y } = axialToPixel(h.q, h.r);
               return (
-                <g key={h.id}>
-                  <polygon
-                    points={hexPolygonPoints(x, y, HEX_SIZE - 0.8)}
-                    fill={fillFor(h)}
-                    stroke={strokeFor(h)}
-                    strokeWidth={selectedId === h.id ? 2.4 : 1.1}
-                    className="cursor-pointer"
-                    onClick={(ev) => {
-                      if (drag.current?.moved) return;
-                      ev.stopPropagation();
-                      onSelect(h.id);
-                    }}
-                    onPointerUp={(ev) => {
-                      if (drag.current?.moved) return;
-                      if (ev.pointerType === "touch") onSelect(h.id);
-                    }}
-                  />
-                  {userScale > 1.25 && (
-                    <text
-                      x={x}
-                      y={y + 1}
-                      textAnchor="middle"
-                      dominantBaseline="middle"
-                      fill="#e8edf4"
-                      fontSize={7}
-                      style={{ pointerEvents: "none", userSelect: "none" }}
-                    >
-                      {formatDurationSeconds(nextClaimCostT(h), locale)}
-                    </text>
-                  )}
-                </g>
+                <polygon
+                  key={h.id}
+                  points={hexPolygonPoints(x, y, HEX_SIZE - 0.8)}
+                  fill={fillFor(h)}
+                  stroke={strokeFor(h)}
+                  strokeWidth={selectedId === h.id ? 2.4 : 1.1}
+                  className="cursor-pointer"
+                  onClick={(ev) => {
+                    if (drag.current?.moved) return;
+                    ev.stopPropagation();
+                    onSelect(h.id);
+                  }}
+                  onPointerUp={(ev) => {
+                    if (drag.current?.moved) return;
+                    if (ev.pointerType === "touch") onSelect(h.id);
+                  }}
+                />
               );
             })}
           </g>

@@ -16,7 +16,6 @@ import { readProfile } from "@/lib/playerProfile";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
 import { TAB_RESET_EVENT, type TabResetId } from "@/lib/tabReset";
 import {
-  BASE_PRICE_T,
   areaRanking,
   claimHex,
   collectIncome,
@@ -188,68 +187,124 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
       </div>
 
       {view === "map" && (
-        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+        <div className="relative flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
           <div className="min-h-0 flex-1">
             <HexMap
               state={state}
               selectedId={selectedId}
               myFactionId={myFid}
-              locale={locale}
               onSelect={setSelectedId}
             />
           </div>
 
-          <div className="shrink-0 border border-[color:var(--line)] bg-[color:var(--surface)] p-3">
-            {selected ? (
-              <>
-                <p className="text-xs font-bold uppercase tracking-[0.14em] text-[color:var(--accent)]">
-                  {selected.footholdReserved
-                    ? t("territoryFootholdTile")
-                    : selected.ownerFactionId
-                      ? t("territoryOwnedTile")
-                      : t("territoryEmptyTile")}
-                </p>
-                <p className="mt-1 font-semibold text-[color:var(--ink)]">
-                  {t("territoryPublicPrice")}:{" "}
-                  {formatDurationSeconds(nextClaimCostT(selected), locale)}
-                  {selected.ownerFactionId
-                    ? ` (${t("territoryRaidHint")})`
-                    : ` (${t("territoryBasePrice", {
-                        price: formatDurationSeconds(BASE_PRICE_T, locale),
-                      })})`}
-                </p>
-                <p className="mt-0.5 text-sm text-[color:var(--ink)]">
-                  {ownerFaction
-                    ? t("territoryOwner", { name: ownerFaction.name })
-                    : t("territoryUnowned")}
-                </p>
-                <button
-                  type="button"
-                  disabled={!myFid}
-                  onClick={onClaim}
-                  className="mt-2 min-h-11 w-full bg-[color:var(--accent)] text-sm font-bold text-[color:var(--death-ink)] disabled:opacity-40"
-                >
-                  {selected.ownerFactionId
-                    ? t("territoryRaidCta")
-                    : t("territoryBuyCta")}
-                </button>
-                {!myFid && (
-                  <p className="mt-1 text-xs font-semibold text-[color:var(--haze)]">
-                    {t("territoryNeedFaction")}
-                  </p>
-                )}
-              </>
-            ) : (
+          {!selected && (
+            <div className="shrink-0 border border-[color:var(--line)] bg-[color:var(--surface)] px-3 py-2.5">
               <p className="text-sm font-semibold text-[color:var(--ink)]">
                 {t("territorySelectHint")}
               </p>
-            )}
-            {toast && (
-              <p className="mt-2 text-sm font-semibold text-[color:var(--gain)]">
-                {toast}
-              </p>
-            )}
-          </div>
+              {toast && (
+                <p className="mt-1 text-sm font-semibold text-[color:var(--gain)]">
+                  {toast}
+                </p>
+              )}
+            </div>
+          )}
+
+          {selected && (
+            <div
+              role="dialog"
+              aria-label={t("territoryTitle")}
+              className="shrink-0 border border-[color:var(--line)] bg-[color:var(--surface-strong)] p-3 shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
+              data-territory-hex-sheet
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[color:var(--accent)]">
+                    {selected.footholdReserved
+                      ? t("territoryFootholdTile")
+                      : selected.ownerFactionId
+                        ? t("territoryOwnedTile")
+                        : t("territoryEmptyTile")}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="min-h-10 min-w-10 shrink-0 bg-[color:var(--surface)] px-2 text-sm font-bold text-[color:var(--ink)]"
+                  onClick={() => setSelectedId(null)}
+                >
+                  {t("territorySheetClose")}
+                </button>
+              </div>
+
+              <dl className="mt-2 flex flex-col gap-2">
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-sm font-semibold text-[color:var(--haze)]">
+                    {t("territorySheetPrice")}
+                  </dt>
+                  <dd className="text-right font-display text-xl tracking-wide text-[color:var(--ink)]">
+                    {formatDurationSeconds(nextClaimCostT(selected), locale)}
+                  </dd>
+                </div>
+                <p className="text-xs font-semibold text-[color:var(--ink)]">
+                  {selected.ownerFactionId
+                    ? t("territoryRaidHint")
+                    : t("territoryPublicPrice")}
+                </p>
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-sm font-semibold text-[color:var(--haze)]">
+                    {t("territorySheetFaction")}
+                  </dt>
+                  <dd className="flex min-w-0 items-center gap-2 text-right text-sm font-bold text-[color:var(--ink)]">
+                    {ownerFaction ? (
+                      <>
+                        <span
+                          className="inline-block h-3 w-3 shrink-0"
+                          style={{ background: ownerFaction.color }}
+                          aria-hidden
+                        />
+                        <span className="truncate">{ownerFaction.name}</span>
+                      </>
+                    ) : (
+                      t("territoryNoFaction")
+                    )}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-sm font-semibold text-[color:var(--haze)]">
+                    {t("territorySheetOwner")}
+                  </dt>
+                  <dd className="text-right text-sm font-bold text-[color:var(--ink)]">
+                    {ownerFaction
+                      ? ownerFaction.name
+                      : t("territoryUnowned")}
+                  </dd>
+                </div>
+              </dl>
+
+              <button
+                type="button"
+                disabled={!myFid}
+                onClick={onClaim}
+                className="mt-3 min-h-12 w-full bg-[color:var(--accent)] text-base font-bold tracking-wide text-[color:var(--death-ink)] disabled:opacity-40"
+              >
+                {selected.ownerFactionId
+                  ? t("territoryRaidCta")
+                  : t("territoryBuyCta")}
+                {" · "}
+                {formatDurationSeconds(nextClaimCostT(selected), locale)}
+              </button>
+              {!myFid && (
+                <p className="mt-2 text-xs font-semibold text-[color:var(--ink)]">
+                  {t("territoryNeedFaction")}
+                </p>
+              )}
+              {toast && (
+                <p className="mt-2 text-sm font-semibold text-[color:var(--gain)]">
+                  {toast}
+                </p>
+              )}
+            </div>
+          )}
         </div>
       )}
 
