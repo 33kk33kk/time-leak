@@ -227,10 +227,29 @@ export function estimateDividendT(
   return Math.max(0, Math.floor(amount * priceInT * DIVIDEND_YIELD[kind]));
 }
 
-/** Series first→last change rate (can be negative). */
-export function seriesChangeRate(series: number[]): number {
+/** Mock invest price tick cadence (matches InvestPanel interval). */
+export const INVEST_PRICE_TICK_MS = 6_000;
+
+/** Displayed % under price is change over this wall-clock window. */
+export const INVEST_CHANGE_WINDOW_MS = 30 * 60 * 1000;
+
+/** Samples to cover {@link INVEST_CHANGE_WINDOW_MS} at tick cadence. */
+export const INVEST_CHANGE_WINDOW_POINTS = Math.ceil(
+  INVEST_CHANGE_WINDOW_MS / INVEST_PRICE_TICK_MS
+); // 300 @ 6s
+
+/**
+ * Change rate over the trailing window (default 30m of mock ticks).
+ * Uses earliest available sample when history is still filling.
+ */
+export function seriesChangeRate(
+  series: number[],
+  lookbackPoints: number = INVEST_CHANGE_WINDOW_POINTS
+): number {
   if (series.length < 2) return 0;
-  const first = series[0]!;
+  const span = Math.max(2, Math.floor(lookbackPoints));
+  const startIdx = Math.max(0, series.length - span);
+  const first = series[startIdx]!;
   const last = series[series.length - 1]!;
   if (!(first > 0)) return 0;
   return (last - first) / first;

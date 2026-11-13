@@ -244,6 +244,8 @@ const ja = {
   investDivPerHour: "配当/時",
   investNoDiv: "配当なし",
   investOwned: "保有中",
+  /** Short suffix after formatPnlRate, e.g. +4.2%/30分 */
+  investChangeWindow: "/30分",
   investSelectTrade: "選んで売買",
   investQuickBuy: "買う",
   investQuickSell: "売る",
@@ -856,6 +858,8 @@ const en: Record<MessageKey, string> = {
   investDivPerHour: "Div / h",
   investNoDiv: "No dividend",
   investOwned: "Owned",
+  /** Short suffix after formatPnlRate, e.g. +4.2%/30m */
+  investChangeWindow: "/30m",
   investSelectTrade: "Tap to trade",
   investQuickBuy: "Buy",
   investQuickSell: "Sell",

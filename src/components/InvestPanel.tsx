@@ -47,6 +47,7 @@ import {
   ASSET_FLAVOR,
   GENRE_ACCENT,
   estimateDividendT,
+  INVEST_CHANGE_WINDOW_POINTS,
   seriesChangeRate,
   type UncertaintyBand,
 } from "@/lib/assetFlavor";
@@ -123,8 +124,14 @@ function holdingsFromRows(
 
 function seedHistories(prices: MarketPriceRow[]): HistoryMap {
   const out = {} as HistoryMap;
+  // Seed a full 30m window so % is meaningful on first paint.
+  const points = INVEST_CHANGE_WINDOW_POINTS;
   for (const row of prices) {
-    out[row.assetId] = generateMockHistory(row.assetId, row.priceInT, 48);
+    out[row.assetId] = generateMockHistory(
+      row.assetId,
+      row.priceInT,
+      points
+    );
   }
   return out;
 }
@@ -132,7 +139,7 @@ function seedHistories(prices: MarketPriceRow[]): HistoryMap {
 function appendHistories(
   prev: HistoryMap,
   prices: MarketPriceRow[],
-  maxPoints = 56
+  maxPoints = INVEST_CHANGE_WINDOW_POINTS
 ): HistoryMap {
   const next = { ...prev };
   for (const row of prices) {
@@ -1055,6 +1062,7 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
                           }`}
                         >
                           {formatPnlRate(change)}
+                          {t("investChangeWindow")}
                         </span>
                       </span>
                     </button>
@@ -1131,6 +1139,7 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
                     }`}
                   >
                     {formatPnlRate(detailChange)}
+                    {t("investChangeWindow")}
                   </p>
                 </div>
               ) : null}
