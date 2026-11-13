@@ -9,6 +9,8 @@ import {
   FACTION_MAX_MEMBERS,
   FACTION_NAME_MAX,
   FACTION_NAME_MIN,
+  FOOTHOLD_POOL_MAX,
+  FOOTHOLD_POOL_MIN,
   FOOTHOLD_POOL_TARGET,
   INCOME_INTERVAL_MS,
   INCOME_RATE,
@@ -213,8 +215,50 @@ export function seedFootholdPool(
   }
 }
 
+/** Clear reserved flags then seed exactly `target` empty tiles (season wipe). */
+export function reseedFootholdPool(
+  hexes: Record<HexId, HexCell>,
+  target: number = FOOTHOLD_POOL_TARGET,
+  seed = Date.now()
+): void {
+  for (const h of Object.values(hexes)) {
+    if (!h.ownerFactionId) h.footholdReserved = false;
+  }
+  seedFootholdPool(hexes, target, seed);
+  // Absolute fallback — never leave a wipe with zero footholds.
+  if (countFootholdReserved(hexes) === 0) {
+    const empties = Object.values(hexes).filter((h) => !h.ownerFactionId);
+    shuffleInPlace(empties, seed ^ 0x9e3779b9);
+    for (let i = 0; i < target && i < empties.length; i++) {
+      empties[i].footholdReserved = true;
+    }
+  }
+}
+
 function refillFootholdPool(s: TerritoryState): void {
   seedFootholdPool(s.hexes, FOOTHOLD_POOL_TARGET, Date.now());
+}
+
+/**
+ * Self-heal: wipe / empty field must keep a foothold pool for highlights + entry.
+ * Safe to call from map render; only mutates + persists when pool is broken.
+ */
+export function ensureFootholdPool(s: TerritoryState = ensureTerritoryState()): number {
+  const reserved = countFootholdReserved(s.hexes);
+  const emptyField = isFootholdOnlyField(s);
+  const broken =
+    reserved === 0 ||
+    (emptyField && reserved < FOOTHOLD_POOL_MIN) ||
+    reserved > FOOTHOLD_POOL_MAX + 4;
+  if (!broken && reserved >= FOOTHOLD_POOL_MIN) return reserved;
+  // Mid-season with land: only refill up to target (don't wipe flags).
+  if (!emptyField) {
+    seedFootholdPool(s.hexes, FOOTHOLD_POOL_TARGET, Date.now());
+  } else {
+    reseedFootholdPool(s.hexes, FOOTHOLD_POOL_TARGET, Date.now());
+  }
+  persist();
+  return countFootholdReserved(s.hexes);
 }
 
 export function publicPriceT(hex: HexCell): number {
@@ -635,7 +679,8 @@ export function resetSeason(now = Date.now()): SeasonArchive {
   const archive = archiveSeason(s, now);
   const archives = [...s.season.archives, archive].slice(-12);
   const hexes = buildEmptyHexField();
-  seedFootholdPool(hexes, FOOTHOLD_POOL_TARGET, now);
+  // Wipe → foothold-only entry: must reseed reserved tiles or map highlights vanish.
+  reseedFootholdPool(hexes, FOOTHOLD_POOL_TARGET, now);
   s.hexes = hexes;
   s.incomePaidT = {};
   s.buyerHexCount = {};

@@ -190,6 +190,7 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
         <div className="relative flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
           <div className="min-h-0 flex-1">
             <HexMap
+              key={state.season.id}
               state={state}
               selectedId={selectedId}
               myFactionId={myFid}
@@ -396,6 +397,7 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
             className="mt-4 min-h-11 w-full bg-[color:var(--surface-strong)] text-sm font-bold text-[color:var(--ink)]"
             onClick={() => {
               forceResetSeason();
+              setSelectedId(null);
               setToast(t("territorySeasonReset"));
               bump();
             }}

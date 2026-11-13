@@ -6,17 +6,21 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type PointerEvent as ReactPointerEvent,
   type WheelEvent as ReactWheelEvent,
 } from "react";
 import {
   HEX_SIZE,
   axialToPixel,
+  ensureFootholdPool,
+  getTerritoryRevision,
   hexActionHint,
   hexId,
   hexPolygonPoints,
   mapPixelBounds,
   pixelToAxial,
+  subscribeTerritory,
   type HexActionHint,
   type HexCell,
   type TerritoryState,
@@ -120,16 +124,33 @@ export function HexMap({
   } | null>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
 
-  const hexList = useMemo(() => Object.values(state.hexes), [state.hexes]);
-  const hexSet = useMemo(() => new Set(Object.keys(state.hexes)), [state.hexes]);
+  // Bust memos after season reset (same state object, new hexes / footholds).
+  const storeRev = useSyncExternalStore(
+    subscribeTerritory,
+    getTerritoryRevision,
+    () => 0
+  );
+
+  const hexList = useMemo(
+    () => Object.values(state.hexes),
+    // storeRev: in-place store updates (reset/reseed) must rebuild the list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state.hexes, storeRev]
+  );
+  const hexSet = useMemo(() => new Set(hexList.map((h) => h.id)), [hexList]);
+
+  // Heal empty foothold pool after wipe/reset (side-effect — not during paint).
+  useEffect(() => {
+    ensureFootholdPool(state);
+  }, [state, storeRev]);
 
   const actionById = useMemo(() => {
     const map = new Map<string, HexActionHint>();
-    for (const h of hexList) {
+    for (const h of Object.values(state.hexes)) {
       map.set(h.id, hexActionHint(state, h, playerId));
     }
     return map;
-  }, [hexList, state, playerId]);
+  }, [state, playerId, storeRev, hexList]);
 
   const bounds = useMemo(() => {
     const coords = hexList.map((h) => ({ q: h.q, r: h.r }));
