@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -58,14 +59,34 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
   const [displayName, setDisplayName] = useState("自分");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [view, setView] = useState<SubView>("map");
-  const [toast, setToast] = useState<string | null>(null);
+  /** Ephemeral overlay toast — never a sticky line inside the hex sheet. */
+  const [popup, setPopup] = useState<{
+    text: string;
+    tone: "ok" | "warn";
+  } | null>(null);
+  const popupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [tick, setTick] = useState(0);
 
   const bump = useCallback(() => setTick((n) => n + 1), []);
 
+  const showPopup = useCallback((text: string, tone: "ok" | "warn" = "ok") => {
+    if (popupTimerRef.current) clearTimeout(popupTimerRef.current);
+    setPopup({ text, tone });
+    popupTimerRef.current = setTimeout(() => {
+      setPopup(null);
+      popupTimerRef.current = null;
+    }, 1800);
+  }, []);
+
   useEffect(() => {
     setPlayerId(getTerritoryPlayerId());
     setDisplayName(readProfile().displayName);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (popupTimerRef.current) clearTimeout(popupTimerRef.current);
+    };
   }, []);
 
   useEffect(() => {
@@ -74,15 +95,16 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
     const paid = collectIncome(getTerritoryPlayerId());
     if (paid > 0) {
       life.adjustLifeSeconds(paid);
-      setToast(
+      showPopup(
         t("territoryIncomeClaimed", {
           amount: formatDurationSeconds(paid, locale),
-        })
+        }),
+        "ok"
       );
       playGameSfx("tabSwitch");
     }
     bump();
-  }, [active, life, t, locale, bump]);
+  }, [active, life, t, locale, bump, showPopup]);
 
   useEffect(() => {
     const onReset = (ev: Event) => {
@@ -90,7 +112,7 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
       if (detail?.tab !== "territory") return;
       setView("map");
       setSelectedId(null);
-      setToast(null);
+      setPopup(null);
     };
     window.addEventListener(TAB_RESET_EVENT, onReset);
     return () => window.removeEventListener(TAB_RESET_EVENT, onReset);
@@ -120,32 +142,28 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
       footholdOnlyField: isFootholdOnlyField(state),
     });
     if (!res.ok) {
-      setToast(t(`territoryClaimErr_${res.reason}` as "territoryClaimErr_no_faction"));
+      showPopup(
+        t(`territoryClaimErr_${res.reason}` as "territoryClaimErr_no_faction"),
+        "warn"
+      );
       playGameSfx("tabSwitch");
       bump();
       return;
     }
     life.adjustLifeSeconds(-res.costT);
-    setToast(
+    showPopup(
       res.kind === "buy"
         ? t("territoryBought", {
             cost: formatDurationSeconds(res.costT, locale),
           })
         : t("territoryRaided", {
             cost: formatDurationSeconds(res.costT, locale),
-          })
+          }),
+      "ok"
     );
     playGameSfx("tabSwitch");
     bump();
-  }, [
-    selectedId,
-    state,
-    playerId,
-    life,
-    t,
-    locale,
-    bump,
-  ]);
+  }, [selectedId, state, playerId, life, t, locale, bump, showPopup]);
 
   /** TIM-105: retap selected buyable/raidable hex confirms claim if life allows. */
   const onSelectHex = useCallback(
@@ -161,12 +179,14 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
             onClaim();
             return;
           }
+          showPopup(t("territoryClaimErr_insufficient_life"), "warn");
+          playGameSfx("tabSwitch");
         }
         return;
       }
       setSelectedId(id);
     },
-    [selectedId, state, playerId, life.remainingMs, onClaim]
+    [selectedId, state, playerId, life.remainingMs, onClaim, showPopup, t]
   );
 
   const ownerFaction = selected?.ownerFactionId
@@ -175,6 +195,20 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+      {popup ? (
+        <div
+          role="status"
+          className={`pointer-events-none absolute left-1/2 top-14 z-50 max-w-[min(92%,20rem)] -translate-x-1/2 px-3 py-2 text-center text-sm font-bold tracking-wide shadow-[0_8px_28px_rgba(0,0,0,0.55)] ${
+            popup.tone === "warn"
+              ? "bg-[color:var(--danger)] text-[#f3f0ea]"
+              : "bg-[color:var(--gain)] text-[#0a0c10]"
+          }`}
+          data-territory-popup
+        >
+          {popup.text}
+        </div>
+      ) : null}
+
       <div className="flex shrink-0 items-center justify-between gap-2 px-0.5">
         <h1 className="font-display text-2xl tracking-[0.1em] text-[color:var(--ink)]">
           {t("territoryTitle")}
@@ -235,11 +269,6 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
               <p className="text-sm font-semibold text-[color:var(--ink)]">
                 {t("territorySelectHint")}
               </p>
-              {toast && (
-                <p className="mt-1 text-sm font-semibold text-[color:var(--gain)]">
-                  {toast}
-                </p>
-              )}
             </div>
           )}
 
@@ -329,11 +358,6 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
               {!myFid && (
                 <p className="mt-2 text-xs font-semibold text-[color:var(--ink)]">
                   {t("territoryNeedFaction")}
-                </p>
-              )}
-              {toast && (
-                <p className="mt-2 text-sm font-semibold text-[color:var(--gain)]">
-                  {toast}
                 </p>
               )}
             </div>
@@ -429,7 +453,7 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
             onClick={() => {
               forceResetSeason();
               setSelectedId(null);
-              setToast(t("territorySeasonReset"));
+              showPopup(t("territorySeasonReset"), "ok");
               bump();
             }}
           >
