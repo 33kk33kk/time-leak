@@ -173,6 +173,14 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
   /** Detail stack — null = compact list. */
   const [selected, setSelected] = useState<AssetId | null>(null);
   const [amountStr, setAmountStr] = useState("1");
+  /** When true, qty re-snaps to buy MAX on the 6s mock price tick (not 1Hz life). */
+  const followMaxBuyRef = useRef(false);
+  const selectedRef = useRef<AssetId | null>(null);
+  selectedRef.current = selected;
+  const amountStrRef = useRef(amountStr);
+  amountStrRef.current = amountStr;
+  const lifeTForQtyRef = useRef(life.remainingTimeT);
+  lifeTForQtyRef.current = life.remainingTimeT;
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
   const [tradeError, setTradeError] = useState<string | null>(null);
@@ -358,6 +366,19 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
             : null,
         });
         setHistories((h) => appendHistories(h, prices));
+
+        // Qty follow-max: refresh on chart cadence (6s), never on 1Hz life tick.
+        if (followMaxBuyRef.current) {
+          const id = selectedRef.current;
+          const row = id ? prices.find((p) => p.assetId === id) : undefined;
+          if (row) {
+            const qty = maxBuyAmount(lifeTForQtyRef.current, row.priceInT);
+            const next = String(Math.max(0, Math.floor(qty)));
+            if (next !== amountStrRef.current) {
+              queueMicrotask(() => setAmountStr(next));
+            }
+          }
+        }
 
         if (tip) {
           const held =
@@ -622,8 +643,9 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
     setPending({ side, amount, costOrProceeds });
   }
 
-  function applyQty(next: number) {
-    const rounded = Math.floor(Math.max(0, next) * 1e8) / 1e8;
+  function applyQty(next: number, opts?: { followMaxBuy?: boolean }) {
+    const rounded = Math.max(0, Math.floor(Number(next) || 0));
+    followMaxBuyRef.current = opts?.followMaxBuy === true;
     setAmountStr(String(rounded));
     setPending(null);
     setTradeError(null);
@@ -632,7 +654,7 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
   function setMaxBuyQty(priceInT: number) {
     const qty = maxBuyAmount(life.remainingTimeT, priceInT);
     if (!(qty > 0)) return;
-    applyQty(qty);
+    applyQty(qty, { followMaxBuy: true });
   }
 
   function setMaxSellQty(held: number) {
@@ -640,13 +662,13 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
     applyQty(held > 0 ? held : 0);
   }
 
-  /** Thumb steppers: ±1, clamped to buy-cap / held max (typed entry still free-form). */
+  /** Thumb steppers: ±1 integer lots, clamped to buy-cap / held max. */
   function nudgeAmount(delta: number, priceInT: number, held: number) {
     const cur = Number(amountStr);
-    const base = Number.isFinite(cur) && cur > 0 ? cur : 0;
+    const base = Number.isFinite(cur) && cur > 0 ? Math.floor(cur) : 0;
     const buyMax = maxBuyAmount(life.remainingTimeT, priceInT);
-    const hardMax = Math.max(buyMax, held, 0);
-    let next = Math.round((base + delta) * 1e8) / 1e8;
+    const hardMax = Math.max(buyMax, Math.floor(held), 0);
+    let next = base + delta;
     if (next < 1) next = delta < 0 ? 1 : Math.min(1, hardMax || 1);
     if (hardMax > 0) next = Math.min(next, hardMax);
     if (!(next > 0)) next = 1;
@@ -664,6 +686,7 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
     setSelected(id);
     setPending(null);
     setTradeError(null);
+    followMaxBuyRef.current = false;
     setAmountStr("1");
     queueMicrotask(() => {
       const pane = rootRef.current?.closest("[data-main-tab='invest']");
@@ -1242,13 +1265,26 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
                 <input
                   id="invest-qty"
                   type="number"
-                  inputMode="decimal"
+                  inputMode="numeric"
                   min="0"
-                  step="any"
+                  step="1"
                   value={amountStr}
                   onChange={(e) => {
-                    setAmountStr(e.target.value);
+                    followMaxBuyRef.current = false;
+                    const raw = e.target.value;
+                    if (raw === "") {
+                      setAmountStr("");
+                      setPending(null);
+                      return;
+                    }
+                    // Keep digits only while typing; commit as integer.
+                    const n = Math.floor(Number(raw));
+                    setAmountStr(Number.isFinite(n) ? String(Math.max(0, n)) : "");
                     setPending(null);
+                  }}
+                  onBlur={() => {
+                    const n = Math.floor(Number(amountStr));
+                    setAmountStr(Number.isFinite(n) && n > 0 ? String(n) : "1");
                   }}
                   disabled={life.isDead || busy}
                   className="block h-10 min-w-0 flex-1 border border-[color:var(--line)] bg-[color:var(--surface-strong)] px-2 text-center font-mono text-base tabular-nums text-[color:var(--ink)] outline-none focus:border-[color:var(--accent)] [appearance:textfield] [&::-webkit-inner-spin-button]:m-0 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:m-0 [&::-webkit-outer-spin-button]:appearance-none"

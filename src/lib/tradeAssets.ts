@@ -81,13 +81,13 @@ export function maxBuySpendableT(remainingTimeT: number): number {
   return Math.max(0, Math.floor(remainingTimeT) - MIN_LIFE_AFTER_BUY_T);
 }
 
-/** Largest buy amount (units) affordable under the 1h life floor. */
+/** Largest whole-unit buy amount affordable under the 1h life floor. */
 export function maxBuyAmount(remainingTimeT: number, priceInT: number): number {
   if (!(priceInT > 0)) return 0;
   const spendable = maxBuySpendableT(remainingTimeT);
   if (spendable <= 0) return 0;
-  // ceil(amount × price) ≤ spendable → amount ≤ spendable / price
-  return Math.floor((spendable / priceInT) * 1e8) / 1e8;
+  // Integer lots only — ceil(amount × price) ≤ spendable → amount ≤ spendable / price
+  return Math.floor(spendable / priceInT);
 }
 
 /** Buy cost in integer life-seconds — ceil(amount × price). */
