@@ -267,6 +267,11 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
   const ownerFaction = selected?.ownerFactionId
     ? state.factions[selected.ownerFactionId]
     : null;
+  const selectedAction = selected
+    ? hexActionHint(state, selected, playerId)
+    : "none";
+  const canClaim =
+    selectedAction === "buy" || selectedAction === "raid";
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
@@ -432,8 +437,14 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
 
               <button
                 type="button"
+                disabled={!canClaim}
+                aria-disabled={!canClaim}
                 onClick={onClaim}
-                className="mt-3 min-h-12 w-full bg-[color:var(--accent)] text-base font-bold tracking-wide text-[color:var(--death-ink)]"
+                className={`mt-3 min-h-12 w-full bg-[color:var(--accent)] text-base font-bold tracking-wide text-[color:var(--death-ink)] ${
+                  canClaim
+                    ? ""
+                    : "cursor-not-allowed opacity-40"
+                }`}
               >
                 {selected.ownerFactionId
                   ? t("territoryRaidCta")

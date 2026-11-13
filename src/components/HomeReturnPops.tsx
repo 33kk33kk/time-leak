@@ -67,7 +67,7 @@ export function HomeReturnPops({
   }
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-[calc(3.5rem+env(safe-area-inset-top))] z-[60] flex justify-center px-3">
+    <div className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center px-3">
       <div className="pointer-events-auto flex w-full max-w-[390px] flex-col gap-2">
         {loginReward ? (
           <div
