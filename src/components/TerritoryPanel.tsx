@@ -198,14 +198,18 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
       {popup ? (
         <div
           role="status"
-          className={`pointer-events-none absolute left-1/2 top-14 z-50 max-w-[min(92%,20rem)] -translate-x-1/2 px-3 py-2 text-center text-sm font-bold tracking-wide shadow-[0_8px_28px_rgba(0,0,0,0.55)] ${
-            popup.tone === "warn"
-              ? "bg-[color:var(--danger)] text-[#f3f0ea]"
-              : "bg-[color:var(--gain)] text-[#0a0c10]"
-          }`}
+          className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center px-4"
           data-territory-popup
         >
-          {popup.text}
+          <div
+            className={`max-w-[min(92%,20rem)] px-3 py-2 text-center text-sm font-bold tracking-wide shadow-[0_8px_28px_rgba(0,0,0,0.55)] ${
+              popup.tone === "warn"
+                ? "bg-[color:var(--danger)] text-[#f3f0ea]"
+                : "bg-[color:var(--gain)] text-[#0a0c10]"
+            }`}
+          >
+            {popup.text}
+          </div>
         </div>
       ) : null}
 
