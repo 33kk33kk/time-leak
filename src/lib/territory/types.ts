@@ -68,7 +68,7 @@ export type SeasonState = {
 
 export type TerritoryState = {
   /** Bump with map layout / geometry migrations. */
-  version: 2;
+  version: 3;
   /** Matches MAP_LAYOUT_SEED used to carve the continent. */
   layoutSeed: number;
   season: SeasonState;

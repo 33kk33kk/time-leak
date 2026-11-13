@@ -11,15 +11,12 @@ import {
   type WheelEvent as ReactWheelEvent,
 } from "react";
 import {
-  HEX_SIZE,
-  axialToPixel,
   ensureFootholdPool,
   getTerritoryRevision,
   hexActionHint,
-  hexId,
-  hexPolygonPoints,
   mapPixelBounds,
-  pixelToAxial,
+  pickRegionAt,
+  regionPolygonPointsAttr,
   subscribeTerritory,
   type HexActionHint,
   type HexCell,
@@ -138,7 +135,6 @@ export function HexMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [state.hexes, storeRev]
   );
-  const hexSet = useMemo(() => new Set(hexList.map((h) => h.id)), [hexList]);
 
   // Heal empty foothold pool after wipe/reset (side-effect — not during paint).
   useEffect(() => {
@@ -156,6 +152,14 @@ export function HexMap({
   const bounds = useMemo(() => {
     const coords = hexList.map((h) => ({ q: h.q, r: h.r }));
     return mapPixelBounds(coords);
+  }, [hexList]);
+
+  const regionPointsById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const h of hexList) {
+      map.set(h.id, regionPolygonPointsAttr(h.q, h.r));
+    }
+    return map;
   }, [hexList]);
 
   const contentW = bounds.width;
@@ -240,11 +244,9 @@ export function HexMap({
         (sx - txRef.current) / scaleRef.current + originXRef.current;
       const worldY =
         (sy - tyRef.current) / scaleRef.current + originYRef.current;
-      const { q, r } = pixelToAxial(worldX, worldY, HEX_SIZE);
-      const id = hexId(q, r);
-      return hexSet.has(id) ? id : null;
+      return pickRegionAt(worldX, worldY, state.hexes);
     },
-    [hexSet, hostLocal]
+    [hostLocal, state.hexes]
   );
 
   const onWheel = useCallback(
@@ -441,20 +443,20 @@ export function HexMap({
         height="100%"
         className="pointer-events-none h-full w-full"
         role="img"
-        aria-label="Territory hex map"
+        aria-label="Territory region map"
       >
         <g transform={`translate(${tx},${ty}) scale(${scale})`}>
           <g transform={`translate(${-originX},${-originY})`}>
             {hexList.map((h) => {
-              const { x, y } = axialToPixel(h.q, h.r);
               const action = actionById.get(h.id) ?? "none";
               return (
                 <polygon
                   key={h.id}
-                  points={hexPolygonPoints(x, y, HEX_SIZE - 0.8)}
+                  points={regionPointsById.get(h.id)}
                   fill={fillFor(h, action)}
                   stroke={strokeFor(h, action)}
                   strokeWidth={strokeWidthFor(h, action)}
+                  strokeLinejoin="round"
                 />
               );
             })}

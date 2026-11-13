@@ -22,6 +22,7 @@ import {
   TERRITORY_STATE_VERSION,
   TERRITORY_STORAGE_KEY,
   TERRITORY_STORAGE_KEY_LEGACY,
+  TERRITORY_STORAGE_KEY_LEGACY_V2,
 } from "./constants";
 import {
   axialNeighbors,
@@ -133,6 +134,7 @@ function clearLegacyStorage(): void {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.removeItem(TERRITORY_STORAGE_KEY_LEGACY);
+    window.localStorage.removeItem(TERRITORY_STORAGE_KEY_LEGACY_V2);
   } catch {
     /* ignore */
   }
@@ -726,6 +728,7 @@ export function clearTerritoryStorage(): void {
   if (typeof window === "undefined") return;
   window.localStorage.removeItem(TERRITORY_STORAGE_KEY);
   window.localStorage.removeItem(TERRITORY_STORAGE_KEY_LEGACY);
+  window.localStorage.removeItem(TERRITORY_STORAGE_KEY_LEGACY_V2);
   state = null;
   emit();
 }

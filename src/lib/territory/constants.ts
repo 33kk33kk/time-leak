@@ -12,8 +12,11 @@ export const TARGET_HEX_COUNT = 400;
 /** Stable seed so fresh installs share the same landmass silhouette. */
 export const MAP_LAYOUT_SEED = 0x7e99_a1c3;
 
+/** Prefects border jitter (shared-corner noise) — bump with geometry changes. */
+export const REGION_BORDER_SEED = 0x51f3_c0de;
+
 /** Bumped when map shape / hex geometry changes — forces clean localStorage reset. */
-export const TERRITORY_STATE_VERSION = 2 as const;
+export const TERRITORY_STATE_VERSION = 3 as const;
 
 /** Keep this many foothold-reserved empty tiles mid-season. */
 export const FOOTHOLD_POOL_TARGET = 10;
@@ -32,10 +35,11 @@ export const FACTION_MAX_MEMBERS = 10;
 export const FACTION_NAME_MIN = 2;
 export const FACTION_NAME_MAX = 12;
 
-export const TERRITORY_STORAGE_KEY = "time-leak.territory.v2";
+export const TERRITORY_STORAGE_KEY = "time-leak.territory.v3";
 export const TERRITORY_PLAYER_KEY = "time-leak.territory.playerId";
-/** Legacy key — cleared on boot so old parallelogram maps do not linger. */
+/** Legacy keys — cleared on boot so old hex/parallelogram maps do not linger. */
 export const TERRITORY_STORAGE_KEY_LEGACY = "time-leak.territory.v1";
+export const TERRITORY_STORAGE_KEY_LEGACY_V2 = "time-leak.territory.v2";
 
 /** High-contrast faction palette on dark (avoid gray mud). */
 export const FACTION_COLORS = [

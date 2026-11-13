@@ -3,9 +3,12 @@ import {
   HEX_SIZE,
   HEX_VERT,
   MAP_LAYOUT_SEED,
+  REGION_BORDER_SEED,
   TARGET_HEX_COUNT,
 } from "./constants";
 import type { Axial, HexCell, HexId } from "./types";
+
+export type Point = { x: number; y: number };
 
 /** Axial neighbor deltas (pointy-top). */
 export const AXIAL_DIRS: readonly Axial[] = [
@@ -67,7 +70,7 @@ function cubeRound(fracQ: number, fracR: number): Axial {
   return { q, r };
 }
 
-/** Flat pointy-top hex polygon points relative to center. */
+/** Flat pointy-top hex polygon points relative to center (legacy / debug). */
 export function hexPolygonPoints(cx: number, cy: number, size = HEX_SIZE): string {
   const pts: string[] = [];
   for (let i = 0; i < 6; i++) {
@@ -75,6 +78,136 @@ export function hexPolygonPoints(cx: number, cy: number, size = HEX_SIZE): strin
     pts.push(`${cx + size * Math.cos(angle)},${cy + size * Math.sin(angle)}`);
   }
   return pts.join(" ");
+}
+
+/** Ideal pointy-top hex corner (i = 0..5) in world pixels. */
+function hexCornerIdeal(q: number, r: number, i: number, size = HEX_SIZE): Point {
+  const { x: cx, y: cy } = axialToPixel(q, r);
+  const angle = (Math.PI / 180) * (60 * i - 30);
+  return { x: cx + size * Math.cos(angle), y: cy + size * Math.sin(angle) };
+}
+
+/**
+ * Stable corner key so neighboring regions share the same jittered vertex
+ * (organic borders without gaps).
+ */
+function cornerKey(p: Point): { kx: number; ky: number } {
+  // Quantize to ~0.25px so float noise doesn't split shared corners.
+  return {
+    kx: Math.round(p.x * 4),
+    ky: Math.round(p.y * 4),
+  };
+}
+
+function jitterAt(
+  kx: number,
+  ky: number,
+  seed: number,
+  amp: number
+): Point {
+  const n0 = hash2(kx, ky, seed);
+  const n1 = hash2(kx + 19, ky - 7, seed ^ 0xa5a5);
+  return {
+    x: (n0 - 0.5) * 2 * amp,
+    y: (n1 - 0.5) * 2 * amp,
+  };
+}
+
+/**
+ * Prefects-style region polygon: hex topology + shared-corner/edge noise.
+ * Adjacent regions still share borders; buy/raid adjacency stays axial.
+ */
+export function regionPolygon(
+  q: number,
+  r: number,
+  size = HEX_SIZE,
+  seed = REGION_BORDER_SEED
+): Point[] {
+  const cornerAmp = size * 0.38;
+  const midAmp = size * 0.28;
+  const out: Point[] = [];
+  for (let i = 0; i < 6; i++) {
+    const a = hexCornerIdeal(q, r, i, size);
+    const b = hexCornerIdeal(q, r, (i + 1) % 6, size);
+    const ka = cornerKey(a);
+    const kb = cornerKey(b);
+    const ja = jitterAt(ka.kx, ka.ky, seed, cornerAmp);
+    out.push({ x: a.x + ja.x, y: a.y + ja.y });
+
+    // Mid-edge vertex — absolute jitter keyed by sorted corners so both
+    // adjacent regions land on the exact same point (no gaps / overlaps).
+    const mx = (a.x + b.x) / 2;
+    const my = (a.y + b.y) / 2;
+    const ekx = Math.min(ka.kx, kb.kx) * 73856093 + Math.max(ka.kx, kb.kx);
+    const eky = Math.min(ka.ky, kb.ky) * 19349663 + Math.max(ka.ky, kb.ky);
+    const jm = jitterAt(ekx | 0, eky | 0, seed ^ 0x51f3, midAmp);
+    out.push({ x: mx + jm.x, y: my + jm.y });
+  }
+  return out;
+}
+
+export function regionPolygonPointsAttr(
+  q: number,
+  r: number,
+  size = HEX_SIZE
+): string {
+  return regionPolygon(q, r, size)
+    .map((p) => `${p.x},${p.y}`)
+    .join(" ");
+}
+
+/** Ray-cast point-in-polygon (inclusive edges via epsilon). */
+export function pointInPolygon(x: number, y: number, poly: Point[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i]!.x;
+    const yi = poly[i]!.y;
+    const xj = poly[j]!.x;
+    const yj = poly[j]!.y;
+    const intersect =
+      yi > y !== yj > y &&
+      x < ((xj - xi) * (y - yi)) / (yj - yi + Number.EPSILON) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+/** Hit-test world point → region id (prefers exact polygon, then nearest). */
+export function pickRegionAt(
+  x: number,
+  y: number,
+  hexes: Record<HexId, HexCell>
+): HexId | null {
+  const approx = pixelToAxial(x, y);
+  const ring: Axial[] = [
+    approx,
+    ...axialNeighbors(approx.q, approx.r),
+    ...axialNeighbors(approx.q, approx.r).flatMap((n) =>
+      axialNeighbors(n.q, n.r)
+    ),
+  ];
+  const seen = new Set<string>();
+  for (const c of ring) {
+    const id = hexId(c.q, c.r);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    if (!hexes[id]) continue;
+    if (pointInPolygon(x, y, regionPolygon(c.q, c.r))) return id;
+  }
+  // Fallback: nearest region center among candidates.
+  let best: HexId | null = null;
+  let bestD = Infinity;
+  for (const id of seen) {
+    if (!hexes[id]) continue;
+    const cell = hexes[id]!;
+    const c = axialToPixel(cell.q, cell.r);
+    const d = (c.x - x) ** 2 + (c.y - y) ** 2;
+    if (d < bestD) {
+      bestD = d;
+      best = id;
+    }
+  }
+  return best;
 }
 
 function hash2(q: number, r: number, seed: number): number {
@@ -220,17 +353,18 @@ export function mapPixelBounds(
   height: number;
   pad: number;
 } {
-  const pad = HEX_SIZE * 1.15;
+  const pad = HEX_SIZE * 0.5;
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
   let maxY = -Infinity;
   for (const { q, r } of coords) {
-    const { x, y } = axialToPixel(q, r);
-    if (x < minX) minX = x;
-    if (y < minY) minY = y;
-    if (x > maxX) maxX = x;
-    if (y > maxY) maxY = y;
+    for (const p of regionPolygon(q, r)) {
+      if (p.x < minX) minX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y > maxY) maxY = p.y;
+    }
   }
   if (!Number.isFinite(minX)) {
     return { minX: 0, minY: 0, maxX: 1, maxY: 1, width: 2, height: 2, pad };
