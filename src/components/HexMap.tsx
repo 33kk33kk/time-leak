@@ -12,8 +12,10 @@ import {
 import {
   HEX_SIZE,
   axialToPixel,
+  hexId,
   hexPolygonPoints,
   mapPixelBounds,
+  pixelToAxial,
   type HexCell,
   type TerritoryState,
 } from "@/lib/territory";
@@ -28,6 +30,8 @@ export type HexMapProps = {
 
 const MIN_SCALE = 0.85;
 const MAX_SCALE = 3.2;
+/** Finger/mouse slop before a gesture counts as pan (not tap). */
+const TAP_SLOP_PX = 10;
 
 export function HexMap({
   state,
@@ -37,10 +41,21 @@ export function HexMap({
 }: HexMapProps) {
   const { t } = useI18n();
   const hostRef = useRef<HTMLDivElement>(null);
+  const onSelectRef = useRef(onSelect);
+  onSelectRef.current = onSelect;
+
   const [fitScale, setFitScale] = useState(1);
   const [userScale, setUserScale] = useState(1);
   const [tx, setTx] = useState(0);
   const [ty, setTy] = useState(0);
+
+  // Live transform refs so hit-test on pointerup uses current values.
+  const txRef = useRef(tx);
+  const tyRef = useRef(ty);
+  const scaleRef = useRef(1);
+  txRef.current = tx;
+  tyRef.current = ty;
+
   const drag = useRef<{
     pointerId: number;
     x: number;
@@ -56,6 +71,7 @@ export function HexMap({
   const pointers = useRef(new Map<number, { x: number; y: number }>());
 
   const hexList = useMemo(() => Object.values(state.hexes), [state.hexes]);
+  const hexSet = useMemo(() => new Set(Object.keys(state.hexes)), [state.hexes]);
 
   const bounds = useMemo(() => {
     const coords = hexList.map((h) => ({ q: h.q, r: h.r }));
@@ -66,15 +82,17 @@ export function HexMap({
   const contentH = bounds.height;
   const originX = bounds.minX - bounds.pad;
   const originY = bounds.minY - bounds.pad;
+  const originXRef = useRef(originX);
+  const originYRef = useRef(originY);
+  originXRef.current = originX;
+  originYRef.current = originY;
 
-  // Fit landmass to the viewport on first paint / resize (dense, little dead space).
   useEffect(() => {
     const el = hostRef.current;
     if (!el) return;
     const apply = () => {
       const w = el.clientWidth || 1;
       const h = el.clientHeight || 1;
-      // Slight overscale so coast hugs edges; tiny margin only.
       const s = Math.min(w / contentW, h / contentH) * 1.02;
       setFitScale(s);
       setTx((w - contentW * s) / 2);
@@ -88,6 +106,25 @@ export function HexMap({
   }, [contentW, contentH]);
 
   const scale = fitScale * userScale;
+  scaleRef.current = scale;
+
+  const pickHexAtClient = useCallback(
+    (clientX: number, clientY: number): string | null => {
+      const el = hostRef.current;
+      if (!el) return null;
+      const rect = el.getBoundingClientRect();
+      const sx = clientX - rect.left;
+      const sy = clientY - rect.top;
+      const worldX =
+        (sx - txRef.current) / scaleRef.current + originXRef.current;
+      const worldY =
+        (sy - tyRef.current) / scaleRef.current + originYRef.current;
+      const { q, r } = pixelToAxial(worldX, worldY, HEX_SIZE);
+      const id = hexId(q, r);
+      return hexSet.has(id) ? id : null;
+    },
+    [hexSet]
+  );
 
   const onWheel = useCallback((e: ReactWheelEvent) => {
     e.preventDefault();
@@ -98,8 +135,14 @@ export function HexMap({
   }, []);
 
   const onPointerDown = (e: ReactPointerEvent) => {
+    // Ignore chrome controls (+/−).
+    if ((e.target as HTMLElement).closest("[data-map-chrome]")) return;
+
+    // Capture on the host: child polygons never see pointerup after this —
+    // selection is done via hit-test on pointerup instead.
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
     if (pointers.current.size === 2) {
       const pts = [...pointers.current.values()];
       const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
@@ -107,12 +150,13 @@ export function HexMap({
       drag.current = null;
       return;
     }
+
     drag.current = {
       pointerId: e.pointerId,
       x: e.clientX,
       y: e.clientY,
-      tx,
-      ty,
+      tx: txRef.current,
+      ty: tyRef.current,
       moved: false,
     };
   };
@@ -120,6 +164,7 @@ export function HexMap({
   const onPointerMove = (e: ReactPointerEvent) => {
     if (!pointers.current.has(e.pointerId)) return;
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
     if (pointers.current.size === 2 && pinch.current) {
       const pts = [...pointers.current.values()];
       const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
@@ -132,11 +177,15 @@ export function HexMap({
       );
       return;
     }
+
     const d = drag.current;
     if (!d || d.pointerId !== e.pointerId) return;
     const dx = e.clientX - d.x;
     const dy = e.clientY - d.y;
-    if (Math.abs(dx) + Math.abs(dy) > 4) d.moved = true;
+    if (!d.moved && Math.hypot(dx, dy) > TAP_SLOP_PX) {
+      d.moved = true;
+    }
+    if (!d.moved) return;
     setTx(d.tx + dx);
     setTy(d.ty + dy);
   };
@@ -144,9 +193,21 @@ export function HexMap({
   const onPointerUp = (e: ReactPointerEvent) => {
     pointers.current.delete(e.pointerId);
     if (pointers.current.size < 2) pinch.current = null;
+
     const d = drag.current;
-    if (d && d.pointerId === e.pointerId) {
-      drag.current = null;
+    if (!d || d.pointerId !== e.pointerId) return;
+    drag.current = null;
+
+    // Tap (not pan / not pinch): hit-test world → axial hex.
+    if (!d.moved && pointers.current.size === 0) {
+      const id = pickHexAtClient(e.clientX, e.clientY);
+      if (id) onSelectRef.current(id);
+    }
+
+    try {
+      (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+    } catch {
+      /* already released */
     }
   };
 
@@ -156,7 +217,6 @@ export function HexMap({
       return f?.color ?? "#5a9ad4";
     }
     if (h.footholdReserved) return "rgba(212, 180, 74, 0.55)";
-    // Readable landmass on dark — not washed-out gray, not invisible.
     return "rgba(120, 160, 190, 0.42)";
   };
 
@@ -181,7 +241,7 @@ export function HexMap({
       <svg
         width="100%"
         height="100%"
-        className="h-full w-full"
+        className="pointer-events-none h-full w-full"
         role="img"
         aria-label="Territory hex map"
       >
@@ -196,16 +256,6 @@ export function HexMap({
                   fill={fillFor(h)}
                   stroke={strokeFor(h)}
                   strokeWidth={selectedId === h.id ? 2.4 : 1.1}
-                  className="cursor-pointer"
-                  onClick={(ev) => {
-                    if (drag.current?.moved) return;
-                    ev.stopPropagation();
-                    onSelect(h.id);
-                  }}
-                  onPointerUp={(ev) => {
-                    if (drag.current?.moved) return;
-                    if (ev.pointerType === "touch") onSelect(h.id);
-                  }}
                 />
               );
             })}
@@ -216,7 +266,7 @@ export function HexMap({
         <p className="text-[11px] font-semibold tracking-wide text-[color:var(--ink)]">
           {t("territoryMapZoomHint")}
         </p>
-        <div className="pointer-events-auto flex gap-1">
+        <div className="pointer-events-auto flex gap-1" data-map-chrome>
           <button
             type="button"
             className="min-h-9 min-w-9 bg-[color:var(--surface-strong)] text-sm font-bold text-[color:var(--ink)]"

@@ -43,6 +43,30 @@ export function axialToPixel(q: number, r: number): { x: number; y: number } {
   return { x, y };
 }
 
+/** Inverse of axialToPixel + cube round (pointy-top). */
+export function pixelToAxial(
+  x: number,
+  y: number,
+  size = HEX_SIZE
+): Axial {
+  const q = ((Math.sqrt(3) / 3) * x - (1 / 3) * y) / size;
+  const r = ((2 / 3) * y) / size;
+  return cubeRound(q, r);
+}
+
+function cubeRound(fracQ: number, fracR: number): Axial {
+  const fracS = -fracQ - fracR;
+  let q = Math.round(fracQ);
+  let r = Math.round(fracR);
+  let s = Math.round(fracS);
+  const qDiff = Math.abs(q - fracQ);
+  const rDiff = Math.abs(r - fracR);
+  const sDiff = Math.abs(s - fracS);
+  if (qDiff > rDiff && qDiff > sDiff) q = -r - s;
+  else if (rDiff > sDiff) r = -q - s;
+  return { q, r };
+}
+
 /** Flat pointy-top hex polygon points relative to center. */
 export function hexPolygonPoints(cx: number, cy: number, size = HEX_SIZE): string {
   const pts: string[] = [];
