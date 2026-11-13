@@ -6,9 +6,14 @@ export const BASE_PRICE_T = 3_600;
 /** Raid compounding: prior × 1.2^n (n = raidCount after claim). */
 export const RAID_FACTOR = 1.2;
 
-/** ~400 hex field (20×20 axial rectangle). */
-export const HEX_COLS = 20;
-export const HEX_ROWS = 20;
+/** Playable hex target for organic continent (not a rectangle). */
+export const TARGET_HEX_COUNT = 400;
+
+/** Stable seed so fresh installs share the same landmass silhouette. */
+export const MAP_LAYOUT_SEED = 0x7e99_a1c3;
+
+/** Bumped when map shape / hex geometry changes — forces clean localStorage reset. */
+export const TERRITORY_STATE_VERSION = 2 as const;
 
 /** Keep this many foothold-reserved empty tiles mid-season. */
 export const FOOTHOLD_POOL_TARGET = 10;
@@ -27,8 +32,10 @@ export const FACTION_MAX_MEMBERS = 10;
 export const FACTION_NAME_MIN = 2;
 export const FACTION_NAME_MAX = 12;
 
-export const TERRITORY_STORAGE_KEY = "time-leak.territory.v1";
+export const TERRITORY_STORAGE_KEY = "time-leak.territory.v2";
 export const TERRITORY_PLAYER_KEY = "time-leak.territory.playerId";
+/** Legacy key — cleared on boot so old parallelogram maps do not linger. */
+export const TERRITORY_STORAGE_KEY_LEGACY = "time-leak.territory.v1";
 
 /** High-contrast faction palette on dark (avoid gray mud). */
 export const FACTION_COLORS = [
@@ -44,7 +51,10 @@ export const FACTION_COLORS = [
   "#9ae6b4",
 ] as const;
 
-/** Pointy-top hex geometry (SVG units). */
-export const HEX_SIZE = 18;
+/**
+ * Pointy-top hex geometry (SVG units).
+ * Size ~28 → ~48px flat-to-flat — phone-friendly tap targets.
+ */
+export const HEX_SIZE = 28;
 export const HEX_HORIZ = Math.sqrt(3) * HEX_SIZE;
 export const HEX_VERT = (3 / 2) * HEX_SIZE;

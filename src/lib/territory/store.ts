@@ -12,16 +12,19 @@ import {
   FOOTHOLD_POOL_TARGET,
   INCOME_INTERVAL_MS,
   INCOME_RATE,
+  MAP_LAYOUT_SEED,
   RAID_FACTOR,
   SEASON_MS,
+  TARGET_HEX_COUNT,
   TERRITORY_PLAYER_KEY,
+  TERRITORY_STATE_VERSION,
   TERRITORY_STORAGE_KEY,
+  TERRITORY_STORAGE_KEY_LEGACY,
 } from "./constants";
 import {
   axialNeighbors,
   buildEmptyHexField,
   hexId,
-  isInBounds,
 } from "./hexGrid";
 import type {
   BuyRaidResult,
@@ -100,7 +103,8 @@ function freshState(now = Date.now()): TerritoryState {
   const hexes = buildEmptyHexField();
   seedFootholdPool(hexes, FOOTHOLD_POOL_TARGET, now);
   return {
-    version: 1,
+    version: TERRITORY_STATE_VERSION,
+    layoutSeed: MAP_LAYOUT_SEED,
     season: emptySeason(1, now),
     hexes,
     factions: {},
@@ -114,10 +118,26 @@ function freshState(now = Date.now()): TerritoryState {
 function isValidState(raw: unknown): raw is TerritoryState {
   if (!raw || typeof raw !== "object") return false;
   const o = raw as TerritoryState;
-  return o.version === 1 && o.hexes != null && o.season != null;
+  if (o.version !== TERRITORY_STATE_VERSION) return false;
+  if (o.layoutSeed !== MAP_LAYOUT_SEED) return false;
+  if (o.hexes == null || o.season == null) return false;
+  const n = Object.keys(o.hexes).length;
+  // Reject stale parallelogram / wrong-size maps.
+  if (n < TARGET_HEX_COUNT - 25 || n > TARGET_HEX_COUNT + 25) return false;
+  return true;
+}
+
+function clearLegacyStorage(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(TERRITORY_STORAGE_KEY_LEGACY);
+  } catch {
+    /* ignore */
+  }
 }
 
 function loadState(): TerritoryState {
+  clearLegacyStorage();
   const raw = readJson(TERRITORY_STORAGE_KEY);
   if (isValidState(raw)) return raw;
   const next = freshState();
@@ -251,9 +271,9 @@ export function isAdjacentToFaction(
   factionId: string
 ): boolean {
   for (const n of axialNeighbors(hex.q, hex.r)) {
-    if (!isInBounds(n.q, n.r)) continue;
     const cell = s.hexes[hexId(n.q, n.r)];
-    if (cell?.ownerFactionId === factionId) return true;
+    if (!cell) continue;
+    if (cell.ownerFactionId === factionId) return true;
   }
   return false;
 }
@@ -629,6 +649,7 @@ export function forceResetSeason(): SeasonArchive {
 export function clearTerritoryStorage(): void {
   if (typeof window === "undefined") return;
   window.localStorage.removeItem(TERRITORY_STORAGE_KEY);
+  window.localStorage.removeItem(TERRITORY_STORAGE_KEY_LEGACY);
   state = null;
   emit();
 }
