@@ -25,6 +25,7 @@ import {
   TERRITORY_STORAGE_KEY_LEGACY,
   TERRITORY_STORAGE_KEY_LEGACY_V2,
   TERRITORY_STORAGE_KEY_LEGACY_V3,
+  TERRITORY_STORAGE_KEY_LEGACY_V4,
 } from "./constants";
 import {
   axialNeighbors,
@@ -142,6 +143,7 @@ function clearLegacyStorage(): void {
     window.localStorage.removeItem(TERRITORY_STORAGE_KEY_LEGACY);
     window.localStorage.removeItem(TERRITORY_STORAGE_KEY_LEGACY_V2);
     window.localStorage.removeItem(TERRITORY_STORAGE_KEY_LEGACY_V3);
+    window.localStorage.removeItem(TERRITORY_STORAGE_KEY_LEGACY_V4);
   } catch {
     /* ignore */
   }
@@ -375,32 +377,46 @@ function recomputeBuyerCounts(s: TerritoryState): void {
   s.buyerHexCount = next;
 }
 
+/** Sum of geometric area units owned by a faction. */
+export function factionAreaTotal(
+  s: TerritoryState,
+  factionId: string
+): number {
+  let n = 0;
+  for (const h of Object.values(s.hexes)) {
+    if (h.ownerFactionId === factionId) n += h.area;
+  }
+  return n;
+}
+
+/** Contribution % from geometric area the player bought vs faction total. */
 export function contributionPct(
   s: TerritoryState,
   playerId: string,
   factionId: string
 ): number {
-  const total = factionHexCount(s, factionId);
+  const total = factionAreaTotal(s, factionId);
   if (total <= 0) return 0;
   let mine = 0;
   for (const h of Object.values(s.hexes)) {
     if (h.ownerFactionId === factionId && h.buyerPlayerId === playerId) {
-      mine += 1;
+      mine += h.area;
     }
   }
   return Math.round((mine / total) * 1000) / 10;
 }
 
+/** Season ranking by 総面積 (sum of region.area), not tile count. */
 export function areaRanking(
   s: TerritoryState
-): { factionId: string; name: string; color: string; hexes: number }[] {
+): { factionId: string; name: string; color: string; area: number }[] {
   const rows = Object.values(s.factions).map((f) => ({
     factionId: f.id,
     name: f.name,
     color: f.color,
-    hexes: factionHexCount(s, f.id),
+    area: factionAreaTotal(s, f.id),
   }));
-  rows.sort((a, b) => b.hexes - a.hexes || a.name.localeCompare(b.name));
+  rows.sort((a, b) => b.area - a.area || a.name.localeCompare(b.name));
   return rows;
 }
 
@@ -657,20 +673,20 @@ export function collectIncome(playerId: string, now = Date.now()): number {
 
 function archiveSeason(s: TerritoryState, now: number): SeasonArchive {
   const ranking = areaRanking(s);
-  const top = ranking[0] && ranking[0].hexes > 0 ? ranking[0] : null;
+  const top = ranking[0] && ranking[0].area > 0 ? ranking[0] : null;
   const contribMap = new Map<
     string,
-    { playerId: string; displayName: string; hexesBought: number; contribT: number }
+    { playerId: string; displayName: string; areaBought: number; contribT: number }
   >();
   for (const h of Object.values(s.hexes)) {
     if (!h.ownerFactionId || !h.buyerPlayerId) continue;
     const cur = contribMap.get(h.buyerPlayerId) ?? {
       playerId: h.buyerPlayerId,
       displayName: h.buyerPlayerId.slice(0, 8),
-      hexesBought: 0,
+      areaBought: 0,
       contribT: 0,
     };
-    cur.hexesBought += 1;
+    cur.areaBought += h.area;
     cur.contribT += h.purchasePriceT;
     contribMap.set(h.buyerPlayerId, cur);
   }
@@ -680,7 +696,7 @@ function archiveSeason(s: TerritoryState, now: number): SeasonArchive {
     endedAtMs: now,
     winnerFactionId: top?.factionId ?? null,
     winnerName: top?.name ?? null,
-    hexCount: top?.hexes ?? 0,
+    areaTotal: top?.area ?? 0,
     contributions: [...contribMap.values()],
   };
 }
@@ -740,6 +756,7 @@ export function clearTerritoryStorage(): void {
   window.localStorage.removeItem(TERRITORY_STORAGE_KEY_LEGACY);
   window.localStorage.removeItem(TERRITORY_STORAGE_KEY_LEGACY_V2);
   window.localStorage.removeItem(TERRITORY_STORAGE_KEY_LEGACY_V3);
+  window.localStorage.removeItem(TERRITORY_STORAGE_KEY_LEGACY_V4);
   state = null;
   emit();
 }

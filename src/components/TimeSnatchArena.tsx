@@ -99,19 +99,43 @@ function LifeReadout({
   hit?: boolean;
 }) {
   return (
-    <div
+    <motion.div
       className={`relative flex flex-col gap-0.5 ${
         you ? "" : "items-end text-right"
       }`}
+      animate={
+        hit
+          ? {
+              x: you ? [0, -7, 6, -5, 3, 0] : [0, 7, -6, 5, -3, 0],
+              filter: [
+                "brightness(1)",
+                "brightness(1.85)",
+                "brightness(0.85)",
+                "brightness(1.35)",
+                "brightness(1)",
+              ],
+            }
+          : { x: 0, filter: "brightness(1)" }
+      }
+      transition={{ duration: 0.55, ease: "easeOut" }}
     >
       {hit ? (
-        <motion.span
-          aria-hidden
-          initial={{ opacity: 0.9, scale: 0.6 }}
-          animate={{ opacity: 0, scale: 2.4 }}
-          transition={{ duration: 0.55, ease: "easeOut" }}
-          className="pointer-events-none absolute left-1/2 top-1/2 h-16 w-16 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(248,113,113,0.55),transparent_70%)]"
-        />
+        <>
+          <motion.span
+            aria-hidden
+            initial={{ opacity: 0.95, scale: 0.45 }}
+            animate={{ opacity: 0, scale: 2.8 }}
+            transition={{ duration: 0.6, ease: "easeOut" }}
+            className="pointer-events-none absolute left-1/2 top-1/2 h-20 w-20 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(248,113,113,0.7),transparent_68%)]"
+          />
+          <motion.span
+            aria-hidden
+            initial={{ opacity: 0.8, scale: 0.8 }}
+            animate={{ opacity: [0.8, 0], scale: [0.8, 1.6] }}
+            transition={{ duration: 0.4 }}
+            className="pointer-events-none absolute inset-[-6px] border border-[#ff6b81]/80 shadow-[0_0_22px_rgba(255,107,129,0.55)]"
+          />
+        </>
       ) : null}
       <span
         className={`font-prestige text-[10px] font-semibold tracking-wide ${
@@ -155,10 +179,12 @@ function LifeReadout({
                       scale: [1, 1.55, 0.85, 1],
                       opacity: [1, 1, 0.45, 0.4],
                     }
-                  : { scale: 1, opacity: filled ? 1 : 0.35 }
+                  : { scale: filled ? 1 : 0.82, opacity: filled ? 1 : 0.32 }
               }
               transition={{ duration: 0.45 }}
-              className={`select-none font-display text-[1.15rem] leading-none ${
+              className={`inline-flex items-center justify-center select-none font-display leading-none ${
+                filled ? "text-[1.45rem]" : "text-[0.95rem]"
+              } ${
                 critical
                   ? "text-[#ff6b81] drop-shadow-[0_0_8px_rgba(255,107,129,0.75)]"
                   : filled
@@ -174,7 +200,7 @@ function LifeReadout({
           );
         })}
       </div>
-    </div>
+    </motion.div>
   );
 }
 
@@ -250,6 +276,8 @@ export function TimeSnatchArena({
   const [oppTens, setOppTens] = useState<number | null>(null);
   const [suspenseTick, setSuspenseTick] = useState(0);
   const [lifeHitSide, setLifeHitSide] = useState<"you" | "opp" | null>(null);
+  /** Winning hand box celebrate during verdict (per-turn, not only match end). */
+  const [handWinSide, setHandWinSide] = useState<"you" | "opp" | null>(null);
   const settledRef = useRef(false);
   const lifeRetireRef = useRef(false);
   const onSettledRef = useRef(onSettled);
@@ -420,6 +448,7 @@ export function TimeSnatchArena({
       setOppOnes(null);
       setOppTens(null);
       setLifeHitSide(null);
+      setHandWinSide(null);
 
       setPhase("locking");
       playSnatchSfx("lock");
@@ -479,7 +508,10 @@ export function TimeSnatchArena({
         (seat === "b" && payload.result === "b_wins");
       if (payload.result !== "tie") {
         setLifeHitSide(youWinRound ? "opp" : "you");
+        setHandWinSide(youWinRound ? "you" : "opp");
         await shake(youWinRound ? 14 : 18);
+      } else {
+        setHandWinSide(null);
       }
       const roundResult: BestSnatchRound["result"] =
         payload.result === "tie"
@@ -519,6 +551,7 @@ export function TimeSnatchArena({
       else playSnatchSfx("loseRound");
       await sleep(1180);
       setLifeHitSide(null);
+      setHandWinSide(null);
 
       setPhase("idle");
       setReveal(null);
@@ -1290,9 +1323,33 @@ export function TimeSnatchArena({
                 <motion.div
                   key={`you-${displayYou ?? "q"}`}
                   initial={{ scale: 2.2, y: -56, opacity: 0, rotate: -6 }}
-                  animate={{ scale: 1, y: 0, opacity: 1, rotate: 0 }}
-                  transition={{ type: "spring", stiffness: 420, damping: 14 }}
-                  className="border border-[color:var(--line)] bg-[color:var(--accent)]/30 py-6 text-center shadow-[0_0_40px_rgba(196,30,58,0.35)]"
+                  animate={
+                    handWinSide === "you" && phase === "verdict"
+                      ? {
+                          scale: [1, 1.12, 1.04, 1.1, 1],
+                          y: 0,
+                          opacity: 1,
+                          rotate: 0,
+                          boxShadow: [
+                            "0 0 40px rgba(196,30,58,0.35)",
+                            "0 0 56px rgba(251,191,36,0.75)",
+                            "0 0 36px rgba(196,30,58,0.45)",
+                            "0 0 52px rgba(251,191,36,0.65)",
+                            "0 0 40px rgba(196,30,58,0.35)",
+                          ],
+                        }
+                      : { scale: 1, y: 0, opacity: 1, rotate: 0 }
+                  }
+                  transition={
+                    handWinSide === "you" && phase === "verdict"
+                      ? { duration: 0.85, ease: "easeInOut" }
+                      : { type: "spring", stiffness: 420, damping: 14 }
+                  }
+                  className={`border py-6 text-center ${
+                    handWinSide === "you" && phase === "verdict"
+                      ? "border-[#fbbf24] bg-[color:var(--accent)]/45 shadow-[0_0_48px_rgba(251,191,36,0.55)]"
+                      : "border-[color:var(--line)] bg-[color:var(--accent)]/30 shadow-[0_0_40px_rgba(196,30,58,0.35)]"
+                  }`}
                 >
                   <p className="text-[10px] uppercase tracking-[0.18em] text-[color:var(--muted)]">
                     {youLabel}
@@ -1315,14 +1372,38 @@ export function TimeSnatchArena({
                 <motion.div
                   key={`opp-${oppOnes ?? "q"}-${oppTens ?? "h"}`}
                   initial={{ scale: 2.2, y: -56, opacity: 0, rotate: 6 }}
-                  animate={{ scale: 1, y: 0, opacity: 1, rotate: 0 }}
-                  transition={{
-                    type: "spring",
-                    stiffness: 420,
-                    damping: 14,
-                    delay: 0.05,
-                  }}
-                  className="border border-[color:var(--line)] bg-[color:var(--surface)] py-6 text-center"
+                  animate={
+                    handWinSide === "opp" && phase === "verdict"
+                      ? {
+                          scale: [1, 1.12, 1.04, 1.1, 1],
+                          y: 0,
+                          opacity: 1,
+                          rotate: 0,
+                          boxShadow: [
+                            "0 0 24px rgba(243,240,234,0.15)",
+                            "0 0 56px rgba(251,191,36,0.75)",
+                            "0 0 28px rgba(243,240,234,0.25)",
+                            "0 0 52px rgba(251,191,36,0.65)",
+                            "0 0 24px rgba(243,240,234,0.15)",
+                          ],
+                        }
+                      : { scale: 1, y: 0, opacity: 1, rotate: 0 }
+                  }
+                  transition={
+                    handWinSide === "opp" && phase === "verdict"
+                      ? { duration: 0.85, ease: "easeInOut" }
+                      : {
+                          type: "spring",
+                          stiffness: 420,
+                          damping: 14,
+                          delay: 0.05,
+                        }
+                  }
+                  className={`border py-6 text-center ${
+                    handWinSide === "opp" && phase === "verdict"
+                      ? "border-[#fbbf24] bg-[color:var(--surface-strong)] shadow-[0_0_48px_rgba(251,191,36,0.55)]"
+                      : "border-[color:var(--line)] bg-[color:var(--surface)]"
+                  }`}
                 >
                   <p className="text-[10px] uppercase tracking-[0.18em] text-[color:var(--muted)]">
                     {t("snatchOppB")}

@@ -11,8 +11,8 @@ export type HexCell = {
   q: number;
   r: number;
   /**
-   * Unique land area units (土地の広さ). Stable per region; scales empty buy
-   * price and thus income (income = % of purchase price).
+   * Geometric land area units (土地の広さ) from drawn polygon footprint.
+   * Scales empty buy price (and thus income). Rankings / contrib use this.
    */
   area: number;
   /** Faction that holds title. */
@@ -49,7 +49,8 @@ export type Faction = {
 export type SeasonContributionArchive = {
   playerId: string;
   displayName: string;
-  hexesBought: number;
+  /** Sum of geometric area from regions this player bought. */
+  areaBought: number;
   contribT: number;
 };
 
@@ -59,7 +60,8 @@ export type SeasonArchive = {
   endedAtMs: number;
   winnerFactionId: string | null;
   winnerName: string | null;
-  hexCount: number;
+  /** Winner faction total geometric area (総面積). */
+  areaTotal: number;
   contributions: SeasonContributionArchive[];
 };
 
@@ -73,7 +75,7 @@ export type SeasonState = {
 
 export type TerritoryState = {
   /** Bump with map layout / geometry migrations. */
-  version: 4;
+  version: 5;
   /** Matches MAP_LAYOUT_SEED used to carve the continent. */
   layoutSeed: number;
   season: SeasonState;

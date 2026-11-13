@@ -6,7 +6,7 @@ import {
   FACTION_MAX_MEMBERS,
   contributionPct,
   createFaction,
-  factionHexCount,
+  factionAreaTotal,
   listFactions,
   playerFactionId,
   requestJoinFaction,
@@ -84,7 +84,7 @@ export function FactionPanel({
 
   if (myFaction) {
     const isLeader = myFaction.leaderId === playerId;
-    const hexes = factionHexCount(state, myFaction.id);
+    const landArea = factionAreaTotal(state, myFaction.id);
     const contrib = contributionPct(state, playerId, myFaction.id);
 
     return (
@@ -105,7 +105,7 @@ export function FactionPanel({
             max: FACTION_MAX_MEMBERS,
           })}
           {" · "}
-          {t("territoryFactionLand", { n: hexes })}
+          {t("territoryFactionLand", { n: landArea })}
           {" · "}
           {t("territoryContrib", { pct: contrib })}
         </p>
@@ -304,7 +304,7 @@ export function FactionPanel({
                       : t("territoryJoinApp")}
                     {" · "}
                     {t("territoryFactionLand", {
-                      n: factionHexCount(state, f.id),
+                      n: factionAreaTotal(state, f.id),
                     })}
                   </p>
                 </div>

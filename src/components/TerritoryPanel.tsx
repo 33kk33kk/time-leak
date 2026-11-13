@@ -466,7 +466,7 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
                     <span className="truncate">{row.name}</span>
                   </span>
                   <span className="shrink-0 tabular-nums font-bold">
-                    {row.hexes}
+                    {t("territorySheetAreaValue", { n: row.area })}
                   </span>
                 </li>
               ))}
@@ -490,7 +490,7 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
                   <p className="font-semibold">
                     {t("territorySeason", { n: a.index })}
                     {a.winnerName
-                      ? ` · ${t("territoryWinner", { name: a.winnerName, n: a.hexCount })}`
+                      ? ` · ${t("territoryWinner", { name: a.winnerName, n: a.areaTotal })}`
                       : ` · ${t("territoryNoWinner")}`}
                   </p>
                   <p className="text-xs text-[color:var(--haze)]">

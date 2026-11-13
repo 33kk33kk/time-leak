@@ -1,10 +1,12 @@
 import {
+  AREA_GEO_DIVISOR,
   HEX_HORIZ,
   HEX_SIZE,
   HEX_VERT,
   MAP_LAYOUT_SEED,
-  REGION_AREA_MIN,
   REGION_BORDER_SEED,
+  REGION_SCALE_MAX,
+  REGION_SCALE_MIN,
   TARGET_HEX_COUNT,
 } from "./constants";
 import type { Axial, HexCell, HexId } from "./types";
@@ -90,14 +92,10 @@ function hexCornerIdeal(q: number, r: number, i: number, size = HEX_SIZE): Point
 
 /**
  * Stable corner key so neighboring regions share the same jittered vertex
- * (organic borders without gaps).
+ * (organic borders without gaps). Keys use unscaled ideal corners.
  */
-function cornerKey(p: Point): { kx: number; ky: number } {
-  // Quantize to ~0.25px so float noise doesn't split shared corners.
-  return {
-    kx: Math.round(p.x * 4),
-    ky: Math.round(p.y * 4),
-  };
+function cornerKey(p: Point): string {
+  return `${Math.round(p.x * 4)},${Math.round(p.y * 4)}`;
 }
 
 function jitterAt(
@@ -114,47 +112,170 @@ function jitterAt(
   };
 }
 
-/**
- * Prefects-style region polygon: hex topology + shared-corner/edge noise.
- * Adjacent regions still share borders; buy/raid adjacency stays axial.
- */
-export function regionPolygon(
+/** Per-region footprint scale — drives visible polygon size variance. */
+export function regionScale(
   q: number,
   r: number,
-  size = HEX_SIZE,
   seed = REGION_BORDER_SEED
-): Point[] {
-  const cornerAmp = size * 0.38;
-  const midAmp = size * 0.28;
+): number {
+  const n = hash2(q, r, seed ^ 0xc0ffee);
+  // Ease toward extremes so large vs small reads clearly on the map.
+  const t = n * n * (3 - 2 * n);
+  return REGION_SCALE_MIN + t * (REGION_SCALE_MAX - REGION_SCALE_MIN);
+}
+
+type RegionGeomCache = {
+  polygons: Map<string, Point[]>;
+  areas: Map<string, number>;
+};
+
+let geomCache: RegionGeomCache | null = null;
+
+export function invalidateRegionGeometry(): void {
+  geomCache = null;
+}
+
+function shoelace(poly: Point[]): number {
+  let sum = 0;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]!;
+    const b = poly[j]!;
+    sum += b.x * a.y - a.x * b.y;
+  }
+  return Math.abs(sum) / 2;
+}
+
+/**
+ * Build shared-vertex prefecture polygons with real size variance:
+ * each region proposes scaled corners; shared corners average proposals
+ * (continuous mesh, no gaps) then organic jitter is applied once.
+ */
+function buildRegionGeometry(
+  coords: Axial[] = getContinentLayout(),
+  seed = REGION_BORDER_SEED
+): RegionGeomCache {
+  const cornerAcc = new Map<string, { x: number; y: number; n: number }>();
+
+  for (const { q, r } of coords) {
+    const scale = regionScale(q, r, seed);
+    const { x: cx, y: cy } = axialToPixel(q, r);
+    for (let i = 0; i < 6; i++) {
+      const ideal = hexCornerIdeal(q, r, i, HEX_SIZE);
+      const key = cornerKey(ideal);
+      const proposed = {
+        x: cx + (ideal.x - cx) * scale,
+        y: cy + (ideal.y - cy) * scale,
+      };
+      const cur = cornerAcc.get(key) ?? { x: 0, y: 0, n: 0 };
+      cur.x += proposed.x;
+      cur.y += proposed.y;
+      cur.n += 1;
+      cornerAcc.set(key, cur);
+    }
+  }
+
+  const cornerAmp = HEX_SIZE * 0.22;
+  const midAmp = HEX_SIZE * 0.2;
+  const corners = new Map<string, Point>();
+  for (const [key, acc] of cornerAcc) {
+    const [ksx, ksy] = key.split(",");
+    const kx = Number(ksx);
+    const ky = Number(ksy);
+    const j = jitterAt(kx, ky, seed, cornerAmp);
+    corners.set(key, {
+      x: acc.x / acc.n + j.x,
+      y: acc.y / acc.n + j.y,
+    });
+  }
+
+  const polygons = new Map<string, Point[]>();
+  const areas = new Map<string, number>();
+
+  for (const { q, r } of coords) {
+    const id = hexId(q, r);
+    const out: Point[] = [];
+    for (let i = 0; i < 6; i++) {
+      const idealA = hexCornerIdeal(q, r, i, HEX_SIZE);
+      const idealB = hexCornerIdeal(q, r, (i + 1) % 6, HEX_SIZE);
+      const ka = cornerKey(idealA);
+      const kb = cornerKey(idealB);
+      const a = corners.get(ka) ?? idealA;
+      const b = corners.get(kb) ?? idealB;
+      out.push(a);
+
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+      const ekx = Math.min(
+        Math.round(idealA.x * 4),
+        Math.round(idealB.x * 4)
+      );
+      const eky = Math.min(
+        Math.round(idealA.y * 4),
+        Math.round(idealB.y * 4)
+      );
+      const ekx2 = Math.max(
+        Math.round(idealA.x * 4),
+        Math.round(idealB.x * 4)
+      );
+      const eky2 = Math.max(
+        Math.round(idealA.y * 4),
+        Math.round(idealB.y * 4)
+      );
+      const edgeKeyX = ekx * 73856093 + ekx2;
+      const edgeKeyY = eky * 19349663 + eky2;
+      // Shared mid-edge (absolute jitter only) so neighbors stay sealed.
+      const jm = jitterAt(edgeKeyX | 0, edgeKeyY | 0, seed ^ 0x51f3, midAmp);
+      out.push({ x: mx + jm.x, y: my + jm.y });
+    }
+    polygons.set(id, out);
+    areas.set(
+      id,
+      Math.max(1, Math.round(shoelace(out) / AREA_GEO_DIVISOR))
+    );
+  }
+
+  return { polygons, areas };
+}
+
+function ensureRegionGeometry(): RegionGeomCache {
+  if (!geomCache) geomCache = buildRegionGeometry();
+  return geomCache;
+}
+
+/**
+ * Prefects-style region polygon with real footprint size variance.
+ * Adjacent regions still share borders; buy/raid adjacency stays axial.
+ */
+export function regionPolygon(q: number, r: number): Point[] {
+  const id = hexId(q, r);
+  const poly = ensureRegionGeometry().polygons.get(id);
+  if (poly) return poly;
+  // Fallback (should not hit for playable cells).
+  const { x: cx, y: cy } = axialToPixel(q, r);
+  const scale = regionScale(q, r);
   const out: Point[] = [];
   for (let i = 0; i < 6; i++) {
-    const a = hexCornerIdeal(q, r, i, size);
-    const b = hexCornerIdeal(q, r, (i + 1) % 6, size);
-    const ka = cornerKey(a);
-    const kb = cornerKey(b);
-    const ja = jitterAt(ka.kx, ka.ky, seed, cornerAmp);
-    out.push({ x: a.x + ja.x, y: a.y + ja.y });
-
-    // Mid-edge vertex — absolute jitter keyed by sorted corners so both
-    // adjacent regions land on the exact same point (no gaps / overlaps).
-    const mx = (a.x + b.x) / 2;
-    const my = (a.y + b.y) / 2;
-    const ekx = Math.min(ka.kx, kb.kx) * 73856093 + Math.max(ka.kx, kb.kx);
-    const eky = Math.min(ka.ky, kb.ky) * 19349663 + Math.max(ka.ky, kb.ky);
-    const jm = jitterAt(ekx | 0, eky | 0, seed ^ 0x51f3, midAmp);
-    out.push({ x: mx + jm.x, y: my + jm.y });
+    const ideal = hexCornerIdeal(q, r, i, HEX_SIZE);
+    out.push({
+      x: cx + (ideal.x - cx) * scale,
+      y: cy + (ideal.y - cy) * scale,
+    });
   }
   return out;
 }
 
-export function regionPolygonPointsAttr(
-  q: number,
-  r: number,
-  size = HEX_SIZE
-): string {
-  return regionPolygon(q, r, size)
+export function regionPolygonPointsAttr(q: number, r: number): string {
+  return regionPolygon(q, r)
     .map((p) => `${p.x},${p.y}`)
     .join(" ");
+}
+
+/** Geometric area units for a region (matches persisted HexCell.area). */
+export function regionAreaUnits(q: number, r: number): number {
+  return (
+    ensureRegionGeometry().areas.get(hexId(q, r)) ??
+    Math.max(1, Math.round(shoelace(regionPolygon(q, r)) / AREA_GEO_DIVISOR))
+  );
 }
 
 /** Ray-cast point-in-polygon (inclusive edges via epsilon). */
@@ -384,34 +505,23 @@ export function mapPixelBounds(
 
 /** Shoelace area of the prefecture polygon (SVG units²). */
 export function regionPolygonArea(q: number, r: number): number {
-  const poly = regionPolygon(q, r);
-  let sum = 0;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const a = poly[i]!;
-    const b = poly[j]!;
-    sum += b.x * a.y - a.x * b.y;
-  }
-  return Math.abs(sum) / 2;
+  return shoelace(regionPolygon(q, r));
 }
 
-/**
- * Assign unique area units from organic polygon size (rank → REGION_AREA_MIN+i).
- * Guarantees every region has a distinct 土地の広さ.
- */
-export function assignUniqueRegionAreas(
+/** Persist geometric area units from the drawn (scaled) polygon footprint. */
+export function assignGeometricRegionAreas(
   hexes: Record<HexId, HexCell>
 ): void {
-  const cells = Object.values(hexes);
-  cells.sort((a, b) => {
-    const da = regionPolygonArea(a.q, a.r);
-    const db = regionPolygonArea(b.q, b.r);
-    if (da !== db) return da - db;
-    return a.id.localeCompare(b.id);
-  });
-  for (let i = 0; i < cells.length; i++) {
-    cells[i]!.area = REGION_AREA_MIN + i;
+  const geom = ensureRegionGeometry();
+  for (const h of Object.values(hexes)) {
+    h.area =
+      geom.areas.get(h.id) ??
+      Math.max(1, Math.round(shoelace(regionPolygon(h.q, h.r)) / AREA_GEO_DIVISOR));
   }
 }
+
+/** @deprecated Use assignGeometricRegionAreas. */
+export const assignUniqueRegionAreas = assignGeometricRegionAreas;
 
 function emptyCell(q: number, r: number): HexCell {
   const id = hexId(q, r);
@@ -419,7 +529,7 @@ function emptyCell(q: number, r: number): HexCell {
     id,
     q,
     r,
-    area: REGION_AREA_MIN,
+    area: regionAreaUnits(q, r),
     ownerFactionId: null,
     buyerPlayerId: null,
     purchasePriceT: 0,
@@ -430,11 +540,12 @@ function emptyCell(q: number, r: number): HexCell {
 }
 
 export function buildEmptyHexField(): Record<HexId, HexCell> {
+  invalidateRegionGeometry();
   const hexes: Record<HexId, HexCell> = {};
   for (const { q, r } of getContinentLayout()) {
     hexes[hexId(q, r)] = emptyCell(q, r);
   }
-  assignUniqueRegionAreas(hexes);
+  assignGeometricRegionAreas(hexes);
   return hexes;
 }
 
