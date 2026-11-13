@@ -36,10 +36,11 @@ export type HexMapProps = {
 };
 
 /** High-contrast action colors on the dark map (avoid gray mud). */
-const BUY_FILL = "rgba(45, 212, 160, 0.72)";
-const BUY_STROKE = "#9af5d0";
-const BUY_FOOTHOLD_FILL = "rgba(245, 200, 66, 0.78)";
-const BUY_FOOTHOLD_STROKE = "#ffe9a0";
+/** Buyable / foothold: outline only — no solid fill (reads as “claimable”, not “owned”). */
+const BUY_FILL = "transparent";
+const BUY_STROKE = "#5eead4";
+const BUY_FOOTHOLD_FILL = "transparent";
+const BUY_FOOTHOLD_STROKE = "#f5d76e";
 const RAID_STROKE = "#ff6b81";
 const EMPTY_DIM_FILL = "rgba(70, 100, 130, 0.28)";
 const EMPTY_DIM_STROKE = "rgba(200, 220, 240, 0.22)";
@@ -418,7 +419,9 @@ export function HexMap({
 
   const strokeWidthFor = (h: HexCell, action: HexActionHint): number => {
     if (selectedId === h.id) return 2.6;
-    if (action === "buy" || action === "raid") return 2.1;
+    // Slightly thicker rings so outline-only buy/foothold stay readable.
+    if (action === "buy") return 2.4;
+    if (action === "raid") return 2.1;
     return 1;
   };
 
@@ -466,19 +469,16 @@ export function HexMap({
           <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-bold text-[color:var(--ink)]">
             <span className="inline-flex items-center gap-1">
               <span
-                className="inline-block h-2.5 w-2.5"
-                style={{ background: BUY_FILL, boxShadow: `0 0 0 1px ${BUY_STROKE}` }}
+                className="inline-block h-2.5 w-2.5 bg-transparent"
+                style={{ boxShadow: `inset 0 0 0 2px ${BUY_STROKE}` }}
                 aria-hidden
               />
               {t("territoryLegendBuy")}
             </span>
             <span className="inline-flex items-center gap-1">
               <span
-                className="inline-block h-2.5 w-2.5"
-                style={{
-                  background: BUY_FOOTHOLD_FILL,
-                  boxShadow: `0 0 0 1px ${BUY_FOOTHOLD_STROKE}`,
-                }}
+                className="inline-block h-2.5 w-2.5 bg-transparent"
+                style={{ boxShadow: `inset 0 0 0 2px ${BUY_FOOTHOLD_STROKE}` }}
                 aria-hidden
               />
               {t("territoryLegendFoothold")}
