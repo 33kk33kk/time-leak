@@ -427,6 +427,7 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
             playerId={playerId}
             displayName={displayName}
             onChanged={bump}
+            onToast={showPopup}
           />
         </div>
       )}

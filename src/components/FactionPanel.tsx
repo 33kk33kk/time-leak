@@ -20,6 +20,8 @@ export type FactionPanelProps = {
   playerId: string;
   displayName: string;
   onChanged: () => void;
+  /** Centered Territory toast — action feedback, not inline status. */
+  onToast: (text: string, tone?: "ok" | "warn") => void;
 };
 
 export function FactionPanel({
@@ -27,6 +29,7 @@ export function FactionPanel({
   playerId,
   displayName,
   onChanged,
+  onToast,
 }: FactionPanelProps) {
   const { t } = useI18n();
   const myFid = playerFactionId(state, playerId);
@@ -37,21 +40,24 @@ export function FactionPanel({
   const [joinMode, setJoinMode] = useState<"open" | "application">(
     "application"
   );
-  const [msg, setMsg] = useState<string | null>(null);
   const [settingsMode, setSettingsMode] = useState<"open" | "application">(
     myFaction?.joinMode ?? "application"
   );
 
-  const canCreate =
-    !myFid && !state.createdFactionOnce[playerId];
+  const canCreate = !myFid && !state.createdFactionOnce[playerId];
 
   const onCreate = () => {
     const res = createFaction({ playerId, name, joinMode });
     if (!res.ok) {
-      setMsg(t(`territoryFactionErr_${res.reason}` as "territoryFactionErr_name_invalid"));
+      onToast(
+        t(
+          `territoryFactionErr_${res.reason}` as "territoryFactionErr_name_invalid"
+        ),
+        "warn"
+      );
       return;
     }
-    setMsg(t("territoryFactionCreated"));
+    onToast(t("territoryFactionCreated"), "ok");
     setName("");
     onChanged();
   };
@@ -63,13 +69,15 @@ export function FactionPanel({
       factionId,
     });
     if (!res.ok) {
-      setMsg(t(`territoryJoinErr_${res.reason}` as "territoryJoinErr_full"));
+      onToast(
+        t(`territoryJoinErr_${res.reason}` as "territoryJoinErr_full"),
+        "warn"
+      );
       return;
     }
-    setMsg(
-      res.status === "joined"
-        ? t("territoryJoined")
-        : t("territoryApplied")
+    onToast(
+      res.status === "joined" ? t("territoryJoined") : t("territoryApplied"),
+      "ok"
     );
     onChanged();
   };
@@ -135,10 +143,9 @@ export function FactionPanel({
                   factionId: myFaction.id,
                   joinMode: settingsMode,
                 });
-                setMsg(
-                  res.ok
-                    ? t("territorySettingsSaved")
-                    : t("territorySettingsFail")
+                onToast(
+                  res.ok ? t("territorySettingsSaved") : t("territorySettingsFail"),
+                  res.ok ? "ok" : "warn"
                 );
                 onChanged();
               }}
@@ -166,12 +173,24 @@ export function FactionPanel({
                         type="button"
                         className="min-h-9 bg-[color:var(--gain)] px-2 font-bold text-[#0a0c10]"
                         onClick={() => {
-                          resolveApplication({
+                          const res = resolveApplication({
                             leaderId: playerId,
                             factionId: myFaction.id,
                             applicantId: a.playerId,
                             accept: true,
                           });
+                          if (!res.ok) {
+                            onToast(
+                              res.reason === "full"
+                                ? t("territoryJoinErr_full")
+                                : res.reason === "already_in_faction"
+                                  ? t("territoryJoinErr_already_in_faction")
+                                  : t("territorySettingsFail"),
+                              "warn"
+                            );
+                          } else {
+                            onToast(t("territoryAccepted"), "ok");
+                          }
                           onChanged();
                         }}
                       >
@@ -181,12 +200,17 @@ export function FactionPanel({
                         type="button"
                         className="min-h-9 bg-[color:var(--surface-strong)] px-2 font-bold text-[color:var(--ink)]"
                         onClick={() => {
-                          resolveApplication({
+                          const res = resolveApplication({
                             leaderId: playerId,
                             factionId: myFaction.id,
                             applicantId: a.playerId,
                             accept: false,
                           });
+                          if (!res.ok) {
+                            onToast(t("territorySettingsFail"), "warn");
+                          } else {
+                            onToast(t("territoryRejected"), "ok");
+                          }
                           onChanged();
                         }}
                       >
@@ -201,9 +225,6 @@ export function FactionPanel({
               {t("territoryChatSoon")}
             </p>
           </div>
-        )}
-        {msg && (
-          <p className="text-sm font-semibold text-[color:var(--gain)]">{msg}</p>
         )}
       </div>
     );
@@ -301,9 +322,6 @@ export function FactionPanel({
           </ul>
         )}
       </div>
-      {msg && (
-        <p className="text-sm font-semibold text-[color:var(--gain)]">{msg}</p>
-      )}
     </div>
   );
 }
