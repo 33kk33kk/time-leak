@@ -23,6 +23,7 @@ import {
   forceResetSeason,
   getTerritoryPlayerId,
   getTerritoryRevision,
+  hexActionHint,
   isFootholdOnlyField,
   maybeAdvanceSeason,
   nextClaimCostT,
@@ -100,7 +101,6 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
     ? state.hexes[selectedId] ?? null
     : null;
   const ranking = useMemo(() => areaRanking(state), [state, tick]);
-  const footholdOnly = isFootholdOnlyField(state);
 
   const seasonLeftMs = Math.max(0, state.season.endsAtMs - Date.now());
   const seasonLeftLabel = formatDurationSeconds(
@@ -108,15 +108,16 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
     locale
   );
 
-  const onClaim = () => {
-    if (!selected) return;
+  const onClaim = useCallback(() => {
+    const hex = selectedId ? state.hexes[selectedId] : null;
+    if (!hex) return;
     unlockGameAudio();
     const remainingLifeT = Math.floor(life.remainingMs / 1000);
     const res = claimHex({
       playerId,
-      hexId: selected.id,
+      hexId: hex.id,
       remainingLifeT,
-      footholdOnlyField: footholdOnly,
+      footholdOnlyField: isFootholdOnlyField(state),
     });
     if (!res.ok) {
       setToast(t(`territoryClaimErr_${res.reason}` as "territoryClaimErr_no_faction"));
@@ -136,7 +137,37 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
     );
     playGameSfx("tabSwitch");
     bump();
-  };
+  }, [
+    selectedId,
+    state,
+    playerId,
+    life,
+    t,
+    locale,
+    bump,
+  ]);
+
+  /** TIM-105: retap selected buyable/raidable hex confirms claim if life allows. */
+  const onSelectHex = useCallback(
+    (id: string) => {
+      if (selectedId === id) {
+        const hex = state.hexes[id];
+        if (!hex) return;
+        const action = hexActionHint(state, hex, playerId);
+        if (action === "buy" || action === "raid") {
+          const cost = nextClaimCostT(hex);
+          const remainingLifeT = Math.floor(life.remainingMs / 1000);
+          if (remainingLifeT >= cost) {
+            onClaim();
+            return;
+          }
+        }
+        return;
+      }
+      setSelectedId(id);
+    },
+    [selectedId, state, playerId, life.remainingMs, onClaim]
+  );
 
   const ownerFaction = selected?.ownerFactionId
     ? state.factions[selected.ownerFactionId]
@@ -195,7 +226,7 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
               selectedId={selectedId}
               myFactionId={myFid}
               playerId={playerId}
-              onSelect={setSelectedId}
+              onSelect={onSelectHex}
             />
           </div>
 
