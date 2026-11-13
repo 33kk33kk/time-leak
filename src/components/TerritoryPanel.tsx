@@ -156,8 +156,21 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
     const hex = selectedId ? state.hexes[selectedId] : null;
     if (!hex) return;
     unlockGameAudio();
-    if (!playerFactionId(state, playerId)) {
+    const fid = playerFactionId(state, playerId);
+    if (!fid) {
       showPopup(t("territoryNeedFaction"), "warn");
+      playGameSfx("tabSwitch");
+      return;
+    }
+    const hasLand = factionHasFoothold(state, fid);
+    if (!hasLand && !hex.footholdReserved) {
+      showPopup(t("territoryClaimErr_need_foothold"), "warn");
+      playGameSfx("tabSwitch");
+      return;
+    }
+    const action = hexActionHint(state, hex, playerId);
+    if (action !== "buy" && action !== "raid") {
+      showPopup(t("territoryUnbuyableArea"), "warn");
       playGameSfx("tabSwitch");
       return;
     }
@@ -169,10 +182,20 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
       footholdOnlyField: isFootholdOnlyField(state),
     });
     if (!res.ok) {
+      const unbuyableReasons = new Set([
+        "not_adjacent",
+        "foothold_only",
+        "owned_by_self",
+        "need_foothold",
+      ]);
       showPopup(
         res.reason === "no_faction"
           ? t("territoryNeedFaction")
-          : t(`territoryClaimErr_${res.reason}` as "territoryClaimErr_no_faction"),
+          : unbuyableReasons.has(res.reason)
+            ? res.reason === "need_foothold"
+              ? t("territoryClaimErr_need_foothold")
+              : t("territoryUnbuyableArea")
+            : t(`territoryClaimErr_${res.reason}` as "territoryClaimErr_no_faction"),
         "warn"
       );
       playGameSfx("tabSwitch");
@@ -226,7 +249,10 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
           }
           showPopup(t("territoryClaimErr_insufficient_life"), "warn");
           playGameSfx("tabSwitch");
+          return;
         }
+        showPopup(t("territoryUnbuyableArea"), "warn");
+        playGameSfx("tabSwitch");
         return;
       }
       setSelectedId(id);

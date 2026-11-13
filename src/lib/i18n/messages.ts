@@ -569,6 +569,8 @@ const ja = {
   territoryClaimErr_insufficient_life: "寿命が足りない。",
   territoryClaimErr_race_lost: "先を越された。",
   territoryClaimErr_empty_expected: "状態が変わった。",
+  /** Retap / 購入 on non-actionable region (not adjacent, reserved, own land, etc.). */
+  territoryUnbuyableArea: "ここは購入／略奪できないエリア。",
   territoryCreateFaction: "派閥を作る",
   territoryFactionNamePh: "派閥名",
   territoryCreateCta: "創設する",
@@ -1198,6 +1200,7 @@ const en: Record<MessageKey, string> = {
   territoryClaimErr_insufficient_life: "Not enough life.",
   territoryClaimErr_race_lost: "Someone else claimed it first.",
   territoryClaimErr_empty_expected: "State changed.",
+  territoryUnbuyableArea: "This area cannot be bought or raided.",
   territoryCreateFaction: "Create faction",
   territoryFactionNamePh: "Faction name",
   territoryCreateCta: "Found",
