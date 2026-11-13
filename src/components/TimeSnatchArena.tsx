@@ -139,27 +139,40 @@ function LifeReadout({
       >
         {life}
       </motion.p>
-      <div className={`flex gap-1 ${you ? "" : "flex-row-reverse"}`}>
-        {Array.from({ length: ROUNDS_TO_WIN }).map((_, i) => (
-          <motion.span
-            key={i}
-            animate={
-              hit && i === life
-                ? {
-                    scale: [1, 1.6, 0.4],
-                    opacity: [1, 1, 0.35],
-                    backgroundColor: ["#f87171", "#dc2626", "transparent"],
-                  }
-                : {}
-            }
-            transition={{ duration: 0.5 }}
-            className={`h-1.5 w-3 border ${
-              i < life
-                ? "border-[color:var(--gain)] bg-[color:var(--gain)]"
-                : "border-[color:var(--line)] bg-transparent"
-            }`}
-          />
-        ))}
+      <div
+        className={`flex gap-0.5 ${you ? "" : "flex-row-reverse"}`}
+        aria-label={`${life} / ${ROUNDS_TO_WIN}`}
+      >
+        {Array.from({ length: ROUNDS_TO_WIN }).map((_, i) => {
+          const filled = i < life;
+          const critical = filled && life <= 1;
+          return (
+            <motion.span
+              key={i}
+              animate={
+                hit && i === life
+                  ? {
+                      scale: [1, 1.55, 0.85, 1],
+                      opacity: [1, 1, 0.45, 0.4],
+                    }
+                  : { scale: 1, opacity: filled ? 1 : 0.35 }
+              }
+              transition={{ duration: 0.45 }}
+              className={`select-none font-display text-[1.15rem] leading-none ${
+                critical
+                  ? "text-[#ff6b81] drop-shadow-[0_0_8px_rgba(255,107,129,0.75)]"
+                  : filled
+                    ? you
+                      ? "text-[color:var(--accent)] drop-shadow-[0_0_6px_rgba(196,30,58,0.55)]"
+                      : "text-[#f3f0ea] drop-shadow-[0_0_5px_rgba(243,240,234,0.35)]"
+                    : "text-[color:var(--ink)]/30"
+              }`}
+              aria-hidden
+            >
+              {filled ? "♥" : "♡"}
+            </motion.span>
+          );
+        })}
       </div>
     </div>
   );
