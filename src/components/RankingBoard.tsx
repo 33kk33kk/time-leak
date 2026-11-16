@@ -203,7 +203,9 @@ export function RankingBoard({
 
   if (rankings.length === 0 && !stickyYou) {
     return (
-      <p className="text-sm text-[color:var(--ink)]">{t("rankingsEmpty")}</p>
+      <p className="tl-card px-3 py-3 text-sm leading-relaxed text-[color:var(--ink)]">
+        {t("rankingsEmpty")}
+      </p>
     );
   }
 

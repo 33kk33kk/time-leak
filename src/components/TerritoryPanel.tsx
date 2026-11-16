@@ -440,6 +440,20 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
                 {" · "}
                 {formatDurationSeconds(nextClaimCostT(selected), locale)}
               </button>
+              {canClaim ? (
+                <p className="mt-2 text-center text-[12px] font-semibold text-[color:var(--ink)]/80">
+                  {t("spendRemainingAfter", {
+                    amount: formatDurationSeconds(
+                      Math.max(
+                        0,
+                        Math.floor(life.remainingMs / 1000) -
+                          nextClaimCostT(selected)
+                      ),
+                      locale
+                    ),
+                  })}
+                </p>
+              ) : null}
             </div>
           )}
         </div>

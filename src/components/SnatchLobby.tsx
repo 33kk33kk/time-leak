@@ -53,6 +53,7 @@ import {
   type BestSnatchRound,
 } from "@/lib/bestSnatch";
 import { springSoft } from "@/lib/motion";
+import { LifeMark } from "@/components/LifeMark";
 
 export type SnatchLobbyProps = {
   accessToken?: string;
@@ -1119,7 +1120,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
           {(titleLabel || vipPrefOn || vipActive) && (
             <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
               {titleLabel ? (
-                <span className="font-prestige border border-[color:var(--accent)]/40 bg-[color:var(--accent)]/10 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[color:var(--accent)]">
+                <span className="font-prestige rounded-[var(--radius-sm)] bg-[color:var(--accent)]/10 px-2 py-0.5 text-[11px] font-semibold tracking-wide text-[color:var(--accent)]">
                   {titleLabel}
                 </span>
               ) : null}
@@ -1164,7 +1165,8 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
             <span className="text-[color:var(--accent)]">{rating}</span>
           </p>
         </div>
-        <p className="relative mt-0.5 font-display text-2xl tracking-[0.05em] text-[color:var(--accent)]">
+        <p className="relative mt-1 flex items-center gap-1.5 font-display text-2xl tracking-[0.05em] text-[color:var(--accent)]">
+          <LifeMark size={20} />
           {formatDurationSeconds(stakeT || session.stakeT, locale)}
         </p>
         <p className="relative mt-1 text-[11px] leading-snug text-[color:var(--fog)]">
@@ -1639,7 +1641,9 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
             onClick={() => void onMatchmake()}
             className="btn-primary w-full min-h-12 text-base tracking-wide"
           >
-            {busy ? t("snatchMatching") : t("snatchQueue")}
+            {busy
+              ? t("snatchMatching")
+              : `${t("snatchQueue")} · ${formatDurationSeconds(entryNeed, locale)}`}
           </button>
         )}
         {flash ? (
@@ -1647,12 +1651,17 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
             {flash}
           </p>
         ) : !blocked ? (
-          <p className="text-center text-[11px] text-[color:var(--gain)]">
-            {t("snatchReady")}
+          <p className="text-center text-[12px] font-semibold text-[color:var(--ink)]/80">
+            {t("spendRemainingAfter", {
+              amount: formatDurationSeconds(
+                Math.max(0, session.remainingTimeT - entryNeed),
+                locale
+              ),
+            })}
           </p>
         ) : null}
 
-        {/* DEV — jump straight into win Chronos absorb (ghost, no life change). */}
+        {process.env.NODE_ENV === "development" ? (
         <button
           type="button"
           data-testid="snatch-chronos-preview"
@@ -1730,6 +1739,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         >
           {t("snatchChronosPreviewBtn")}
         </button>
+        ) : null}
       </div>
     </div>
   );

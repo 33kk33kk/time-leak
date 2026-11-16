@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useI18n } from "@/components/I18nProvider";
 import { formatDurationSeconds } from "@/lib/formatDuration";
+import { LifeMark } from "@/components/LifeMark";
 import type { InventoryItemId } from "@/lib/inventory";
 import type { MessageKey } from "@/lib/i18n/messages";
 
@@ -39,6 +40,7 @@ export type HomeReturnPopsProps = {
   onDismissDividend: () => void;
   rankChips: string[];
   onDismissRank: () => void;
+  remainingTimeT: number;
 };
 
 export function HomeReturnPops({
@@ -52,6 +54,7 @@ export function HomeReturnPops({
   onDismissDividend,
   rankChips,
   onDismissRank,
+  remainingTimeT,
 }: HomeReturnPopsProps) {
   const { t, locale } = useI18n();
   const [adWatching, setAdWatching] = useState(false);
@@ -152,23 +155,24 @@ export function HomeReturnPops({
             </p>
             <div className="mt-2 flex items-baseline justify-between gap-2">
               <div>
-                <p className="text-[10px] text-[color:var(--ink)]/80">
+                <p className="text-[11px] font-semibold text-[color:var(--ink)]/80">
                   {t("homeIdleAccrued")}
                 </p>
-                <p className="font-mono text-lg tabular-nums text-[color:var(--accent)]">
+                <p className="mt-0.5 flex items-center gap-1 font-mono text-xl font-semibold tabular-nums text-[color:var(--accent)]">
+                  <LifeMark size={16} />
                   {formatDurationSeconds(idleClaim.accruedT, locale)}
                 </p>
               </div>
               <div className="text-right">
-                <p className="text-[10px] text-[color:var(--ink)]/80">
+                <p className="text-[11px] font-semibold text-[color:var(--ink)]/80">
                   {t("homeIdleCap")}
                 </p>
-                <p className="font-mono text-sm tabular-nums text-[color:var(--ink)]">
+                <p className="mt-0.5 font-mono text-sm tabular-nums text-[color:var(--ink)]">
                   {formatDurationSeconds(idleClaim.capT, locale)}
                 </p>
               </div>
             </div>
-            <div className="mt-2 h-1.5 overflow-hidden bg-[color:var(--line)]">
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[color:var(--surface)]">
               <div
                 className="h-full bg-[color:var(--accent)]"
                 style={{
@@ -200,6 +204,14 @@ export function HomeReturnPops({
                 >
                   {t("homeIdleClaim")}
                 </button>
+                <p className="text-center text-[11px] font-semibold text-[color:var(--ink)]/70">
+                  {t("homeIdleAfter", {
+                    amount: formatDurationSeconds(
+                      remainingTimeT + idleClaim.accruedT,
+                      locale
+                    ),
+                  })}
+                </p>
                 <button
                   type="button"
                   disabled={claimDisabled}
@@ -212,6 +224,17 @@ export function HomeReturnPops({
                 >
                   {t("homeIdleClaimAd")}
                 </button>
+                <p className="text-center text-[11px] font-semibold text-[color:var(--ink)]/70">
+                  {t("homeIdleAfter", {
+                    amount: formatDurationSeconds(
+                      remainingTimeT + idleClaim.accruedT * 2,
+                      locale
+                    ),
+                  })}
+                </p>
+                <p className="text-center text-[11px] leading-relaxed text-[color:var(--ink)]/60">
+                  {t("currencyAdOptional")}
+                </p>
               </div>
             )}
           </div>

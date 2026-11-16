@@ -6,6 +6,7 @@ import { useLife, useLifeDisplayMs } from "@/components/LifeProvider";
 import { useBgm } from "@/components/BgmProvider";
 import { RankingBoard, type RankingBoardKind } from "@/components/RankingBoard";
 import { HomeRetentionBlocks } from "@/components/HomeRetentionBlocks";
+import { LifeMark } from "@/components/LifeMark";
 import {
   formatCountdownClock,
   formatDurationMs,
@@ -378,8 +379,8 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
         <p className="eyebrow mt-2">{t("homeStatusTitle")}</p>
       </section>
 
-      <section className="relative mt-3 grid grid-cols-2 gap-2">
-        <div className="panel px-3 py-2.5">
+      <section className="relative mt-3 grid grid-cols-2 gap-3">
+        <div className="panel px-3 py-3">
           <p className="eyebrow">{t("homeLivedLabel")}</p>
           <p className="mt-1 font-mono text-base tabular-nums text-[color:var(--ink)]">
             {life.ready
@@ -387,14 +388,19 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
               : t("lifeSyncing")}
           </p>
         </div>
-        <div className="panel relative overflow-hidden px-3 py-2.5">
+        <div className="panel relative overflow-hidden px-3 py-3">
           <div
             aria-hidden
             className="pointer-events-none absolute inset-0 bg-[linear-gradient(135deg,rgba(196,30,58,0.1),transparent_60%)]"
           />
-          <p className="eyebrow relative">{t("homeRemainingLabel")}</p>
+          <p className="eyebrow relative flex items-center gap-1">
+            <span className="text-[color:var(--accent)]">
+              <LifeMark size={12} />
+            </span>
+            {t("homeRemainingLabel")}
+          </p>
           <p
-            className={`relative mt-1 font-mono text-base tabular-nums ${
+            className={`relative mt-1 font-mono text-xl font-semibold tabular-nums ${
               life.isDead
                 ? "text-[color:var(--danger)]"
                 : "text-[color:var(--accent)]"
@@ -403,7 +409,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
             {!life.ready
               ? t("lifeSyncing")
               : life.isDead
-                ? t("lifeTimeUp")
+                ? t("lifeChipEmpty")
                 : formatCountdownClock(homeLifeMs)}
           </p>
         </div>
@@ -454,16 +460,16 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
       <section className="panel relative mt-4">
         <div className="flex items-center justify-between gap-2 px-3 py-2">
           <p className="eyebrow">{t("homePortfolioBoard")}</p>
-          <p className="font-mono text-[10px] tabular-nums text-[color:var(--gain)]">
+          <p className="font-mono text-[12px] tabular-nums text-[color:var(--gain)]">
             +{formatDurationSeconds(incomeT, locale)}
             <span className="ml-1 text-[color:var(--ink)]/70">/h</span>
           </p>
         </div>
-        <ul className="grid grid-cols-2 gap-px bg-[color:var(--line)]">
+        <ul className="grid grid-cols-2 gap-2 px-2 pb-2">
           {assetRows.map((row) => (
             <li
               key={row.key}
-              className="flex items-baseline justify-between gap-1 bg-[color:var(--surface)] px-3 py-2.5"
+              className="flex items-baseline justify-between gap-1 rounded-[var(--radius-sm)] px-3 py-2.5"
               style={{ background: row.wash }}
             >
               <span className="flex min-w-0 items-center gap-1 text-[11px] font-medium text-[color:var(--ink)]">
@@ -494,37 +500,37 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
         <p className="eyebrow">
           {t("homeAchievementsTitle")}
         </p>
-        <div className="tl-card mt-1.5 grid grid-cols-4 divide-x divide-[color:var(--line)] overflow-hidden">
-          <div className="px-1.5 py-2 text-center">
-            <p className="text-[10px] font-semibold text-[color:var(--ink)]/80">
+        <div className="mt-2 grid grid-cols-4 gap-2">
+          <div className="tl-card px-1.5 py-2.5 text-center">
+            <p className="text-[11px] font-semibold text-[color:var(--ink)]/80">
               {t("homeSnatchWinnings")}
             </p>
-            <p className="mt-0.5 font-mono text-[11px] tabular-nums text-[color:var(--ink)]">
+            <p className="mt-0.5 font-mono text-[12px] tabular-nums text-[color:var(--ink)]">
               {formatDurationSeconds(snatch.winningsT, locale, { signed: true })}
             </p>
           </div>
-          <div className="px-1.5 py-2 text-center">
-            <p className="text-[10px] font-semibold text-[color:var(--ink)]/80">
+          <div className="tl-card px-1.5 py-2.5 text-center">
+            <p className="text-[11px] font-semibold text-[color:var(--ink)]/80">
               {t("homeSnatchWins")}
             </p>
-            <p className="mt-0.5 font-mono text-[11px] tabular-nums text-[color:var(--ink)]">
+            <p className="mt-0.5 font-mono text-[12px] tabular-nums text-[color:var(--ink)]">
               {snatch.wins}
             </p>
           </div>
-          <div className="px-1.5 py-2 text-center">
-            <p className="text-[10px] font-semibold text-[color:var(--ink)]/80">
+          <div className="tl-card px-1.5 py-2.5 text-center">
+            <p className="text-[11px] font-semibold text-[color:var(--ink)]/80">
               {t("homeSnatchWinRate")}
             </p>
-            <p className="mt-0.5 font-mono text-[11px] tabular-nums text-[color:var(--ink)]">
+            <p className="mt-0.5 font-mono text-[12px] tabular-nums text-[color:var(--ink)]">
               {formatPnlRate(winRate)}
             </p>
           </div>
-          <div className="px-1.5 py-2 text-center">
-            <p className="text-[10px] font-semibold text-[color:var(--ink)]/80">
+          <div className="tl-card px-1.5 py-2.5 text-center">
+            <p className="text-[11px] font-semibold text-[color:var(--ink)]/80">
               {t("homeInvestRealized")}
             </p>
             <p
-              className={`mt-0.5 font-mono text-[11px] tabular-nums ${
+              className={`mt-0.5 font-mono text-[12px] tabular-nums ${
                 realizedPnl > 0
                   ? "text-[color:var(--gain)]"
                   : realizedPnl < 0
@@ -576,7 +582,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                     value={nameDraft}
                     onChange={(e) => setNameDraft(e.target.value)}
                     maxLength={16}
-                    className="tl-input min-h-9 min-w-0 flex-1 text-[13px]"
+                    className="tl-input min-h-11 min-w-0 flex-1 text-[13px]"
                   />
                   <button
                     type="button"
@@ -597,7 +603,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                       setNameFlash(t("homeSettingsNameSaved"));
                       window.dispatchEvent(new Event("time-leak:profile"));
                     }}
-                    className="btn-primary shrink-0 min-h-9 px-3 text-[11px]"
+                    className="btn-primary shrink-0 min-h-11 px-3 text-[12px]"
                   >
                     {t("homeSettingsNameSave")}
                   </button>
@@ -856,6 +862,19 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                 </div>
               </div>
               ) : null}
+
+              <div className="tl-card px-3 py-3">
+                <p className="eyebrow">{t("aboutTitle")}</p>
+                <p className="mt-2 text-[12px] leading-relaxed text-[color:var(--ink)]/85">
+                  {t("currencyDisclaimer")}
+                </p>
+                <p className="mt-1.5 text-[12px] leading-relaxed text-[color:var(--ink)]/75">
+                  {t("currencyAdOptional")}
+                </p>
+                <p className="mt-3 font-mono text-[11px] tabular-nums text-[color:var(--ink)]/55">
+                  {t("aboutVersion", { v: "0.1.0" })}
+                </p>
+              </div>
             </div>
           </div>
         </div>

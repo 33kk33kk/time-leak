@@ -309,7 +309,7 @@ export function FactionPanel({
 
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
-          <p className="text-xs font-bold tracking-[0.06em] text-[color:var(--accent)]">
+          <p className="eyebrow text-[color:var(--accent)]">
             {t("territoryJoinRecs")}
           </p>
           <button
@@ -324,7 +324,7 @@ export function FactionPanel({
           {t("territoryJoinRecsHint")}
         </p>
         {recommended.length === 0 ? (
-          <p className="text-sm font-semibold text-[color:var(--ink)]">
+          <p className="tl-card px-3 py-3 text-sm font-semibold text-[color:var(--ink)]">
             {t("territoryJoinRecsEmpty")}
           </p>
         ) : (

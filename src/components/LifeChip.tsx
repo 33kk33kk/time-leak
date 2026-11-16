@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "@/components/I18nProvider";
 import { useLife, useLifeDisplayMs } from "@/components/LifeProvider";
+import { LifeMark } from "@/components/LifeMark";
 import {
   formatCountdownClock,
   formatDeltaSeconds,
@@ -56,7 +57,7 @@ export function LifeChip({ compact = false }: { compact?: boolean }) {
   return (
     <div
       data-life-chip
-      className={`relative flex items-center gap-2 overflow-hidden rounded-full bg-[color:var(--chip-bg)] px-3 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_4px_14px_rgba(0,0,0,0.28)] ${
+      className={`relative flex min-h-11 items-center gap-1.5 overflow-hidden rounded-full bg-[color:var(--chip-bg)] px-3 py-1.5 shadow-[var(--elev-1)] ${
         compact ? "" : "sm:px-3.5 sm:py-1.5"
       }`}
       style={
@@ -88,18 +89,26 @@ export function LifeChip({ compact = false }: { compact?: boolean }) {
         />
       ) : null}
 
-      <span className="relative text-[10px] font-semibold tracking-[0.08em] text-[color:var(--ink)]/75">
+      <span
+        className={`relative ${
+          life.isDead ? "text-[color:var(--danger)]" : "text-[color:var(--accent)]"
+        }`}
+        style={!life.isDead && accent ? { color: accent } : undefined}
+      >
+        <LifeMark size={16} />
+      </span>
+      <span className="relative text-[11px] font-semibold text-[color:var(--ink)]/75">
         {t("lifeChipLabel")}
       </span>
       <span
-        className={`relative font-mono text-sm font-medium tabular-nums tracking-tight ${
+        className={`relative font-mono text-[15px] font-semibold tabular-nums tracking-tight ${
           life.isDead
             ? "text-[color:var(--danger)]"
             : "text-[color:var(--accent)]"
         }`}
         style={!life.isDead && accent ? { color: accent } : undefined}
       >
-        {life.isDead ? t("lifeTimeUp") : formatCountdownClock(displayMs)}
+        {life.isDead ? t("lifeChipEmpty") : formatCountdownClock(displayMs)}
       </span>
 
       {life.flash ? (

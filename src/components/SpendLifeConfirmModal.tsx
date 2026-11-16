@@ -85,7 +85,7 @@ export function SpendLifeConfirmModal({
             initial={{ opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ delay: 0.12 }}
-            className="mt-7 border border-[color:var(--accent)]/40 bg-[color:var(--accent)]/8 px-4 py-4"
+            className="tl-card mt-7 bg-[color:var(--accent)]/10 px-4 py-4"
           >
             <p className="eyebrow">{t("investConfirmRemainingAfter")}</p>
             <p className="mt-2 font-mono text-3xl font-semibold tabular-nums tracking-tight text-[color:var(--accent)]">

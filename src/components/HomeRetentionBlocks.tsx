@@ -278,6 +278,7 @@ export function HomeRetentionBlocks({
         }}
         rankChips={rankChips}
         onDismissRank={() => setRankChips([])}
+        remainingTimeT={Math.floor(life.remainingTimeT)}
       />
 
       <HomeInventoryPanel
