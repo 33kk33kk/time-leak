@@ -61,13 +61,12 @@ function ItemIcon({ id, active }: { id: InventoryItemId; active?: boolean }) {
   const accent = itemAccent(id);
   return (
     <span
-      className="relative flex h-14 w-14 items-center justify-center border"
+      className="relative flex h-14 w-14 items-center justify-center rounded-[var(--radius-sm)]"
       style={{
-        borderColor: accent,
         background: `color-mix(in srgb, ${accent} 18%, #12161c)`,
         boxShadow: active
           ? `0 0 16px color-mix(in srgb, ${accent} 45%, transparent)`
-          : undefined,
+          : "var(--elev-1)",
       }}
       aria-hidden
     >
@@ -291,12 +290,18 @@ export function HomeInventoryPanel({
         <span className="shrink-0 font-mono text-[12px] tabular-nums text-[color:var(--accent)]">
           ×{totalOwned}
         </span>
-        <span
+        <svg
           aria-hidden
-          className="shrink-0 text-[16px] leading-none text-[color:var(--ink)]/70"
+          viewBox="0 0 24 24"
+          className="h-5 w-5 shrink-0 text-[color:var(--ink)]/70"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
         >
-          ›
-        </span>
+          <path d="M9 6l6 6-6 6" />
+        </svg>
       </button>
 
       {flash && !open ? (
@@ -328,9 +333,9 @@ export function HomeInventoryPanel({
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 20, opacity: 0 }}
               transition={springSoft}
-              className="relative z-[1] flex max-h-[min(68dvh,560px)] w-full max-w-[390px] flex-col border-t border-[color:var(--accent)]/35 bg-[color:var(--surface-strong)] shadow-[0_-16px_48px_rgba(0,0,0,0.55)]"
+              className="tl-sheet relative z-[1] flex max-h-[min(68dvh,560px)] w-full max-w-[390px] flex-col"
             >
-              <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[color:var(--line)] px-4 pb-3 pt-4">
+              <div className="flex shrink-0 items-center justify-between gap-3 px-4 pb-3 pt-4">
                 <div className="min-w-0">
                   <p className="font-display text-2xl tracking-[0.06em] text-[color:var(--ink)]">
                     {t("homeInventoryTitle")}
@@ -342,7 +347,7 @@ export function HomeInventoryPanel({
                 <button
                   type="button"
                   onClick={closeAll}
-                  className="min-h-10 shrink-0 border border-[color:var(--line)] px-3 text-sm font-semibold text-[color:var(--ink)]"
+                  className="btn-steel min-h-11 shrink-0 px-3 text-sm font-semibold"
                 >
                   {t("homeInventoryClose")}
                 </button>
@@ -367,7 +372,7 @@ export function HomeInventoryPanel({
                         >
                           <span className="relative">
                             <ItemIcon id={item.id} active={active} />
-                            <span className="absolute -right-1.5 -top-1.5 min-w-[1.25rem] border border-[color:var(--accent)] bg-[color:var(--surface-strong)] px-1 font-mono text-[10px] font-bold tabular-nums text-[color:var(--accent)]">
+                            <span className="absolute -right-1.5 -top-1.5 min-w-[1.25rem] rounded-[var(--radius-sm)] bg-[color:var(--surface-strong)] px-1 font-mono text-[11px] font-bold tabular-nums text-[color:var(--accent)] shadow-[var(--elev-1)]">
                               ×{count}
                             </span>
                           </span>
@@ -375,7 +380,7 @@ export function HomeInventoryPanel({
                             {t(SHORT_NAME[item.id])}
                           </span>
                           {active ? (
-                            <span className="text-[9px] font-bold tracking-wide text-[color:var(--gain)]">
+                            <span className="text-[11px] font-bold tracking-wide text-[color:var(--gain)]">
                               {t("homeInventoryActive")}
                             </span>
                           ) : (
@@ -388,7 +393,7 @@ export function HomeInventoryPanel({
                 </ul>
 
                 {onAdGrant ? (
-                  <div className="mt-4 border border-dashed border-cyan-400/40 bg-cyan-400/5 px-3 py-2.5">
+                  <div className="tl-card mt-4 px-3 py-2.5">
                     <p className="text-[11px] text-[color:var(--ink)]/80">
                       {t("itemAdGrantHint")}
                     </p>
@@ -484,14 +489,14 @@ export function HomeInventoryPanel({
                             : t("homeInventoryUse")}
                         </button>
                       ) : (
-                        <p className="flex min-h-11 flex-1 items-center justify-center border border-[color:var(--line)] px-2 text-center text-[12px] font-semibold text-[color:var(--ink)]">
+                        <p className="flex min-h-11 flex-1 items-center justify-center px-2 text-center text-[12px] font-semibold text-[color:var(--ink)]/80">
                           {useHint(detailId) ?? t("homeInventorySnatchOnly")}
                         </p>
                       )}
                       <button
                         type="button"
                         onClick={() => setDetailId(null)}
-                        className="min-h-11 shrink-0 border border-[color:var(--line)] px-3 text-[13px] font-semibold text-[color:var(--ink)]"
+                        className="btn-steel min-h-11 shrink-0 px-3 text-[13px] font-semibold"
                       >
                         {t("homeInventoryClose")}
                       </button>

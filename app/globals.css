@@ -373,7 +373,7 @@ html[data-splash-morph="1"] [data-brand-landing] {
 
   .tl-seg-item {
     position: relative;
-    min-height: 2.5rem;
+    min-height: 2.75rem;
     border: 0;
     border-radius: var(--radius-sm);
     background: transparent;
@@ -427,8 +427,8 @@ html[data-splash-morph="1"] [data-brand-landing] {
 
   .tl-icon-btn {
     display: flex;
-    height: 2.5rem;
-    width: 2.5rem;
+    height: 2.75rem;
+    width: 2.75rem;
     align-items: center;
     justify-content: center;
     border: 0;

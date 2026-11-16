@@ -274,7 +274,7 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
     selectedAction === "buy" || selectedAction === "raid";
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+    <div className="relative flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
       {popup ? (
         <div
           role="status"
@@ -355,7 +355,7 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
             >
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[color:var(--accent)]">
+                  <p className="eyebrow text-[color:var(--accent)]">
                     {selected.footholdReserved
                       ? t("territoryFootholdTile")
                       : selected.ownerFactionId
@@ -466,11 +466,11 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
             {t("territorySeasonEnds", { when: seasonLeftLabel })}
           </p>
 
-          <p className="mt-4 text-xs font-bold uppercase tracking-[0.14em] text-[color:var(--accent)]">
+          <p className="eyebrow mt-4 text-[color:var(--accent)]">
             {t("territoryAreaRanking")}
           </p>
           {ranking.length === 0 ? (
-            <p className="mt-2 text-sm text-[color:var(--haze)]">
+            <p className="tl-card mt-2 px-3 py-3 text-sm text-[color:var(--haze)]">
               {t("territoryRankingEmpty")}
             </p>
           ) : (
@@ -498,11 +498,11 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
             </ol>
           )}
 
-          <p className="mt-4 text-xs font-bold uppercase tracking-[0.14em] text-[color:var(--ink)]">
+          <p className="eyebrow mt-4">
             {t("territoryArchiveTitle")}
           </p>
           {state.season.archives.length === 0 ? (
-            <p className="mt-2 text-sm text-[color:var(--haze)]">
+            <p className="tl-card mt-2 px-3 py-3 text-sm text-[color:var(--haze)]">
               {t("territoryArchiveEmpty")}
             </p>
           ) : (
@@ -528,6 +528,7 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
             </ul>
           )}
 
+          {process.env.NODE_ENV === "development" ? (
           <button
             type="button"
             className="btn-steel mt-4 min-h-11 w-full text-sm"
@@ -540,10 +541,11 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
           >
             {t("territoryForceReset")}
           </button>
+          ) : null}
 
           {process.env.NODE_ENV === "development" ? (
             <div className="tl-card mt-4 px-3 py-3">
-              <p className="text-xs font-bold uppercase tracking-[0.14em] text-[color:var(--accent)]">
+              <p className="eyebrow text-[color:var(--accent)]">
                 {t("territoryDevLifeTitle")}
               </p>
               <p className="mt-1 text-[11px] text-[color:var(--haze)]">

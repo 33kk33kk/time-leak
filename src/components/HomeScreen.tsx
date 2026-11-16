@@ -378,8 +378,8 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
         <p className="eyebrow mt-2">{t("homeStatusTitle")}</p>
       </section>
 
-      <section className="relative mt-2 grid grid-cols-2 gap-2">
-        <div className="panel px-2.5 py-2">
+      <section className="relative mt-3 grid grid-cols-2 gap-2">
+        <div className="panel px-3 py-2.5">
           <p className="eyebrow">{t("homeLivedLabel")}</p>
           <p className="mt-1 font-mono text-base tabular-nums text-[color:var(--ink)]">
             {life.ready
@@ -387,7 +387,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
               : t("lifeSyncing")}
           </p>
         </div>
-        <div className="panel relative overflow-hidden px-2.5 py-2">
+        <div className="panel relative overflow-hidden px-3 py-2.5">
           <div
             aria-hidden
             className="pointer-events-none absolute inset-0 bg-[linear-gradient(135deg,rgba(196,30,58,0.1),transparent_60%)]"
@@ -452,7 +452,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
       </section>
 
       <section className="panel relative mt-4">
-        <div className="flex items-center justify-between gap-2 border-b border-[color:var(--line)] px-2.5 py-1.5">
+        <div className="flex items-center justify-between gap-2 px-3 py-2">
           <p className="eyebrow">{t("homePortfolioBoard")}</p>
           <p className="font-mono text-[10px] tabular-nums text-[color:var(--gain)]">
             +{formatDurationSeconds(incomeT, locale)}
@@ -463,7 +463,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
           {assetRows.map((row) => (
             <li
               key={row.key}
-              className="flex items-baseline justify-between gap-1 bg-[color:var(--surface)] px-2 py-1.5"
+              className="flex items-baseline justify-between gap-1 bg-[color:var(--surface)] px-3 py-2.5"
               style={{ background: row.wash }}
             >
               <span className="flex min-w-0 items-center gap-1 text-[11px] font-medium text-[color:var(--ink)]">
@@ -480,7 +480,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
             </li>
           ))}
         </ul>
-        <div className="flex items-baseline justify-between gap-2 border-t border-[color:var(--line)] px-2.5 py-1.5">
+        <div className="flex items-baseline justify-between gap-2 px-3 py-2">
           <span className="text-[12px] font-semibold text-[color:var(--ink)]">
             {t("homeAssetTotal")}
           </span>
@@ -491,7 +491,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
       </section>
 
       <section className="relative mt-4">
-        <p className="text-[10px] uppercase tracking-[0.18em] text-[color:var(--ink)]/80">
+        <p className="eyebrow">
           {t("homeAchievementsTitle")}
         </p>
         <div className="tl-card mt-1.5 grid grid-cols-4 divide-x divide-[color:var(--line)] overflow-hidden">
@@ -568,7 +568,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
             <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-3 py-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
               {/* 1. Name */}
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--accent)]">
+                <p className="eyebrow text-[color:var(--accent)]">
                   {t("homeSettingsName")}
                 </p>
                 <div className="mt-1 flex gap-1.5">
@@ -627,7 +627,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
 
               {/* 2. Language */}
               <div className="grid grid-cols-[4.5rem_1fr] items-center gap-2">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--ink)]">
+                <p className="eyebrow">
                   {t("homeSettingsLang")}
                 </p>
                 <div
@@ -677,7 +677,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
 
               <div className="tl-card space-y-1.5 px-3 py-3">
                 <div className="grid grid-cols-[4.5rem_1fr] items-center gap-2">
-                  <p className="text-[10px] font-semibold text-[color:var(--ink)]">
+                  <p className="eyebrow">
                     {t("homeSettingsBgm")}
                   </p>
                   <div
@@ -698,7 +698,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                           bgm.setMuted(mute);
                         }}
                         data-active={bgm.muted === mute ? "1" : "0"}
-                        className="tl-seg-item min-h-8 flex-1 px-1.5"
+                        className="tl-seg-item flex-1 px-1.5"
                       >
                         {t(key)}
                       </button>
@@ -706,7 +706,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                   </div>
                 </div>
                 <div className="grid grid-cols-[4.5rem_1fr] items-center gap-2">
-                  <p className="text-[10px] font-semibold text-[color:var(--ink)]">
+                  <p className="eyebrow">
                     {t("homeSettingsBgmVolume")}
                   </p>
                   <div className="tl-seg grid-cols-3 text-[11px] font-semibold">
@@ -725,7 +725,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                           bgm.setBgmVolume(level);
                         }}
                         data-active={bgm.bgmVolume === level ? "1" : "0"}
-                        className="tl-seg-item min-h-8 flex-1 px-1"
+                        className="tl-seg-item flex-1 px-1"
                       >
                         {t(key)}
                       </button>
@@ -733,7 +733,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                   </div>
                 </div>
                 <div className="grid grid-cols-[4.5rem_1fr] items-center gap-2">
-                  <p className="text-[10px] font-semibold text-[color:var(--ink)]">
+                  <p className="eyebrow">
                     {t("homeSettingsSfx")}
                   </p>
                   <div className="tl-seg grid-cols-2 text-[11px] font-semibold">
@@ -751,7 +751,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                           bgm.setSfxMuted(mute);
                         }}
                         data-active={bgm.sfxMuted === mute ? "1" : "0"}
-                        className="tl-seg-item min-h-8 flex-1 px-1.5"
+                        className="tl-seg-item flex-1 px-1.5"
                       >
                         {t(key)}
                       </button>
@@ -759,7 +759,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                   </div>
                 </div>
                 <div className="grid grid-cols-[4.5rem_1fr] items-center gap-2">
-                  <p className="text-[10px] font-semibold text-[color:var(--ink)]">
+                  <p className="eyebrow">
                     {t("homeSettingsSfxVolume")}
                   </p>
                   <div className="tl-seg grid-cols-3 text-[11px] font-semibold">
@@ -779,7 +779,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                           playGameSfx("uiSoft");
                         }}
                         data-active={bgm.sfxVolume === level ? "1" : "0"}
-                        className="tl-seg-item min-h-8 flex-1 px-1"
+                        className="tl-seg-item flex-1 px-1"
                       >
                         {t(key)}
                       </button>
@@ -790,7 +790,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
 
               {/* 4. Trade confirm (secondary) */}
               <div className="grid grid-cols-[4.5rem_1fr] items-center gap-2">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[color:var(--ink)]">
+                <p className="eyebrow">
                   {t("homeSettingsTradeConfirm")}
                 </p>
                 <div
@@ -819,10 +819,11 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                 </div>
               </div>
 
-              {/* 5. Demo inventory (secondary) */}
+              {/* 5. Demo inventory — hidden in production */}
+              {process.env.NODE_ENV === "development" ? (
               <div className="tl-card px-3 py-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-[10px] font-semibold text-[color:var(--ink)]">
+                  <p className="eyebrow">
                     {t("homeSettingsInventory")}
                   </p>
                   <p className="font-mono text-[10px] tabular-nums text-[color:var(--accent)]">
@@ -837,7 +838,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                         setInventoryCount("loss_insurance_30", 0)
                       );
                     }}
-                    className="btn-steel min-h-8 flex-1 text-[11px]"
+                    className="btn-steel min-h-11 flex-1 text-[11px]"
                   >
                     {t("homeSettingsInsuranceZero")}
                   </button>
@@ -848,12 +849,13 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                         grantInventoryItem("loss_insurance_30", 1)
                       );
                     }}
-                    className="btn-primary min-h-8 flex-1 text-[11px]"
+                    className="btn-primary min-h-11 flex-1 text-[11px]"
                   >
                     {t("homeSettingsInsuranceGive")}
                   </button>
                 </div>
               </div>
+              ) : null}
             </div>
           </div>
         </div>

@@ -50,11 +50,8 @@ export function SnatchHowToSheet({ open, onClose }: SnatchHowToSheetProps) {
         transition={springSoft}
         className="tl-modal relative z-[1] flex max-h-[min(78vh,36rem)] w-full max-w-[340px] flex-col"
       >
-        <header className="shrink-0 border-b border-[color:var(--line)] px-4 py-3">
-          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[color:var(--accent)]">
-            TIME SNATCH
-          </p>
-          <h2 className="mt-0.5 font-display text-xl tracking-[0.06em] text-[color:var(--ink)]">
+        <header className="shrink-0 px-4 py-3">
+          <h2 className="font-display text-xl tracking-[0.06em] text-[color:var(--ink)]">
             {t("snatchHowToTitle")}
           </h2>
         </header>
@@ -66,7 +63,7 @@ export function SnatchHowToSheet({ open, onClose }: SnatchHowToSheetProps) {
           <ol className="mt-4 flex flex-col gap-4">
             {SECTIONS.map((sec, i) => (
               <li key={sec.title}>
-                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[color:var(--accent)]">
+                <p className="eyebrow text-[color:var(--accent)]">
                   <span className="mr-1.5 tabular-nums text-[color:var(--haze)]">
                     {i + 1}.
                   </span>
@@ -80,7 +77,7 @@ export function SnatchHowToSheet({ open, onClose }: SnatchHowToSheetProps) {
           </ol>
         </div>
 
-        <footer className="shrink-0 border-t border-[color:var(--line)] p-3">
+        <footer className="shrink-0 p-3">
           <button
             type="button"
             onClick={onClose}

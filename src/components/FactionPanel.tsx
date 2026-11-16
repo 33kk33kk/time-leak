@@ -224,7 +224,7 @@ export function FactionPanel({
               {t("territorySaveSettings")}
             </button>
 
-            <p className="mt-2 text-xs font-bold uppercase tracking-[0.14em] text-[color:var(--ink)]">
+            <p className="eyebrow mt-3">
               {t("territoryApplications")}
             </p>
             {myFaction.applications.length === 0 ? (

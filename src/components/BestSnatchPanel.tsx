@@ -34,7 +34,7 @@ export function BestSnatchPanel({ entries, onChange }: BestSnatchPanelProps) {
   return (
     <section className="mt-4">
       <div className="flex items-baseline justify-between gap-2">
-        <p className="text-[10px] uppercase tracking-[0.18em] text-[color:var(--ink)]">
+        <p className="eyebrow">
           {t("homeBestSnatchTitle")}
         </p>
         <p className="font-mono text-[10px] text-[color:var(--accent)]">
@@ -46,7 +46,7 @@ export function BestSnatchPanel({ entries, onChange }: BestSnatchPanelProps) {
       </div>
 
       {entries.length === 0 ? (
-        <p className="tl-card mt-1.5 px-2.5 py-2 text-[12px] text-[color:var(--ink)]">
+        <p className="tl-card mt-2 px-3 py-3 text-[13px] text-[color:var(--ink)]">
           {t("homeBestSnatchEmpty")}
         </p>
       ) : (
@@ -71,7 +71,7 @@ export function BestSnatchPanel({ entries, onChange }: BestSnatchPanelProps) {
                     playGameSfx("uiSoft");
                     setReplay(e);
                   }}
-                  className="btn-steel min-h-8 shrink-0 px-2 text-[11px]"
+                  className="btn-steel min-h-11 shrink-0 px-3 text-[12px]"
                 >
                   {t("homeBestSnatchReplay")}
                 </button>

@@ -87,8 +87,8 @@ export function TradeConfirmModal({
           {t("investConfirmDelta", { delta: deltaLabel })}
         </p>
 
-        <div className="mt-3 border border-[color:var(--accent)]/35 bg-[color:var(--accent)]/10 px-3 py-2.5">
-          <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted)]">
+        <div className="tl-card mt-3 bg-[color:var(--accent)]/10 px-3 py-2.5">
+          <p className="text-[11px] font-semibold text-[color:var(--ink)]/75">
             {t("investConfirmRemainingAfter")}
           </p>
           <p className="mt-1 font-mono text-xl font-semibold tabular-nums tracking-tight text-[color:var(--accent)]">
@@ -101,7 +101,7 @@ export function TradeConfirmModal({
             type="button"
             disabled={busy}
             onClick={onCancel}
-            className="min-h-11 border border-[color:var(--line)] text-[13px] font-semibold text-[color:var(--ink)] disabled:opacity-40"
+            className="btn-steel min-h-11 text-[13px] font-semibold disabled:opacity-40"
           >
             {t("investCancel")}
           </button>

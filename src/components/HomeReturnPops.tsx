@@ -29,10 +29,11 @@ export type HomeReturnPopsProps = {
     amount: number;
   } | null;
   onDismissLogin: () => void;
-  /** Pending claim prompt shown only on return-from-away (not a Home tab). */
+  /** Pending claim prompt shown only on cold launch / splash-resume. */
   idleClaim: IdleClaimPrompt | null;
   onClaimIdle: () => void;
-  onDismissIdle: () => void;
+  /** Rewarded ad (mock) then 2× idle claim. */
+  onClaimIdleAd: () => Promise<boolean>;
   claimDisabled?: boolean;
   claimedDividendT: number | null;
   onDismissDividend: () => void;
@@ -45,7 +46,7 @@ export function HomeReturnPops({
   onDismissLogin,
   idleClaim,
   onClaimIdle,
-  onDismissIdle,
+  onClaimIdleAd,
   claimDisabled = false,
   claimedDividendT,
   onDismissDividend,
@@ -53,6 +54,7 @@ export function HomeReturnPops({
   onDismissRank,
 }: HomeReturnPopsProps) {
   const { t, locale } = useI18n();
+  const [adWatching, setAdWatching] = useState(false);
   /** Mid cold-start morph: LaunchSplash sets data-splash-return-pops at ~2/3 fade. */
   const [aboveSplash, setAboveSplash] = useState(false);
   const [splashActive, setSplashActive] = useState(false);
@@ -179,23 +181,39 @@ export function HomeReturnPops({
                 }}
               />
             </div>
-            <div className="mt-2 flex gap-2">
-              <button
-                type="button"
-                onClick={onDismissIdle}
-                className="min-h-10 flex-1 border border-[color:var(--line)] text-[12px] font-bold text-[color:var(--ink)]"
-              >
-                {t("homeIdleDismiss")}
-              </button>
-              <button
-                type="button"
-                disabled={claimDisabled}
-                onClick={onClaimIdle}
-                className="btn-primary min-h-10 flex-[1.4] text-sm disabled:opacity-40"
-              >
-                {t("homeIdleClaim")}
-              </button>
-            </div>
+            {adWatching ? (
+              <div className="mt-3 rounded-[var(--radius-sm)] bg-[color:var(--bg-2)] px-3 py-4 text-center">
+                <p className="text-[11px] font-bold tracking-wide text-[color:var(--accent)]">
+                  {t("homeIdleAdMock")}
+                </p>
+                <p className="mt-2 text-[13px] font-semibold text-[color:var(--ink)]">
+                  {t("homeIdleAdWatching")}
+                </p>
+              </div>
+            ) : (
+              <div className="mt-3 flex flex-col gap-2">
+                <button
+                  type="button"
+                  disabled={claimDisabled}
+                  onClick={onClaimIdle}
+                  className="btn-steel min-h-11 w-full text-sm disabled:opacity-40"
+                >
+                  {t("homeIdleClaim")}
+                </button>
+                <button
+                  type="button"
+                  disabled={claimDisabled}
+                  onClick={() => {
+                    if (claimDisabled || adWatching) return;
+                    setAdWatching(true);
+                    void onClaimIdleAd().finally(() => setAdWatching(false));
+                  }}
+                  className="btn-primary min-h-11 w-full text-sm disabled:opacity-40"
+                >
+                  {t("homeIdleClaimAd")}
+                </button>
+              </div>
+            )}
           </div>
         ) : null}
 

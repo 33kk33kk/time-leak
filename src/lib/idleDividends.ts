@@ -157,14 +157,16 @@ export function touchOnlinePresence(
 
 export function claimIdleDividends(
   onlineHourlyRateT: number,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  multiplier = 1
 ): { claimedT: number; state: IdleDividendState } {
   const state = accrueIdleDividends({
     onlineHourlyRateT,
     nowMs,
     isOnline: true,
   });
-  const claimedT = state.accruedT;
+  const mult = Number.isFinite(multiplier) ? Math.max(1, multiplier) : 1;
+  const claimedT = Math.floor(state.accruedT * mult);
   const next: IdleDividendState = {
     ...state,
     accruedT: 0,

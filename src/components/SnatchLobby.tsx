@@ -1032,7 +1032,6 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
   if (phase.kind === "searching") {
     return (
       <div className="flex h-full min-h-0 flex-col items-center justify-center gap-4 overflow-hidden text-center">
-        <p className="eyebrow text-[color:var(--accent)]">ARENA</p>
         <p className="font-display text-3xl tracking-[0.08em] text-[color:var(--accent)]">
           {t("snatchSearching")}
         </p>
@@ -1061,7 +1060,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
     return (
       <div className="flex h-full min-h-0 flex-col justify-center gap-4 overflow-hidden">
         <div className="tl-card px-4 py-5 text-center">
-          <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--fog)]">
+          <p className="eyebrow">
             {phase.kind === "waiting"
               ? t("snatchSearching")
               : t("snatchLockStakes")}
@@ -1109,11 +1108,10 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
   const shortfall = Math.max(0, entryNeed - session.remainingTimeT);
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-1.5 overflow-hidden">
+    <div className="flex h-full min-h-0 flex-col gap-3 overflow-hidden">
       <header className="shrink-0">
         <div className="flex items-end justify-between gap-2">
           <div className="min-w-0">
-            <p className="eyebrow text-[color:var(--accent)]">ARENA</p>
             <p className="font-display text-[1.75rem] leading-none tracking-[0.06em] text-[color:var(--ink)]">
               {t("snatchTitle")}
             </p>
@@ -1147,7 +1145,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
               playGameSfx("uiSoft");
               setHowToOpen(true);
             }}
-            className="btn-steel shrink-0 px-3 py-1 text-[11px] font-bold text-[color:var(--ink)]"
+            className="btn-steel min-h-11 shrink-0 px-3 text-[12px] font-bold text-[color:var(--ink)]"
           >
             {t("snatchHowToOpen")}
           </button>
@@ -1244,7 +1242,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
                   30%
                 </text>
               </svg>
-              <span className="absolute -right-1.5 -top-1.5 min-w-[1.15rem] border border-[color:var(--accent)] bg-[color:var(--surface-strong)] px-0.5 text-center font-mono text-[9px] font-bold tabular-nums leading-4 text-[color:var(--accent)]">
+              <span className="absolute -right-1.5 -top-1.5 min-w-[1.25rem] rounded-[var(--radius-sm)] bg-[color:var(--surface-strong)] px-1 text-center font-mono text-[11px] font-bold tabular-nums leading-4 text-[color:var(--accent)] shadow-[var(--elev-1)]">
                 {t("snatchInsuranceCount", { count: insuranceCount })}
               </span>
             </span>
@@ -1347,7 +1345,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
                   90%
                 </text>
               </svg>
-              <span className="absolute -right-1.5 -top-1.5 min-w-[1.15rem] border border-[#f43f5e] bg-[color:var(--surface-strong)] px-0.5 text-center font-mono text-[9px] font-bold tabular-nums leading-4 text-[#f43f5e]">
+              <span className="absolute -right-1.5 -top-1.5 min-w-[1.25rem] rounded-[var(--radius-sm)] bg-[color:var(--surface-strong)] px-1 text-center font-mono text-[11px] font-bold tabular-nums leading-4 text-[#f43f5e] shadow-[var(--elev-1)]">
                 {t("snatchInsuranceCount", { count: abyssCount })}
               </span>
             </span>
@@ -1608,9 +1606,9 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         </AnimatePresence>
       </section>
 
-      <div className="mt-1 flex shrink-0 flex-col gap-1.5 pb-1">
+      <div className="mt-2 flex shrink-0 flex-col gap-3 pb-1">
         {blocked ? (
-          <div className="space-y-2 border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 px-3 py-2.5">
+          <div className="tl-card space-y-2 bg-[color:var(--danger)]/10 px-3 py-2.5">
             <p className="text-[12px] text-[color:var(--danger)]">
               {t("snatchBlocked", { stake: stakeLabel })}
             </p>

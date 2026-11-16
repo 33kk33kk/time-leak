@@ -880,7 +880,7 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
                   setEyeTip(tip);
                   setEyeCount(getInventoryCount("future_eye"));
                 }}
-                className="tl-card mb-2 min-h-10 w-full bg-cyan-400/10 text-[12px] font-bold tracking-wide text-cyan-100"
+                className="tl-card mb-2 min-h-11 w-full bg-cyan-400/10 text-[12px] font-bold tracking-wide text-cyan-100"
               >
                 {t("investFutureEyeUse")} · ×{eyeCount}
               </button>
@@ -919,14 +919,14 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
               className="panel mb-2"
               aria-label={t("investPortfolio")}
             >
-              <div className="panel-head flex items-baseline justify-between gap-2 !px-2 !py-1">
+              <div className="panel-head flex items-baseline justify-between gap-2">
                 <p className="eyebrow">{t("investPortfolio")}</p>
                 <p className="font-mono text-[11px] font-semibold tabular-nums text-[color:var(--accent)]">
                   {t("homeAssetTotal")}{" "}
                   {formatDurationSeconds(totalWealth, locale)}
                 </p>
               </div>
-              <div className="grid grid-cols-4 gap-px bg-[color:var(--line)]">
+              <div className="grid grid-cols-4 gap-2 px-2 py-2">
                 {(
                   [
                     ["investCashLife", cashT, false],
@@ -937,9 +937,9 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
                 ).map(([key, value, signed]) => (
                   <div
                     key={key}
-                    className="bg-[color:var(--market-panel)] px-1 py-1"
+                    className="px-1 py-1"
                   >
-                    <p className="truncate text-[8px] uppercase tracking-[0.1em] text-[color:var(--muted)]">
+                    <p className="truncate text-[11px] font-semibold text-[color:var(--ink)]/75">
                       {t(key)}
                     </p>
                     <p
@@ -1005,7 +1005,7 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
                           ? `${t(assetMessageKey(row.assetId))} · ${t("investOwned")}`
                           : t(assetMessageKey(row.assetId))
                       }
-                      className="flex w-full items-center gap-2 py-1.5 pl-2 pr-2 text-left transition active:bg-[color:var(--market-inset)]"
+                      className="flex min-h-11 w-full items-center gap-2 py-2.5 pl-3 pr-3 text-left transition active:bg-[color:var(--market-inset)]"
                       style={{
                         background: flavor.wash,
                         // Owned = left accent bar only — never a badge beside the name.
@@ -1019,7 +1019,7 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
                         <span className="block text-[13px] font-semibold leading-tight text-[color:var(--ink)]">
                           {t(assetMessageKey(row.assetId))}
                         </span>
-                        <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-[color:var(--muted)]">
+                        <span className="font-mono text-[11px] text-[color:var(--ink)]/70">
                           {ASSET_META[row.assetId].symbol}
                         </span>
                       </span>
@@ -1035,7 +1035,7 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
                         </span>
                         {owns ? (
                           <span
-                            className="text-center text-[8px] font-bold tracking-wider text-[color:var(--death-ink)]"
+                            className="text-center text-[10px] font-bold tracking-wider text-[color:var(--death-ink)]"
                             style={{ background: flavor.accent }}
                           >
                             {t("investOwned")}
@@ -1067,16 +1067,18 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
 
             {flash ? (
               <p
-                className="mt-2 border border-[color:var(--line)] bg-[color:var(--market-panel)] px-3 py-2 font-mono text-sm text-[color:var(--gain)]"
+                className="tl-card mt-3 px-3 py-2.5 font-mono text-sm text-[color:var(--gain)]"
                 role="status"
               >
                 {flash}
               </p>
             ) : null}
 
-            <p className="mt-2 text-[10px] leading-relaxed text-[color:var(--muted)]">
-              {state.tradeNote}
-            </p>
+            {process.env.NODE_ENV === "development" && state.tradeNote ? (
+              <p className="mt-2 text-[11px] leading-relaxed text-[color:var(--ink)]/60">
+                {state.tradeNote}
+              </p>
+            ) : null}
           </motion.div>
         ) : (
           <motion.div
@@ -1085,7 +1087,7 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
             animate={{ x: 0 }}
             exit={{ x: "100%" }}
             transition={{ duration: 0.34, ease: PUSH_EASE }}
-            className="absolute inset-0 flex flex-col gap-1.5 overflow-hidden"
+            className="absolute inset-0 flex flex-col gap-2.5 overflow-hidden"
             onTouchStart={onDetailTouchStart}
             onTouchMove={onDetailTouchMove}
             onTouchEnd={onDetailTouchEnd}
@@ -1095,7 +1097,7 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
               <button
                 type="button"
                 onClick={closeDetail}
-                className="tl-icon-btn h-9 w-9 shrink-0 text-[color:var(--ink)] transition active:scale-95"
+                className="tl-icon-btn shrink-0 text-[color:var(--ink)] transition active:scale-95"
                 aria-label={t("investBack")}
               >
                 <svg
@@ -1116,7 +1118,7 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
                 <p className="truncate font-display text-xl leading-none tracking-[0.05em] text-[color:var(--ink)]">
                   {activeId ? t(assetMessageKey(activeId)) : ""}
                 </p>
-                <p className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.14em] text-[color:var(--muted)]">
+                <p className="mt-0.5 font-mono text-[11px] text-[color:var(--ink)]/70">
                   {activeId ? ASSET_META[activeId].symbol : ""}
                 </p>
               </div>
@@ -1140,11 +1142,11 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
             </div>
 
             <section
-              className="tl-card shrink-0 px-2.5 py-1.5"
+              className="tl-card shrink-0 px-3 py-2.5"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">
-                  <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted)]">
+                  <p className="text-[11px] font-semibold text-[color:var(--ink)]/75">
                     {t("investOutlook")}
                   </p>
                   <p className="mt-0.5 line-clamp-2 text-[12px] leading-snug text-[color:var(--ink)]">
@@ -1152,7 +1154,7 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
                   </p>
                 </div>
                 <div className="shrink-0 text-right">
-                  <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted)]">
+                  <p className="text-[11px] font-semibold text-[color:var(--ink)]/75">
                     {t("investUncertainty")}
                   </p>
                   <p
@@ -1167,8 +1169,8 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
               </div>
             </section>
 
-            <section className="tl-card shrink-0 px-2.5 py-1.5">
-              <p className="mb-0.5 text-[9px] uppercase tracking-[0.14em] text-[color:var(--muted)]">
+            <section className="tl-card shrink-0 px-3 py-2.5">
+              <p className="mb-1 text-[11px] font-semibold text-[color:var(--ink)]/75">
                 {t("investDetailChart")}
               </p>
               <div
@@ -1182,9 +1184,9 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
               </div>
             </section>
 
-            <section className="tl-card grid shrink-0 grid-cols-3 gap-1 px-2 py-1.5 font-mono text-[10px] tabular-nums">
+            <section className="tl-card grid shrink-0 grid-cols-3 gap-2 px-3 py-2.5 font-mono text-[12px] tabular-nums">
               <div className="min-w-0">
-                <p className="truncate text-[8px] uppercase tracking-[0.1em] text-[color:var(--muted)]">
+                <p className="truncate text-[11px] font-semibold text-[color:var(--ink)]/75">
                   {t("investHeld")}
                 </p>
                 <p className="truncate text-[color:var(--ink)]">
@@ -1192,7 +1194,7 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
                 </p>
               </div>
               <div className="min-w-0">
-                <p className="truncate text-[8px] uppercase tracking-[0.1em] text-[color:var(--muted)]">
+                <p className="truncate text-[11px] font-semibold text-[color:var(--ink)]/75">
                   {t("investPnl")}
                 </p>
                 <p className={`truncate ${pnlTone(detailPnl?.amountT ?? 0)}`}>
@@ -1204,7 +1206,7 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
                 </p>
               </div>
               <div className="min-w-0 text-right">
-                <p className="truncate text-[8px] uppercase tracking-[0.1em] text-[color:var(--muted)]">
+                <p className="truncate text-[11px] font-semibold text-[color:var(--ink)]/75">
                   {t("investDivPerHour")}
                 </p>
                 <p
@@ -1221,7 +1223,7 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
               </div>
             </section>
 
-            <section className="tl-card shrink-0 space-y-1.5 px-2.5 py-2">
+            <section className="tl-card shrink-0 space-y-2 px-3 py-2.5">
               <div className="flex items-center justify-between gap-2 font-mono text-[10px] tabular-nums text-[color:var(--muted)]">
                 <p>
                   {t("investSellable")}{" "}
@@ -1257,7 +1259,7 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
                     playGameSfx("uiSoft");
                     nudgeAmount(-1, detailRow.priceInT, detailAmt);
                   }}
-                  className="flex h-10 w-10 shrink-0 items-center justify-center border border-[color:var(--ink)]/40 bg-[color:var(--surface-strong)] font-display text-xl leading-none text-[color:var(--ink)] transition active:scale-[0.96] active:border-[color:var(--accent)] active:text-[color:var(--accent)] disabled:cursor-not-allowed disabled:opacity-35"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center bg-[color:var(--surface-strong)] font-display text-xl leading-none text-[color:var(--ink)] shadow-[var(--elev-1)] transition active:scale-[0.96] active:text-[color:var(--accent)] disabled:cursor-not-allowed disabled:opacity-35"
                   aria-label="−"
                 >
                   −
@@ -1287,7 +1289,7 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
                     setAmountStr(Number.isFinite(n) && n > 0 ? String(n) : "1");
                   }}
                   disabled={life.isDead || busy}
-                  className="block h-10 min-w-0 flex-1 border border-[color:var(--line)] bg-[color:var(--surface-strong)] px-2 text-center font-mono text-base tabular-nums text-[color:var(--ink)] outline-none focus:border-[color:var(--accent)] [appearance:textfield] [&::-webkit-inner-spin-button]:m-0 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:m-0 [&::-webkit-outer-spin-button]:appearance-none"
+                  className="tl-input block h-11 min-w-0 flex-1 px-2 text-center font-mono text-base tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:m-0 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:m-0 [&::-webkit-outer-spin-button]:appearance-none"
                 />
                 <button
                   type="button"
@@ -1304,13 +1306,13 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
                     playGameSfx("uiSoft");
                     nudgeAmount(1, detailRow.priceInT, detailAmt);
                   }}
-                  className="flex h-10 w-10 shrink-0 items-center justify-center border border-[color:var(--accent)]/60 bg-[color:var(--accent)]/15 font-display text-xl leading-none text-[color:var(--accent)] transition active:scale-[0.96] active:bg-[color:var(--accent)]/25 disabled:cursor-not-allowed disabled:opacity-35"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center bg-[color:var(--accent)]/15 font-display text-xl leading-none text-[color:var(--accent)] shadow-[var(--elev-1)] transition active:scale-[0.96] active:bg-[color:var(--accent)]/25 disabled:cursor-not-allowed disabled:opacity-35"
                   aria-label="+"
                 >
                   +
                 </button>
               </div>
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   disabled={
@@ -1322,7 +1324,7 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
                     playGameSfx("uiSoft");
                     setMaxBuyQty(detailRow.priceInT);
                   }}
-                  className="h-10 border border-[color:var(--accent)]/55 bg-[color:var(--accent)]/12 px-2 text-[12px] font-bold tracking-wide text-[color:var(--accent)] transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="btn-steel min-h-11 px-2 text-[12px] font-bold tracking-wide text-[color:var(--accent)] transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {t("investMaxBuy")}
                 </button>
@@ -1334,12 +1336,12 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
                     playGameSfx("uiSoft");
                     setMaxSellQty(detailAmt);
                   }}
-                  className="h-10 border border-[color:var(--ink)]/40 bg-[color:var(--surface-strong)] px-2 text-[12px] font-bold tracking-wide text-[color:var(--ink)] transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="btn-steel min-h-11 px-2 text-[12px] font-bold tracking-wide text-[color:var(--ink)] transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {t("investMaxSell")}
                 </button>
               </div>
-              <div className="grid grid-cols-2 gap-2 font-mono text-[10px] text-[color:var(--muted)]">
+              <div className="grid grid-cols-2 gap-2 font-mono text-[11px] text-[color:var(--ink)]/70">
                 <p>
                   {t("investCost")}{" "}
                   <span className="text-[color:var(--ink)]">
@@ -1353,7 +1355,7 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
                   </span>
                 </p>
               </div>
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   disabled={
@@ -1363,7 +1365,7 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
                     maxBuyAmount(life.remainingTimeT, detailRow.priceInT) <= 0
                   }
                   onClick={() => requestTrade("buy")}
-                  className="h-10 border border-[color:var(--accent)] bg-[color:var(--accent)] px-2 text-[13px] font-semibold text-[color:var(--death-ink)] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="btn-primary min-h-11 px-2 text-[13px] font-semibold disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {t("investQuickBuy")}
                 </button>
@@ -1371,7 +1373,7 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
                   type="button"
                   disabled={life.isDead || busy || detailAmt <= 0}
                   onClick={() => requestTrade("sell")}
-                  className="h-10 border border-[color:var(--ink)]/30 bg-[color:var(--surface)] px-2 text-[13px] font-semibold text-[color:var(--ink)] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="btn-steel min-h-11 px-2 text-[13px] font-semibold disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {t("investQuickSell")}
                 </button>
@@ -1382,7 +1384,7 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
               <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 px-0 pb-0">
                 {flash ? (
                   <p
-                    className="border border-[color:var(--line)] bg-[color:var(--market-panel)] px-2 py-1 font-mono text-[11px] text-[color:var(--gain)]"
+                    className="tl-card px-3 py-2 font-mono text-[12px] text-[color:var(--gain)]"
                     role="status"
                   >
                     {flash}
@@ -1390,7 +1392,7 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
                 ) : null}
                 {tradeError ? (
                   <p
-                    className="border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 px-2 py-1 text-[11px] text-[color:var(--danger)]"
+                    className="tl-card px-3 py-2 text-[12px] text-[color:var(--danger)]"
                     role="alert"
                   >
                     {tradeError}

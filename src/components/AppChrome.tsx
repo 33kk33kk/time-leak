@@ -9,7 +9,6 @@ import { DeathOverlay } from "@/components/DeathOverlay";
 import { MainTabs } from "@/components/MainTabs";
 import { SceneAtmosphere } from "@/components/SceneAtmosphere";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
-import { markAppAway, markAppReturn } from "@/lib/idleReturnSignal";
 import { emitTabReset, tabFromHref } from "@/lib/tabReset";
 
 export function AppChrome({ children: _children }: { children: React.ReactNode }) {
@@ -30,24 +29,6 @@ export function AppChrome({ children: _children }: { children: React.ReactNode }
       router.replace("/");
     }
   }, [router]);
-
-  // Always-on away/return latch so idle claim works from any tab.
-  useEffect(() => {
-    const onVis = () => {
-      if (document.visibilityState === "hidden") markAppAway();
-      else markAppReturn();
-    };
-    const onBlur = () => markAppAway();
-    const onFocus = () => markAppReturn();
-    document.addEventListener("visibilitychange", onVis);
-    window.addEventListener("blur", onBlur);
-    window.addEventListener("focus", onFocus);
-    return () => {
-      document.removeEventListener("visibilitychange", onVis);
-      window.removeEventListener("blur", onBlur);
-      window.removeEventListener("focus", onFocus);
-    };
-  }, []);
 
   const links = [
     { href: "/", label: t("navHome") },
