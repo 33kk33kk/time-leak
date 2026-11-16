@@ -46,6 +46,9 @@ export const SEASON_MS = 30 * 24 * 60 * 60 * 1000;
 
 export const FACTION_MAX_MEMBERS = 10;
 
+/** How many shuffled, joinable factions to surface as recommendations. */
+export const FACTION_REC_COUNT = 3;
+
 export const FACTION_NAME_MIN = 2;
 export const FACTION_NAME_MAX = 12;
 

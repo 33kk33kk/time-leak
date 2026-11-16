@@ -4,32 +4,43 @@
 
 :root {
   /* Death-tension ledger — constant dark mood across Home / Snatch / Invest */
-  --bg-0: #10141a;
-  --bg-1: #161b22;
-  --bg-2: #0a0c10;
-  --ink: #e8edf4;
-  --muted: #9aa5b4;
+  --bg-0: #0e1218;
+  --bg-1: #141920;
+  --bg-2: #080a0d;
+  --ink: #f2f5f8;
+  --muted: #d0d7e0;
   /* Readable secondary / body on dark atmospheric scenes. */
-  --fog: #e8edf4;
-  --haze: #c9d2de;
+  --fog: #eef2f6;
+  --haze: #d5dce6;
   --accent: #c41e3a;
   --accent-deep: #8a1428;
-  --line: rgba(232, 237, 244, 0.14);
-  --chip-bg: rgba(18, 21, 26, 0.78);
-  --header-bg: rgba(14, 17, 22, 0.94);
-  --surface: rgba(28, 34, 42, 0.72);
-  --surface-strong: rgba(18, 22, 28, 0.96);
+  --line: rgba(242, 245, 248, 0.07);
+  --chip-bg: rgba(16, 20, 26, 0.88);
+  --header-bg: rgba(10, 13, 18, 0.92);
+  --surface: rgba(20, 25, 32, 0.78);
+  --surface-strong: rgba(14, 18, 24, 0.96);
   --danger: #e0455f;
   --gain: #5dcca0;
   --death-bg: #6e0f22;
-  --death-ink: #f3f0ea;
+  --death-ink: #f7f4ee;
   --genre-stocks: #5a9ad4;
   --genre-crypto: #d4b44a;
   --genre-re: #d4886a;
-  --market-panel: rgba(14, 17, 22, 0.9);
-  --market-inset: rgba(245, 247, 250, 0.06);
-  --steel: #9aa5b4;
-  --bone: #eceff2;
+  --market-panel: rgba(14, 18, 24, 0.88);
+  --market-inset: rgba(245, 247, 250, 0.045);
+  --steel: #c5cdd8;
+  --bone: #f2f4f6;
+  --radius-xs: 8px;
+  --radius-sm: 10px;
+  --radius: 14px;
+  --radius-lg: 18px;
+  --radius-pill: 999px;
+  --elev-1:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 8px 24px rgba(0, 0, 0, 0.28);
+  --elev-2:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 18px 40px rgba(0, 0, 0, 0.42);
   --noise: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
   --grid: url("data:image/svg+xml,%3Csvg width='40' height='40' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M40 0H0V40' fill='none' stroke='%23e8edf4' stroke-opacity='0.05'/%3E%3C/svg%3E");
   --ticks: url("data:image/svg+xml,%3Csvg width='8' height='24' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0V8M0 16V24' stroke='%23e8edf4' stroke-opacity='0.06'/%3E%3C/svg%3E");
@@ -132,7 +143,7 @@ html[data-splash-morph="1"] [data-brand-landing] {
   flex-direction: column;
   overflow: hidden;
   overscroll-behavior: contain;
-  background: #12161c;
+  background: #0e1218;
   /* Contain fixed overlays (modals / death / atmosphere) to the phone. */
   transform: translateZ(0);
   isolation: isolate;
@@ -161,11 +172,12 @@ html[data-splash-morph="1"] [data-brand-landing] {
     width: auto;
     max-width: min(390px, calc((100dvh - 24px) * 390 / 844));
     max-height: min(100dvh - 24px, 844px);
-    border-radius: 44px;
+    border-radius: 40px;
     box-shadow:
-      0 0 0 2px #1a1a1a,
-      0 0 0 5px #000,
-      0 18px 48px rgba(0, 0, 0, 0.55);
+      inset 0 1px 0 rgba(255, 255, 255, 0.08),
+      0 0 0 1px rgba(255, 255, 255, 0.06),
+      0 0 0 7px #050506,
+      0 28px 64px rgba(0, 0, 0, 0.62);
   }
 }
 
@@ -193,7 +205,7 @@ html[data-splash-morph="1"] [data-brand-landing] {
 
 /* —— Atmospheric layers (cheap: no blur / blend / 3D / crossfade) —— */
 .bg-atm-base {
-  background: linear-gradient(168deg, #1a2028 0%, #12161c 48%, #0a0c10 100%);
+  background: linear-gradient(175deg, #161c24 0%, #10151b 46%, #0a0d11 100%);
 }
 
 .bg-atm-texture {
@@ -218,14 +230,18 @@ html[data-splash-morph="1"] [data-brand-landing] {
 @layer components {
   .btn-primary {
     min-height: 3rem;
-    border: 1px solid var(--accent);
-    background: var(--accent);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: linear-gradient(180deg, #d42742 0%, var(--accent-deep) 100%);
     padding: 0.75rem 1rem;
     font-size: 0.875rem;
-    font-weight: 600;
-    letter-spacing: 0.02em;
+    font-weight: 700;
+    letter-spacing: 0.04em;
     color: var(--death-ink);
-    transition: transform 0.12s ease, background 0.15s ease;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.18),
+      0 8px 18px rgba(138, 20, 40, 0.28);
+    transition: transform 0.12s ease, filter 0.15s ease;
   }
   .btn-primary:active {
     transform: scale(0.98);
@@ -233,6 +249,7 @@ html[data-splash-morph="1"] [data-brand-landing] {
   .btn-primary:disabled {
     cursor: not-allowed;
     opacity: 0.4;
+    box-shadow: none;
   }
 
   .btn-ghost {
@@ -240,7 +257,7 @@ html[data-splash-morph="1"] [data-brand-landing] {
     padding: 0.625rem 1rem;
     font-size: 0.875rem;
     font-weight: 600;
-    color: var(--muted);
+    color: var(--ink);
     transition: color 0.15s ease;
   }
   .btn-ghost:hover {
@@ -249,62 +266,186 @@ html[data-splash-morph="1"] [data-brand-landing] {
 
   .btn-steel {
     min-height: 3rem;
-    border: 1px solid rgba(232, 237, 244, 0.22);
+    border: 0;
+    border-radius: var(--radius-sm);
     background: var(--surface);
     padding: 0.75rem 1rem;
     font-size: 0.875rem;
     font-weight: 600;
     letter-spacing: 0.02em;
     color: var(--ink);
-    transition: border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+    box-shadow: var(--elev-1);
+    transition: background 0.15s ease, transform 0.12s ease;
   }
   .btn-steel:hover {
-    border-color: var(--accent);
-    color: var(--accent);
+    background: rgba(28, 34, 42, 0.92);
   }
   .btn-steel:active {
     transform: scale(0.98);
   }
 
   .eyebrow {
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 600;
-    letter-spacing: 0.2em;
-    text-transform: uppercase;
-    color: var(--muted);
+    letter-spacing: 0.06em;
+    text-transform: none;
+    color: var(--ink);
+    opacity: 0.72;
   }
 
   .panel {
     position: relative;
     overflow: hidden;
-    border: 1px solid var(--line);
+    border: 0;
+    border-radius: var(--radius);
     background: var(--market-panel);
+    box-shadow: var(--elev-1);
   }
 
   .panel-head {
     border-bottom: 1px solid var(--line);
-    background: var(--market-inset);
-    padding: 0.5rem 0.75rem;
+    background: transparent;
+    padding: 0.65rem 0.9rem 0.5rem;
   }
 
   .stake-mark {
+    border-radius: var(--radius);
     background:
       linear-gradient(
-        145deg,
-        rgba(196, 30, 58, 0.38),
-        rgba(18, 21, 26, 0.55) 48%,
-        rgba(42, 50, 60, 0.4)
-      ),
-      linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.2));
+        160deg,
+        rgba(196, 30, 58, 0.22),
+        rgba(14, 18, 24, 0.72) 52%,
+        rgba(20, 26, 34, 0.78)
+      );
+    box-shadow: var(--elev-1);
   }
 
   .chrome-glass {
     background: linear-gradient(
       180deg,
-      rgba(18, 22, 28, 0.96),
-      rgba(12, 15, 20, 0.94)
+      rgba(12, 16, 22, 0.94),
+      rgba(10, 13, 18, 0.9)
     );
   }
+
+  .tl-card {
+    border: 0;
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: var(--elev-1);
+  }
+
+  .tl-sheet {
+    border: 0;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    background: var(--surface-strong);
+    box-shadow: var(--elev-2);
+  }
+
+  .tl-modal {
+    border: 0;
+    border-radius: var(--radius-lg);
+    background: var(--surface-strong);
+    box-shadow: var(--elev-2);
+  }
+
+  .tl-input {
+    min-height: 2.5rem;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: rgba(8, 10, 14, 0.55);
+    padding: 0 0.85rem;
+    color: var(--ink);
+    outline: none;
+    box-shadow: inset 0 0 0 1px rgba(242, 245, 248, 0.08);
+  }
+  .tl-input:focus {
+    box-shadow: inset 0 0 0 1px rgba(196, 30, 58, 0.55);
+  }
+
+  .tl-seg {
+    display: grid;
+    gap: 4px;
+    padding: 4px;
+    border-radius: var(--radius);
+    background: rgba(8, 10, 14, 0.45);
+  }
+
+  .tl-seg-item {
+    position: relative;
+    min-height: 2.5rem;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--ink);
+  }
+  .tl-seg-item[data-active="1"],
+  .tl-seg-item[aria-selected="true"] {
+    background: rgba(242, 245, 248, 0.1);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+
+  .tl-nav {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 2px;
+    margin: 0 8px 2px;
+    padding: 4px;
+    border-radius: var(--radius);
+    background: rgba(8, 10, 14, 0.5);
+  }
+
+  .tl-nav-item {
+    position: relative;
+    display: flex;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-sm);
+    padding: 0 2px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: var(--ink);
+  }
+  .tl-nav-item[data-active="1"] {
+    background: rgba(242, 245, 248, 0.1);
+  }
+  .tl-nav-item[data-active="1"]::after {
+    content: "";
+    position: absolute;
+    right: 22%;
+    bottom: 5px;
+    left: 22%;
+    height: 2px;
+    border-radius: var(--radius-pill);
+    background: var(--accent);
+  }
+
+  .tl-icon-btn {
+    display: flex;
+    height: 2.5rem;
+    width: 2.5rem;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: var(--elev-1);
+  }
+}
+
+/* Shared chrome: round controls inside the phone so square boxes stop reading as web UI. */
+.phone-frame :where(button, input, select, textarea) {
+  border-radius: var(--radius-sm);
+}
+
+.phone-frame :where(input, select, textarea) {
+  border-color: transparent;
 }
 
 /* Snatch content keeps the same death tokens; slight hot edge only. */

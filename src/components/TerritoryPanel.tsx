@@ -282,7 +282,7 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
           data-territory-popup
         >
           <div
-            className={`max-w-[min(92%,20rem)] px-3 py-2 text-center text-sm font-bold tracking-wide shadow-[0_8px_28px_rgba(0,0,0,0.55)] ${
+            className={`max-w-[min(92%,20rem)] rounded-[var(--radius)] px-4 py-2.5 text-center text-sm font-bold tracking-wide shadow-[0_12px_32px_rgba(0,0,0,0.5)] ${
               popup.tone === "warn"
                 ? "bg-[color:var(--danger)] text-[#f3f0ea]"
                 : "bg-[color:var(--gain)] text-[#0a0c10]"
@@ -302,7 +302,7 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
         </p>
       </div>
 
-      <div className="grid shrink-0 grid-cols-3 gap-1">
+      <div className="tl-seg grid-cols-3 shrink-0">
         {(
           [
             ["map", "territoryTabMap"],
@@ -313,24 +313,14 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
           <button
             key={id}
             type="button"
+            data-active={view === id ? "1" : "0"}
             onClick={() => {
               unlockGameAudio();
               setView(id);
             }}
-            className={`relative min-h-10 text-xs font-bold tracking-wide ${
-              view === id
-                ? "text-[color:var(--death-ink)]"
-                : "text-[color:var(--ink)]"
-            }`}
+            className="tl-seg-item"
           >
-            <span
-              className={`absolute inset-0 ${
-                view === id
-                  ? "bg-[color:var(--accent)]"
-                  : "bg-[color:var(--surface-strong)]"
-              }`}
-            />
-            <span className="relative z-[1]">{t(key)}</span>
+            {t(key)}
           </button>
         ))}
       </div>
@@ -349,7 +339,7 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
           </div>
 
           {!selected && (
-            <div className="shrink-0 border border-[color:var(--line)] bg-[color:var(--surface)] px-3 py-2.5">
+            <div className="tl-card shrink-0 px-3.5 py-3">
               <p className="text-sm font-semibold text-[color:var(--ink)]">
                 {t("territorySelectHint")}
               </p>
@@ -360,7 +350,7 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
             <div
               role="dialog"
               aria-label={t("territoryTitle")}
-              className="shrink-0 border border-[color:var(--line)] bg-[color:var(--surface-strong)] p-3 shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
+              className="tl-card shrink-0 p-3.5"
               data-territory-hex-sheet
             >
               <div className="flex items-start justify-between gap-2">
@@ -375,7 +365,7 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
                 </div>
                 <button
                   type="button"
-                  className="min-h-10 min-w-10 shrink-0 bg-[color:var(--surface)] px-2 text-sm font-bold text-[color:var(--ink)]"
+                  className="tl-icon-btn min-h-10 min-w-10 shrink-0 text-sm font-bold"
                   onClick={() => setSelectedId(null)}
                 >
                   {t("territorySheetClose")}
@@ -440,10 +430,8 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
                 disabled={!canClaim}
                 aria-disabled={!canClaim}
                 onClick={onClaim}
-                className={`mt-3 min-h-12 w-full bg-[color:var(--accent)] text-base font-bold tracking-wide text-[color:var(--death-ink)] ${
-                  canClaim
-                    ? ""
-                    : "cursor-not-allowed opacity-40"
+                className={`btn-primary mt-3 min-h-12 w-full text-base ${
+                  canClaim ? "" : "cursor-not-allowed opacity-40"
                 }`}
               >
                 {selected.ownerFactionId
@@ -490,7 +478,7 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
               {ranking.map((row, i) => (
                 <li
                   key={row.factionId}
-                  className="flex items-center justify-between gap-2 border border-[color:var(--line)] bg-[color:var(--surface)] px-3 py-2 text-sm text-[color:var(--ink)]"
+                  className="tl-card flex items-center justify-between gap-2 px-3 py-2 text-sm text-[color:var(--ink)]"
                 >
                   <span className="flex min-w-0 items-center gap-2 font-semibold">
                     <span className="tabular-nums text-[color:var(--haze)]">
@@ -522,7 +510,7 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
               {[...state.season.archives].reverse().map((a) => (
                 <li
                   key={a.seasonId}
-                  className="border border-[color:var(--line)] bg-[color:var(--surface)] px-3 py-2 text-sm text-[color:var(--ink)]"
+                  className="tl-card px-3 py-2 text-sm text-[color:var(--ink)]"
                 >
                   <p className="font-semibold">
                     {t("territorySeason", { n: a.index })}
@@ -542,7 +530,7 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
 
           <button
             type="button"
-            className="mt-4 min-h-11 w-full bg-[color:var(--surface-strong)] text-sm font-bold text-[color:var(--ink)]"
+            className="btn-steel mt-4 min-h-11 w-full text-sm"
             onClick={() => {
               forceResetSeason();
               setSelectedId(null);
@@ -554,7 +542,7 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
           </button>
 
           {process.env.NODE_ENV === "development" ? (
-            <div className="mt-4 border border-dashed border-[color:var(--accent)] bg-[color:var(--surface)] px-3 py-3">
+            <div className="tl-card mt-4 px-3 py-3">
               <p className="text-xs font-bold uppercase tracking-[0.14em] text-[color:var(--accent)]">
                 {t("territoryDevLifeTitle")}
               </p>
@@ -586,7 +574,7 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
                     inputMode="decimal"
                     value={devLifeHours}
                     onChange={(e) => setDevLifeHours(e.target.value)}
-                    className="min-h-11 w-full border border-[color:var(--line)] bg-[color:var(--surface-strong)] px-3 font-bold tabular-nums text-[color:var(--ink)]"
+                    className="tl-input min-h-11 w-full font-bold tabular-nums"
                     aria-label={t("territoryDevLifeTitle")}
                   />
                   <span className="shrink-0 text-xs font-semibold text-[color:var(--haze)]">
@@ -595,7 +583,7 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
                 </label>
                 <button
                   type="button"
-                  className="min-h-11 shrink-0 bg-[color:var(--accent)] px-3 text-sm font-bold text-[color:var(--death-ink)]"
+                  className="btn-primary min-h-11 shrink-0 px-3 text-sm"
                   onClick={() => applyDevLifeHours(devLifeHours)}
                 >
                   {t("territoryDevLifeApply")}

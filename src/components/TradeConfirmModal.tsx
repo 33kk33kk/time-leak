@@ -62,7 +62,7 @@ export function TradeConfirmModal({
       <motion.div
         {...modalPanel}
         transition={springSoft}
-        className="relative w-full max-w-[300px] border border-[color:var(--accent)]/40 bg-[color:var(--surface-strong)] px-4 py-4 shadow-[0_16px_48px_rgba(0,0,0,0.55)]"
+        className="tl-modal relative w-full max-w-[300px] px-4 py-4"
       >
         <p className="eyebrow text-[color:var(--accent)]">
           {t("investConfirmTitle")}

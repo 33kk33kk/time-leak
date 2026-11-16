@@ -46,7 +46,7 @@ export function BestSnatchPanel({ entries, onChange }: BestSnatchPanelProps) {
       </div>
 
       {entries.length === 0 ? (
-        <p className="mt-1.5 border border-[color:var(--line)] bg-[color:var(--surface)] px-2.5 py-2 text-[12px] text-[color:var(--ink)]">
+        <p className="tl-card mt-1.5 px-2.5 py-2 text-[12px] text-[color:var(--ink)]">
           {t("homeBestSnatchEmpty")}
         </p>
       ) : (
@@ -54,7 +54,7 @@ export function BestSnatchPanel({ entries, onChange }: BestSnatchPanelProps) {
           {entries.map((e) => (
             <li
               key={e.id}
-              className="border border-[color:var(--line)] bg-[color:var(--surface)] px-2.5 py-2"
+              className="tl-card px-2.5 py-2"
             >
               <div className="flex items-center justify-between gap-2">
                 <p className="min-w-0 truncate text-[13px] font-semibold text-[color:var(--ink)]">
@@ -71,7 +71,7 @@ export function BestSnatchPanel({ entries, onChange }: BestSnatchPanelProps) {
                     playGameSfx("uiSoft");
                     setReplay(e);
                   }}
-                  className="min-h-8 shrink-0 border border-[color:var(--accent)] px-2 text-[11px] font-bold text-[color:var(--accent)]"
+                  className="btn-steel min-h-8 shrink-0 px-2 text-[11px]"
                 >
                   {t("homeBestSnatchReplay")}
                 </button>

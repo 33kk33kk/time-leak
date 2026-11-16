@@ -56,20 +56,17 @@ export function LifeChip({ compact = false }: { compact?: boolean }) {
   return (
     <div
       data-life-chip
-      className={`relative flex items-center gap-2 border bg-[color:var(--chip-bg)] px-2.5 py-1.5 ${
-        compact ? "" : "sm:px-3 sm:py-1.5"
+      className={`relative flex items-center gap-2 overflow-hidden rounded-full bg-[color:var(--chip-bg)] px-3 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_4px_14px_rgba(0,0,0,0.28)] ${
+        compact ? "" : "sm:px-3.5 sm:py-1.5"
       }`}
-      style={{
-        borderColor: accent ?? "rgba(196, 30, 58, 0.35)",
-      }}
+      style={
+        accent
+          ? { boxShadow: `inset 0 0 0 1px ${accent}` }
+          : undefined
+      }
       aria-live="polite"
       aria-atomic="true"
     >
-      <span
-        aria-hidden
-        className="absolute inset-y-0 left-0 w-0.5 bg-[color:var(--accent)]"
-        style={accent ? { background: accent } : undefined}
-      />
       {flairId === "flair_crimson" ? (
         <span
           aria-hidden
@@ -91,7 +88,7 @@ export function LifeChip({ compact = false }: { compact?: boolean }) {
         />
       ) : null}
 
-      <span className="relative text-[9px] font-semibold uppercase tracking-[0.2em] text-[color:var(--muted)]">
+      <span className="relative text-[10px] font-semibold tracking-[0.08em] text-[color:var(--ink)]/75">
         {t("lifeChipLabel")}
       </span>
       <span

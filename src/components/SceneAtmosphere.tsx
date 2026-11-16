@@ -16,7 +16,6 @@ export function SceneAtmosphere() {
       <div className="absolute inset-0 bg-atm-texture opacity-40" />
       <div className="absolute inset-0 bg-atm-vignette" />
       <div className="absolute inset-0 bg-atm-death-wash" />
-      <div className="absolute inset-x-0 top-[14%] h-px bg-[color:var(--accent)]/25" />
     </div>
   );
 }

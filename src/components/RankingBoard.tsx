@@ -212,7 +212,7 @@ export function RankingBoard({
       <div
         role="tablist"
         aria-label={t("homeRankingsTitle")}
-        className="grid grid-cols-2 gap-1"
+        className="tl-seg grid-cols-2"
       >
         {(
           [
@@ -227,12 +227,9 @@ export function RankingBoard({
               type="button"
               role="tab"
               aria-selected={active}
+              data-active={active ? "1" : "0"}
               onClick={() => onKindChange(id)}
-              className={`min-h-10 px-2 text-[12px] font-semibold tracking-wide transition active:scale-[0.98] ${
-                active
-                  ? "bg-[color:var(--accent)] text-[color:var(--death-ink)]"
-                  : "border border-[color:var(--ink)]/30 bg-[color:var(--surface)] text-[color:var(--ink)]"
-              }`}
+              className="tl-seg-item"
             >
               {t(key)}
             </button>
@@ -240,7 +237,7 @@ export function RankingBoard({
         })}
       </div>
 
-      <div className="mt-2 overflow-hidden border border-[color:var(--line)] bg-[color:var(--surface)]">
+      <div className="tl-card mt-2 overflow-hidden">
         <div
           ref={scrollRef}
           data-testid="ranking-scroll"
@@ -271,7 +268,7 @@ export function RankingBoard({
 
         {stickyYou ? (
           <div
-            className="border-t-2 border-[color:var(--accent)]"
+            className="border-t border-[color:var(--accent)]/50"
             data-testid="ranking-you-sticky"
           >
             <ol>

@@ -10,6 +10,7 @@ import {
   FACTION_MAX_MEMBERS,
   FACTION_NAME_MAX,
   FACTION_NAME_MIN,
+  FACTION_REC_COUNT,
   FOOTHOLD_POOL_MAX,
   FOOTHOLD_POOL_MIN,
   FOOTHOLD_POOL_TARGET,
@@ -39,6 +40,7 @@ import type {
   FactionJoinResult,
   HexCell,
   HexId,
+  JoinMode,
   SeasonArchive,
   TerritoryState,
 } from "./types";
@@ -149,12 +151,69 @@ function clearLegacyStorage(): void {
   }
 }
 
+/** Local demo clans so recs + name search work on an empty store. */
+const DEMO_FACTIONS: {
+  id: string;
+  name: string;
+  joinMode: JoinMode;
+  members: number;
+}[] = [
+  { id: "fac_demo_obsidian", name: "黒曜の時計", joinMode: "open", members: 3 },
+  {
+    id: "fac_demo_hourglass",
+    name: "砂時計同盟",
+    joinMode: "application",
+    members: 7,
+  },
+  { id: "fac_demo_chronos", name: "クロノス夜会", joinMode: "open", members: 5 },
+  {
+    id: "fac_demo_dawn",
+    name: "黎明ギルド",
+    joinMode: "application",
+    members: 2,
+  },
+  { id: "fac_demo_end", name: "終焉の庭", joinMode: "open", members: 10 },
+  {
+    id: "fac_demo_leak",
+    name: "時漏党",
+    joinMode: "application",
+    members: 4,
+  },
+  { id: "fac_demo_hand", name: "秒針結社", joinMode: "open", members: 8 },
+];
+
+function seedDemoFactionsIfEmpty(s: TerritoryState): boolean {
+  if (Object.keys(s.factions).length > 0) return false;
+  const now = Date.now();
+  DEMO_FACTIONS.forEach((def, i) => {
+    const n = Math.min(Math.max(1, def.members), FACTION_MAX_MEMBERS);
+    const memberIds = Array.from(
+      { length: n },
+      (_, j) => `mock_p_${def.id}_${j}`
+    );
+    s.factions[def.id] = {
+      id: def.id,
+      name: def.name,
+      leaderId: memberIds[0],
+      joinMode: def.joinMode,
+      memberIds,
+      color: FACTION_COLORS[i % FACTION_COLORS.length],
+      applications: [],
+      createdAtMs: now - (i + 1) * 3_600_000,
+    };
+    for (const pid of memberIds) {
+      s.membership[pid] = def.id;
+    }
+  });
+  return true;
+}
+
 function loadState(): TerritoryState {
   clearLegacyStorage();
   const raw = readJson(TERRITORY_STORAGE_KEY);
-  if (isValidState(raw)) return raw;
-  const next = freshState();
-  writeJson(TERRITORY_STORAGE_KEY, next);
+  const next = isValidState(raw) ? raw : freshState();
+  const seeded = seedDemoFactionsIfEmpty(next);
+  if (!isValidState(raw) || seeded) writeJson(TERRITORY_STORAGE_KEY, next);
   return next;
 }
 
@@ -743,6 +802,41 @@ export function listFactions(s: TerritoryState): Faction[] {
   return Object.values(s.factions).sort(
     (a, b) => a.createdAtMs - b.createdAtMs
   );
+}
+
+export function isFactionJoinable(f: Faction): boolean {
+  return f.memberIds.length < FACTION_MAX_MEMBERS;
+}
+
+/** Shuffled sample of factions that still have a free slot. */
+export function pickRecommendedFactions(
+  s: TerritoryState,
+  count: number = FACTION_REC_COUNT,
+  seed: number = Date.now()
+): Faction[] {
+  const pool = listFactions(s).filter(isFactionJoinable);
+  shuffleInPlace(pool, seed >>> 0);
+  return pool.slice(0, Math.max(0, count));
+}
+
+/** Substring name search (NFKC, case-insensitive). Empty query → no rows. */
+export function searchFactions(s: TerritoryState, query: string): Faction[] {
+  const q = normalizeFactionName(query).toLowerCase();
+  if (!q) return [];
+  return listFactions(s).filter((f) =>
+    normalizeFactionName(f.name).toLowerCase().includes(q)
+  );
+}
+
+/**
+ * If the live store still has zero factions (HMR / empty v5 persist), seed
+ * demo clans. Safe after mount — persists + emits.
+ */
+export function ensureDemoFactions(): boolean {
+  const s = ensureTerritoryState();
+  if (!seedDemoFactionsIfEmpty(s)) return false;
+  persist();
+  return true;
 }
 
 /** Dev / season stub control. */

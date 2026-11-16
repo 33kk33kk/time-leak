@@ -273,7 +273,7 @@ export function HomeInventoryPanel({
           playGameSfx("uiSoft");
           setOpen(true);
         }}
-        className="flex min-h-11 w-full items-center gap-3 border border-[color:var(--line)] bg-[color:var(--surface)] px-3 py-2.5 text-left transition active:scale-[0.99]"
+        className="tl-card flex min-h-11 w-full items-center gap-3 px-3 py-2.5 text-left transition active:scale-[0.99]"
       >
         <span className="min-w-0 flex-1">
           <span className="block text-[13px] font-semibold text-[color:var(--ink)]">
@@ -363,7 +363,7 @@ export function HomeInventoryPanel({
                             playGameSfx("uiSoft");
                             setDetailId(item.id);
                           }}
-                          className="flex w-full flex-col items-center gap-1.5 border border-[color:var(--line)] bg-[color:var(--surface)] px-1.5 py-2.5 text-center transition active:scale-[0.97] active:border-[color:var(--accent)]"
+                          className="tl-card flex w-full flex-col items-center gap-1.5 px-1.5 py-2.5 text-center transition active:scale-[0.97]"
                         >
                           <span className="relative">
                             <ItemIcon id={item.id} active={active} />
@@ -435,7 +435,7 @@ export function HomeInventoryPanel({
                   <motion.div
                     {...stampIn}
                     transition={springSoft}
-                    className="relative z-[1] w-full max-w-[300px] border border-[color:var(--accent)]/50 bg-[color:var(--surface-strong)] px-4 py-4 shadow-[0_12px_40px_rgba(0,0,0,0.5)]"
+                    className="tl-modal relative z-[1] w-full max-w-[300px] px-4 py-4"
                   >
                     <div className="flex items-start gap-3">
                       <ItemIcon

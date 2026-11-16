@@ -1,17 +1,21 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "@/components/I18nProvider";
 import {
   FACTION_MAX_MEMBERS,
+  FACTION_REC_COUNT,
   contributionPct,
   createFaction,
+  ensureDemoFactions,
   factionAreaTotal,
-  listFactions,
+  pickRecommendedFactions,
   playerFactionId,
   requestJoinFaction,
   resolveApplication,
+  searchFactions,
   updateFactionSettings,
+  type Faction,
   type TerritoryState,
 } from "@/lib/territory";
 
@@ -24,6 +28,58 @@ export type FactionPanelProps = {
   onToast: (text: string, tone?: "ok" | "warn") => void;
 };
 
+function FactionJoinRow({
+  faction,
+  landArea,
+  onJoin,
+}: {
+  faction: Faction;
+  landArea: number;
+  onJoin: (factionId: string) => void;
+}) {
+  const { t } = useI18n();
+  const full = faction.memberIds.length >= FACTION_MAX_MEMBERS;
+  const cta = full
+    ? t("territoryJoinFullCta")
+    : faction.joinMode === "open"
+      ? t("territoryJoinCta")
+      : t("territoryApplyCta");
+
+  return (
+    <li className="tl-card flex items-center justify-between gap-2 px-3 py-2.5">
+      <div className="min-w-0">
+        <p className="flex items-center gap-2 truncate font-semibold text-[color:var(--ink)]">
+          <span
+            className="inline-block h-2.5 w-2.5 shrink-0"
+            style={{ background: faction.color }}
+          />
+          {faction.name}
+        </p>
+        <p className="text-xs font-semibold text-[color:var(--ink)]">
+          {faction.memberIds.length}/{FACTION_MAX_MEMBERS}
+          {" · "}
+          {faction.joinMode === "open"
+            ? t("territoryJoinOpen")
+            : t("territoryJoinApp")}
+          {" · "}
+          {t("territoryFactionLand", { n: landArea })}
+        </p>
+      </div>
+      <button
+        type="button"
+        disabled={full}
+        aria-disabled={full}
+        className={`btn-steel min-h-9 shrink-0 px-3 text-xs ${
+          full ? "cursor-not-allowed opacity-40" : ""
+        }`}
+        onClick={() => onJoin(faction.id)}
+      >
+        {cta}
+      </button>
+    </li>
+  );
+}
+
 export function FactionPanel({
   state,
   playerId,
@@ -34,9 +90,10 @@ export function FactionPanel({
   const { t } = useI18n();
   const myFid = playerFactionId(state, playerId);
   const myFaction = myFid ? state.factions[myFid] : null;
-  const factions = useMemo(() => listFactions(state), [state]);
 
   const [name, setName] = useState("");
+  const [query, setQuery] = useState("");
+  const [recSeed, setRecSeed] = useState(() => Date.now());
   const [joinMode, setJoinMode] = useState<"open" | "application">(
     "application"
   );
@@ -45,6 +102,20 @@ export function FactionPanel({
   );
 
   const canCreate = !myFid && !state.createdFactionOnce[playerId];
+
+  useEffect(() => {
+    if (myFid) return;
+    if (ensureDemoFactions()) onChanged();
+  }, [myFid, onChanged]);
+
+  const recommended = useMemo(
+    () => pickRecommendedFactions(state, FACTION_REC_COUNT, recSeed),
+    [state, recSeed]
+  );
+  const searchHits = useMemo(
+    () => searchFactions(state, query),
+    [state, query]
+  );
 
   const onCreate = () => {
     const res = createFaction({ playerId, name, joinMode });
@@ -109,7 +180,7 @@ export function FactionPanel({
           {" · "}
           {t("territoryContrib", { pct: contrib })}
         </p>
-        <p className="text-xs font-semibold text-[color:var(--haze)]">
+        <p className="text-xs font-semibold text-[color:var(--ink)]">
           {myFaction.joinMode === "open"
             ? t("territoryJoinOpen")
             : t("territoryJoinApp")}
@@ -117,14 +188,14 @@ export function FactionPanel({
         </p>
 
         {isLeader && (
-          <div className="flex flex-col gap-2 border border-[color:var(--line)] bg-[color:var(--surface)] p-3">
-            <p className="text-xs font-bold uppercase tracking-[0.14em] text-[color:var(--accent)]">
+          <div className="tl-card flex flex-col gap-2 p-3.5">
+            <p className="text-xs font-bold tracking-[0.06em] text-[color:var(--accent)]">
               {t("territoryLeaderSettings")}
             </p>
             <label className="flex flex-col gap-1 text-sm text-[color:var(--ink)]">
               {t("territoryJoinMode")}
               <select
-                className="min-h-10 bg-[color:var(--surface-strong)] px-2 text-[color:var(--ink)]"
+                className="tl-input min-h-10"
                 value={settingsMode}
                 onChange={(e) =>
                   setSettingsMode(e.target.value as "open" | "application")
@@ -136,7 +207,7 @@ export function FactionPanel({
             </label>
             <button
               type="button"
-              className="min-h-10 bg-[color:var(--accent)] px-3 text-sm font-bold text-[color:var(--death-ink)]"
+              className="btn-primary min-h-10 px-3 text-sm"
               onClick={() => {
                 const res = updateFactionSettings({
                   leaderId: playerId,
@@ -157,7 +228,7 @@ export function FactionPanel({
               {t("territoryApplications")}
             </p>
             {myFaction.applications.length === 0 ? (
-              <p className="text-sm text-[color:var(--haze)]">
+              <p className="text-sm font-semibold text-[color:var(--ink)]">
                 {t("territoryApplicationsEmpty")}
               </p>
             ) : (
@@ -221,7 +292,7 @@ export function FactionPanel({
                 ))}
               </ul>
             )}
-            <p className="text-xs text-[color:var(--haze)]">
+            <p className="text-xs font-semibold text-[color:var(--ink)]">
               {t("territoryChatSoon")}
             </p>
           </div>
@@ -232,20 +303,96 @@ export function FactionPanel({
 
   return (
     <div className="flex flex-col gap-4">
+      <p className="text-sm font-semibold text-[color:var(--ink)]">
+        {t("territoryJoinLead")}
+      </p>
+
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-bold tracking-[0.06em] text-[color:var(--accent)]">
+            {t("territoryJoinRecs")}
+          </p>
+          <button
+            type="button"
+            className="btn-steel min-h-9 shrink-0 px-3 text-xs"
+            onClick={() => setRecSeed((n) => n + 1)}
+          >
+            {t("territoryJoinShuffle")}
+          </button>
+        </div>
+        <p className="text-xs font-semibold text-[color:var(--ink)]">
+          {t("territoryJoinRecsHint")}
+        </p>
+        {recommended.length === 0 ? (
+          <p className="text-sm font-semibold text-[color:var(--ink)]">
+            {t("territoryJoinRecsEmpty")}
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {recommended.map((f) => (
+              <FactionJoinRow
+                key={f.id}
+                faction={f}
+                landArea={factionAreaTotal(state, f.id)}
+                onJoin={onJoin}
+              />
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className="tl-card flex flex-col gap-2 p-3.5">
+        <p className="text-xs font-bold tracking-[0.06em] text-[color:var(--accent)]">
+          {t("territoryJoinSearch")}
+        </p>
+        <p className="text-xs font-semibold text-[color:var(--ink)]">
+          {t("territoryJoinSearchHint")}
+        </p>
+        <input
+          className="tl-input min-h-10 placeholder:text-[color:var(--ink)] placeholder:opacity-70"
+          placeholder={t("territoryJoinSearchPh")}
+          value={query}
+          maxLength={12}
+          onChange={(e) => setQuery(e.target.value)}
+          autoComplete="off"
+          spellCheck={false}
+        />
+        {query.trim() === "" ? (
+          <p className="text-sm font-semibold text-[color:var(--ink)]">
+            {t("territoryJoinSearchIdle")}
+          </p>
+        ) : searchHits.length === 0 ? (
+          <p className="text-sm font-semibold text-[color:var(--ink)]">
+            {t("territoryJoinSearchEmpty")}
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {searchHits.map((f) => (
+              <FactionJoinRow
+                key={f.id}
+                faction={f}
+                landArea={factionAreaTotal(state, f.id)}
+                onJoin={onJoin}
+              />
+            ))}
+          </ul>
+        )}
+      </div>
+
       {canCreate && (
-        <div className="flex flex-col gap-2 border border-[color:var(--line)] bg-[color:var(--surface)] p-3">
-          <p className="text-xs font-bold uppercase tracking-[0.14em] text-[color:var(--accent)]">
+        <div className="tl-card flex flex-col gap-2 p-3.5">
+          <p className="text-xs font-bold tracking-[0.06em] text-[color:var(--accent)]">
             {t("territoryCreateFaction")}
           </p>
           <input
-            className="min-h-10 bg-[color:var(--surface-strong)] px-3 text-[color:var(--ink)] placeholder:text-[color:var(--haze)]"
+            className="tl-input min-h-10 placeholder:text-[color:var(--ink)] placeholder:opacity-70"
             placeholder={t("territoryFactionNamePh")}
             value={name}
             maxLength={12}
             onChange={(e) => setName(e.target.value)}
           />
           <select
-            className="min-h-10 bg-[color:var(--surface-strong)] px-2 text-[color:var(--ink)]"
+            className="tl-input min-h-10"
             value={joinMode}
             onChange={(e) =>
               setJoinMode(e.target.value as "open" | "application")
@@ -256,72 +403,22 @@ export function FactionPanel({
           </select>
           <button
             type="button"
-            className="min-h-11 bg-[color:var(--accent)] text-sm font-bold text-[color:var(--death-ink)]"
+            className="btn-primary min-h-11 text-sm"
             onClick={onCreate}
           >
             {t("territoryCreateCta")}
           </button>
-          <p className="text-xs text-[color:var(--haze)]">
+          <p className="text-xs font-semibold text-[color:var(--ink)]">
             {t("territoryCreateHint")}
           </p>
         </div>
       )}
 
       {!canCreate && !myFid && (
-        <p className="text-sm text-[color:var(--haze)]">
+        <p className="text-sm font-semibold text-[color:var(--ink)]">
           {t("territoryCreateOnceUsed")}
         </p>
       )}
-
-      <div className="flex flex-col gap-2">
-        <p className="text-xs font-bold uppercase tracking-[0.14em] text-[color:var(--ink)]">
-          {t("territoryFactionList")}
-        </p>
-        {factions.length === 0 ? (
-          <p className="text-sm text-[color:var(--haze)]">
-            {t("territoryNoFactions")}
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {factions.map((f) => (
-              <li
-                key={f.id}
-                className="flex items-center justify-between gap-2 border border-[color:var(--line)] bg-[color:var(--surface)] px-3 py-2"
-              >
-                <div className="min-w-0">
-                  <p className="flex items-center gap-2 truncate font-semibold text-[color:var(--ink)]">
-                    <span
-                      className="inline-block h-2.5 w-2.5 shrink-0"
-                      style={{ background: f.color }}
-                    />
-                    {f.name}
-                  </p>
-                  <p className="text-xs text-[color:var(--haze)]">
-                    {f.memberIds.length}/{FACTION_MAX_MEMBERS}
-                    {" · "}
-                    {f.joinMode === "open"
-                      ? t("territoryJoinOpen")
-                      : t("territoryJoinApp")}
-                    {" · "}
-                    {t("territoryFactionLand", {
-                      n: factionAreaTotal(state, f.id),
-                    })}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="min-h-9 shrink-0 bg-[color:var(--surface-strong)] px-3 text-xs font-bold text-[color:var(--ink)]"
-                  onClick={() => onJoin(f.id)}
-                >
-                  {f.joinMode === "open"
-                    ? t("territoryJoinCta")
-                    : t("territoryApplyCta")}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
     </div>
   );
 }

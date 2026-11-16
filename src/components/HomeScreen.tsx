@@ -103,6 +103,8 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
     losses: 0,
     draws: 0,
     winningsT: 0,
+    winStreak: 0,
+    bestWinStreak: 0,
   });
   const [realizedPnl, setRealizedPnl] = useState(0);
   const [rankings, setRankings] = useState<RankingRow[]>([]);
@@ -330,7 +332,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
         aria-label={t("homeSettingsOpen")}
         aria-expanded={settingsOpen}
         onClick={() => setSettingsOpen(true)}
-        className="absolute right-3 top-3 z-20 flex h-10 w-10 items-center justify-center border border-[color:var(--line)] bg-[color:var(--surface-strong)] text-[color:var(--ink)] transition active:scale-95"
+        className="tl-icon-btn absolute right-3 top-3 z-20 text-[color:var(--ink)] transition active:scale-95"
       >
         <svg
           aria-hidden
@@ -492,33 +494,33 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
         <p className="text-[10px] uppercase tracking-[0.18em] text-[color:var(--ink)]/80">
           {t("homeAchievementsTitle")}
         </p>
-        <div className="mt-1.5 grid grid-cols-4 gap-1.5">
-          <div className="border border-[color:var(--line)] bg-[color:var(--surface)] px-1.5 py-1.5 text-center">
-            <p className="text-[9px] text-[color:var(--ink)]/75">
+        <div className="tl-card mt-1.5 grid grid-cols-4 divide-x divide-[color:var(--line)] overflow-hidden">
+          <div className="px-1.5 py-2 text-center">
+            <p className="text-[10px] font-semibold text-[color:var(--ink)]/80">
               {t("homeSnatchWinnings")}
             </p>
             <p className="mt-0.5 font-mono text-[11px] tabular-nums text-[color:var(--ink)]">
               {formatDurationSeconds(snatch.winningsT, locale, { signed: true })}
             </p>
           </div>
-          <div className="border border-[color:var(--line)] bg-[color:var(--surface)] px-1.5 py-1.5 text-center">
-            <p className="text-[9px] text-[color:var(--ink)]/75">
+          <div className="px-1.5 py-2 text-center">
+            <p className="text-[10px] font-semibold text-[color:var(--ink)]/80">
               {t("homeSnatchWins")}
             </p>
             <p className="mt-0.5 font-mono text-[11px] tabular-nums text-[color:var(--ink)]">
               {snatch.wins}
             </p>
           </div>
-          <div className="border border-[color:var(--line)] bg-[color:var(--surface)] px-1.5 py-1.5 text-center">
-            <p className="text-[9px] text-[color:var(--ink)]/75">
+          <div className="px-1.5 py-2 text-center">
+            <p className="text-[10px] font-semibold text-[color:var(--ink)]/80">
               {t("homeSnatchWinRate")}
             </p>
             <p className="mt-0.5 font-mono text-[11px] tabular-nums text-[color:var(--ink)]">
               {formatPnlRate(winRate)}
             </p>
           </div>
-          <div className="border border-[color:var(--line)] bg-[color:var(--surface)] px-1.5 py-1.5 text-center">
-            <p className="text-[9px] text-[color:var(--ink)]/75">
+          <div className="px-1.5 py-2 text-center">
+            <p className="text-[10px] font-semibold text-[color:var(--ink)]/80">
               {t("homeInvestRealized")}
             </p>
             <p
@@ -549,15 +551,15 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
             className="absolute inset-0 bg-black/55"
             onClick={() => setSettingsOpen(false)}
           />
-          <div className="relative z-[1] flex max-h-[min(72dvh,620px)] w-full max-w-[390px] flex-col border-t border-[color:var(--line)] bg-[color:var(--surface-strong)] shadow-[0_-12px_40px_rgba(0,0,0,0.35)]">
-            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[color:var(--line)] px-3 py-2.5">
+          <div className="tl-sheet relative z-[1] flex max-h-[min(72dvh,620px)] w-full max-w-[390px] flex-col">
+            <div className="flex shrink-0 items-center justify-between gap-2 px-4 py-3">
               <p className="font-display text-xl tracking-[0.06em] text-[color:var(--ink)]">
                 {t("homeSettingsTitle")}
               </p>
               <button
                 type="button"
                 onClick={() => setSettingsOpen(false)}
-                className="min-h-9 border border-[color:var(--line)] px-2.5 text-[12px] font-semibold text-[color:var(--ink)]"
+                className="tl-icon-btn min-h-9 w-auto min-w-9 px-3 text-[12px] font-semibold"
               >
                 {t("homeSettingsClose")}
               </button>
@@ -574,7 +576,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                     value={nameDraft}
                     onChange={(e) => setNameDraft(e.target.value)}
                     maxLength={16}
-                    className="min-h-9 min-w-0 flex-1 border border-[color:var(--line)] bg-[color:var(--surface)] px-2 text-[13px] text-[color:var(--ink)] outline-none focus:border-[color:var(--accent)]"
+                    className="tl-input min-h-9 min-w-0 flex-1 text-[13px]"
                   />
                   <button
                     type="button"
@@ -595,7 +597,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                       setNameFlash(t("homeSettingsNameSaved"));
                       window.dispatchEvent(new Event("time-leak:profile"));
                     }}
-                    className="shrink-0 bg-[color:var(--accent)] px-2.5 text-[11px] font-bold text-[color:var(--death-ink)]"
+                    className="btn-primary shrink-0 min-h-9 px-3 text-[11px]"
                   >
                     {t("homeSettingsNameSave")}
                   </button>
@@ -629,7 +631,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                   {t("homeSettingsLang")}
                 </p>
                 <div
-                  className="flex overflow-hidden border border-[color:var(--line)] text-[12px] font-semibold"
+                  className="tl-seg grid-cols-2 text-[12px] font-semibold"
                   role="group"
                   aria-label={t("homeSettingsLang")}
                 >
@@ -640,11 +642,8 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                         key={opt}
                         type="button"
                         onClick={() => setLocale(opt)}
-                        className={`min-h-9 flex-1 px-2 transition ${
-                          active
-                            ? "bg-[color:var(--ink)] text-[color:var(--bg-0)]"
-                            : "bg-transparent text-[color:var(--ink)]/75"
-                        }`}
+                        data-active={active ? "1" : "0"}
+                        className="tl-seg-item flex-1"
                       >
                         {opt === "ja" ? t("langJa") : t("langEn")}
                       </button>
@@ -658,7 +657,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                 <button
                   type="button"
                   onClick={() => bgm.enableSound()}
-                  className="min-h-9 w-full bg-[color:var(--accent)] text-[12px] font-bold text-[color:var(--death-ink)]"
+                  className="btn-primary min-h-9 w-full text-[12px]"
                 >
                   {t("audioEnableCta")}
                 </button>
@@ -676,13 +675,13 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                 </p>
               ) : null}
 
-              <div className="space-y-1.5 border border-[color:var(--line)] bg-[color:var(--surface)] px-2 py-2">
+              <div className="tl-card space-y-1.5 px-3 py-3">
                 <div className="grid grid-cols-[4.5rem_1fr] items-center gap-2">
                   <p className="text-[10px] font-semibold text-[color:var(--ink)]">
                     {t("homeSettingsBgm")}
                   </p>
                   <div
-                    className="flex overflow-hidden border border-[color:var(--line)] text-[11px] font-semibold"
+                    className="tl-seg grid-cols-2 text-[11px] font-semibold"
                     role="group"
                   >
                     {(
@@ -698,11 +697,8 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                           bgm.unlock();
                           bgm.setMuted(mute);
                         }}
-                        className={`min-h-8 flex-1 px-1.5 ${
-                          bgm.muted === mute
-                            ? "bg-[color:var(--ink)] text-[color:var(--bg-0)]"
-                            : "text-[color:var(--ink)]/75"
-                        }`}
+                        data-active={bgm.muted === mute ? "1" : "0"}
+                        className="tl-seg-item min-h-8 flex-1 px-1.5"
                       >
                         {t(key)}
                       </button>
@@ -713,7 +709,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                   <p className="text-[10px] font-semibold text-[color:var(--ink)]">
                     {t("homeSettingsBgmVolume")}
                   </p>
-                  <div className="flex overflow-hidden border border-[color:var(--line)] text-[11px] font-semibold">
+                  <div className="tl-seg grid-cols-3 text-[11px] font-semibold">
                     {(
                       [
                         [0, "homeSettingsVolLow"],
@@ -728,11 +724,8 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                           bgm.unlock();
                           bgm.setBgmVolume(level);
                         }}
-                        className={`min-h-8 flex-1 px-1 ${
-                          bgm.bgmVolume === level
-                            ? "bg-[color:var(--accent)] text-[color:var(--death-ink)]"
-                            : "text-[color:var(--ink)]/75"
-                        }`}
+                        data-active={bgm.bgmVolume === level ? "1" : "0"}
+                        className="tl-seg-item min-h-8 flex-1 px-1"
                       >
                         {t(key)}
                       </button>
@@ -743,7 +736,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                   <p className="text-[10px] font-semibold text-[color:var(--ink)]">
                     {t("homeSettingsSfx")}
                   </p>
-                  <div className="flex overflow-hidden border border-[color:var(--line)] text-[11px] font-semibold">
+                  <div className="tl-seg grid-cols-2 text-[11px] font-semibold">
                     {(
                       [
                         [false, "homeSettingsSfxOn"],
@@ -757,11 +750,8 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                           bgm.unlock();
                           bgm.setSfxMuted(mute);
                         }}
-                        className={`min-h-8 flex-1 px-1.5 ${
-                          bgm.sfxMuted === mute
-                            ? "bg-[color:var(--ink)] text-[color:var(--bg-0)]"
-                            : "text-[color:var(--ink)]/75"
-                        }`}
+                        data-active={bgm.sfxMuted === mute ? "1" : "0"}
+                        className="tl-seg-item min-h-8 flex-1 px-1.5"
                       >
                         {t(key)}
                       </button>
@@ -772,7 +762,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                   <p className="text-[10px] font-semibold text-[color:var(--ink)]">
                     {t("homeSettingsSfxVolume")}
                   </p>
-                  <div className="flex overflow-hidden border border-[color:var(--line)] text-[11px] font-semibold">
+                  <div className="tl-seg grid-cols-3 text-[11px] font-semibold">
                     {(
                       [
                         [0, "homeSettingsVolLow"],
@@ -788,11 +778,8 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                           bgm.setSfxVolume(level);
                           playGameSfx("uiSoft");
                         }}
-                        className={`min-h-8 flex-1 px-1 ${
-                          bgm.sfxVolume === level
-                            ? "bg-[color:var(--accent)] text-[color:var(--death-ink)]"
-                            : "text-[color:var(--ink)]/75"
-                        }`}
+                        data-active={bgm.sfxVolume === level ? "1" : "0"}
+                        className="tl-seg-item min-h-8 flex-1 px-1"
                       >
                         {t(key)}
                       </button>
@@ -807,7 +794,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                   {t("homeSettingsTradeConfirm")}
                 </p>
                 <div
-                  className="flex overflow-hidden border border-[color:var(--line)] text-[12px] font-semibold"
+                  className="tl-seg grid-cols-2 text-[12px] font-semibold"
                   role="group"
                 >
                   {(
@@ -823,11 +810,8 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                         setTradeConfirm(on);
                         writeTradeConfirmEnabled(on);
                       }}
-                      className={`min-h-9 flex-1 px-2 ${
-                        tradeConfirm === on
-                          ? "bg-[color:var(--ink)] text-[color:var(--bg-0)]"
-                          : "text-[color:var(--ink)]/75"
-                      }`}
+                      data-active={tradeConfirm === on ? "1" : "0"}
+                      className="tl-seg-item min-h-9 flex-1 px-2"
                     >
                       {t(key)}
                     </button>
@@ -836,7 +820,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
               </div>
 
               {/* 5. Demo inventory (secondary) */}
-              <div className="border border-[color:var(--line)]/70 px-2 py-1.5">
+              <div className="tl-card px-3 py-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-[10px] font-semibold text-[color:var(--ink)]">
                     {t("homeSettingsInventory")}
@@ -853,7 +837,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                         setInventoryCount("loss_insurance_30", 0)
                       );
                     }}
-                    className="min-h-8 flex-1 border border-[color:var(--line)] text-[11px] font-semibold text-[color:var(--ink)]"
+                    className="btn-steel min-h-8 flex-1 text-[11px]"
                   >
                     {t("homeSettingsInsuranceZero")}
                   </button>
@@ -864,7 +848,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                         grantInventoryItem("loss_insurance_30", 1)
                       );
                     }}
-                    className="min-h-8 flex-1 bg-[color:var(--accent)] text-[11px] font-semibold text-[color:var(--death-ink)]"
+                    className="btn-primary min-h-8 flex-1 text-[11px]"
                   >
                     {t("homeSettingsInsuranceGive")}
                   </button>

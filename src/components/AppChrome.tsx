@@ -69,21 +69,21 @@ export function AppChrome({ children: _children }: { children: React.ReactNode }
 
       {/* Top: brand + life only */}
       <header
-        className="chrome-glass relative z-40 shrink-0 shadow-[0_1px_0_0_var(--line)]"
+        className="chrome-glass relative z-40 shrink-0"
         style={{ paddingTop: "env(safe-area-inset-top)" }}
       >
-        <div className="mx-auto flex w-full items-center gap-2 px-3 py-2">
+        <div className="mx-auto flex w-full items-center gap-3 px-4 py-2.5">
           <Link
             href="/"
             prefetch={false}
             className="group relative shrink-0"
           >
-            <span className="font-display text-[1.85rem] leading-none tracking-[0.12em] text-[color:var(--ink)]">
+            <span className="font-display text-[1.7rem] leading-none tracking-[0.18em] text-[color:var(--ink)]">
               {t("brand")}
             </span>
             <span
               aria-hidden
-              className="absolute -bottom-0.5 left-0 h-px w-full origin-left scale-x-100 bg-[color:var(--accent)] transition group-active:scale-x-75"
+              className="absolute -bottom-0.5 left-0 h-[2px] w-8 rounded-full bg-[color:var(--accent)] transition group-active:w-6"
             />
           </Link>
           <div className="ml-auto">
@@ -99,11 +99,11 @@ export function AppChrome({ children: _children }: { children: React.ReactNode }
 
       {/* Bottom primary tabs — thumb-friendly */}
       <nav
-        className="chrome-glass relative z-40 shrink-0 shadow-[0_-1px_0_0_var(--line)]"
+        className="chrome-glass relative z-40 shrink-0"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
         aria-label="Primary"
       >
-        <div className="mx-auto grid w-full grid-cols-4 gap-1 px-1.5 py-1.5">
+        <div className="tl-nav">
           {links.map((link) => {
             const active =
               link.href === "/"
@@ -114,6 +114,7 @@ export function AppChrome({ children: _children }: { children: React.ReactNode }
                 key={link.href}
                 href={link.href}
                 prefetch={false}
+                data-active={active ? "1" : "0"}
                 onClick={() => {
                   unlockGameAudio();
                   playGameSfx("tabSwitch");
@@ -122,20 +123,9 @@ export function AppChrome({ children: _children }: { children: React.ReactNode }
                   // inside SnatchLobby.
                   emitTabReset(tabFromHref(link.href));
                 }}
-                className={`relative flex min-h-11 items-center justify-center px-0.5 text-center text-[12px] font-semibold tracking-wide transition sm:text-[13px] ${
-                  active
-                    ? "text-[color:var(--death-ink)]"
-                    : "text-[color:var(--ink)] active:text-[color:var(--ink)]"
-                }`}
+                className="tl-nav-item"
               >
-                <span
-                  className={`absolute inset-0 ${
-                    active
-                      ? "bg-[color:var(--accent)]"
-                      : "bg-[color:var(--surface-strong)]"
-                  }`}
-                />
-                <span className="relative z-[1]">{link.label}</span>
+                {link.label}
               </Link>
             );
           })}

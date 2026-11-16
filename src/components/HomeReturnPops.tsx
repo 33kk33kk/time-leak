@@ -107,7 +107,7 @@ export function HomeReturnPops({
         {loginReward ? (
           <div
             role="status"
-            className="border border-[color:var(--accent)] bg-[color:var(--surface-strong)] px-3 py-2.5 shadow-[0_8px_24px_rgba(0,0,0,0.35)]"
+            className="tl-modal px-3 py-2.5"
           >
             <p className="text-[11px] font-bold tracking-wide text-[color:var(--accent)]">
               {t("homeLoginRewardTitle")}
@@ -133,7 +133,7 @@ export function HomeReturnPops({
           <div
             role="dialog"
             aria-label={t("homeIdleTitle")}
-            className="border border-[color:var(--gain)]/70 bg-[color:var(--surface-strong)] px-3 py-2.5 shadow-[0_8px_24px_rgba(0,0,0,0.35)]"
+            className="tl-modal px-3 py-2.5"
           >
             <div className="flex items-center justify-between gap-2">
               <p className="text-[11px] font-bold tracking-wide text-[color:var(--gain)]">
@@ -202,7 +202,7 @@ export function HomeReturnPops({
         {hasClaimed ? (
           <div
             role="status"
-            className="border border-[color:var(--gain)] bg-[color:var(--surface-strong)] px-3 py-2.5"
+            className="tl-modal px-3 py-2.5"
           >
             <p className="text-[13px] font-semibold text-[color:var(--gain)]">
               {t("homeIdleClaimed", {

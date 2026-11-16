@@ -107,7 +107,7 @@ export function UsernameGate({ children }: { children: ReactNode }) {
                 if (e.key === "Enter") submit();
               }}
               placeholder={t("usernameGatePlaceholder")}
-              className="mt-2 block min-h-12 w-full border border-[color:var(--line)] bg-[color:var(--surface-strong)] px-3 font-mono text-base text-[color:var(--ink)] outline-none focus:border-[color:var(--accent)]"
+              className="tl-input mt-2 block min-h-12 w-full font-mono text-base"
             />
           </label>
           <p className="mt-1.5 text-[11px] text-[color:var(--ink)]/75">

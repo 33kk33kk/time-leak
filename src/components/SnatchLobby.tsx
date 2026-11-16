@@ -933,7 +933,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         <button
           type="button"
           onClick={() => void loadSession()}
-          className="border border-[color:var(--line)] px-4 py-2 text-sm text-[color:var(--ink)] transition hover:border-[color:var(--accent)] hover:text-[color:var(--accent)]"
+          className="btn-steel px-4 py-2 text-sm"
         >
           {t("snatchRetry")}
         </button>
@@ -1060,7 +1060,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
   if (phase.kind === "waiting" || phase.kind === "staking") {
     return (
       <div className="flex h-full min-h-0 flex-col justify-center gap-4 overflow-hidden">
-        <div className="border border-[color:var(--line)] bg-[color:var(--surface)] px-4 py-5 text-center">
+        <div className="tl-card px-4 py-5 text-center">
           <p className="text-[11px] uppercase tracking-[0.22em] text-[color:var(--fog)]">
             {phase.kind === "waiting"
               ? t("snatchSearching")
@@ -1147,14 +1147,14 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
               playGameSfx("uiSoft");
               setHowToOpen(true);
             }}
-            className="shrink-0 border border-[color:var(--accent)]/50 bg-[color:var(--accent)]/15 px-2.5 py-1 text-[11px] font-bold tracking-wide text-[color:var(--accent)]"
+            className="btn-steel shrink-0 px-3 py-1 text-[11px] font-bold text-[color:var(--ink)]"
           >
             {t("snatchHowToOpen")}
           </button>
         </div>
       </header>
 
-      <section className="stake-mark relative shrink-0 overflow-hidden border border-[color:var(--accent)]/50 px-3 py-2.5">
+      <section className="stake-mark relative shrink-0 overflow-hidden px-3.5 py-3">
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_80%_0%,rgba(196,30,58,0.25),transparent_55%)]"
@@ -1204,12 +1204,12 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
               playGameSfx("insuranceToggle");
               setInsuranceWanted(next);
             }}
-            className={`flex min-h-11 min-w-0 flex-1 items-center gap-2.5 border px-2.5 py-1.5 text-left transition active:scale-[0.98] disabled:cursor-not-allowed disabled:active:scale-100 ${
+            className={`tl-card flex min-h-11 min-w-0 flex-1 items-center gap-2.5 px-2.5 py-1.5 text-left transition active:scale-[0.98] disabled:cursor-not-allowed disabled:active:scale-100 ${
               insuranceCount < 1
-                ? "border-[color:var(--line)] bg-[color:var(--steel)]/35 opacity-55"
+                ? "opacity-55"
                 : insuranceWanted
-                  ? "border-[color:var(--accent)] bg-[color:var(--accent)]/20 text-[color:var(--ink)]"
-                  : "border-[color:var(--ink)]/30 bg-[color:var(--surface)] text-[color:var(--ink)]"
+                  ? "shadow-[inset_0_0_0_1px_rgba(196,30,58,0.55)]"
+                  : ""
             }`}
           >
             <span
@@ -1275,7 +1275,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
               playGameSfx("uiSoft");
               setInsuranceDetailOpen(true);
             }}
-            className="flex h-11 w-11 shrink-0 items-center justify-center border border-[color:var(--line)] bg-[color:var(--surface)] text-[13px] font-bold text-[color:var(--ink)]/80"
+            className="tl-icon-btn h-11 w-11 shrink-0 text-[13px] font-bold"
           >
             ?
           </button>
@@ -1308,12 +1308,12 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
               playGameSfx("insuranceToggle");
               setAbyssWanted(next);
             }}
-            className={`flex min-h-11 min-w-0 flex-1 items-center gap-2.5 border px-2.5 py-1.5 text-left transition active:scale-[0.98] disabled:cursor-not-allowed disabled:active:scale-100 ${
+            className={`tl-card flex min-h-11 min-w-0 flex-1 items-center gap-2.5 px-2.5 py-1.5 text-left transition active:scale-[0.98] disabled:cursor-not-allowed disabled:active:scale-100 ${
               abyssCount < 1
-                ? "border-[color:var(--line)] bg-[color:var(--steel)]/35 opacity-55"
+                ? "opacity-55"
                 : abyssWanted
-                  ? "border-[#f43f5e] bg-[#f43f5e]/20 text-[color:var(--ink)]"
-                  : "border-[color:var(--ink)]/30 bg-[color:var(--surface)] text-[color:var(--ink)]"
+                  ? "shadow-[inset_0_0_0_1px_rgba(244,63,94,0.55)]"
+                  : ""
             }`}
           >
             <span
@@ -1378,7 +1378,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
               playGameSfx("uiSoft");
               setAbyssDetailOpen(true);
             }}
-            className="flex h-11 w-11 shrink-0 items-center justify-center border border-[color:var(--line)] bg-[color:var(--surface)] text-[13px] font-bold text-[color:var(--ink)]/80"
+            className="tl-icon-btn h-11 w-11 shrink-0 text-[13px] font-bold"
           >
             ?
           </button>
@@ -1407,7 +1407,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 8 }}
                 transition={springSoft}
-                className="relative z-[1] w-full max-w-[320px] border border-[color:var(--accent)]/40 bg-[color:var(--surface-strong)] px-4 py-4 shadow-[0_18px_48px_rgba(0,0,0,0.55)]"
+                className="tl-modal relative z-[1] w-full max-w-[320px] px-4 py-4"
               >
                 <div className="flex items-start gap-3">
                   <span
@@ -1483,7 +1483,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
                   <button
                     type="button"
                     onClick={() => setInsuranceDetailOpen(false)}
-                    className="min-h-11 flex-1 border border-[color:var(--line)] text-[13px] font-semibold text-[color:var(--ink)]"
+                    className="btn-steel min-h-11 flex-1 text-[13px]"
                   >
                     {t("snatchInsuranceDetailClose")}
                   </button>
@@ -1521,7 +1521,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 8 }}
                 transition={springSoft}
-                className="relative z-[1] w-full max-w-[320px] border border-[#f43f5e]/40 bg-[color:var(--surface-strong)] px-4 py-4 shadow-[0_18px_48px_rgba(0,0,0,0.55)]"
+                className="tl-modal relative z-[1] w-full max-w-[320px] px-4 py-4"
               >
                 <div className="flex items-start gap-3">
                   <span
@@ -1597,7 +1597,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
                   <button
                     type="button"
                     onClick={() => setAbyssDetailOpen(false)}
-                    className="min-h-11 flex-1 border border-[color:var(--line)] text-[13px] font-semibold text-[color:var(--ink)]"
+                    className="btn-steel min-h-11 flex-1 text-[13px]"
                   >
                     {t("snatchInsuranceDetailClose")}
                   </button>

@@ -48,7 +48,7 @@ export function SnatchHowToSheet({ open, onClose }: SnatchHowToSheetProps) {
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 10 }}
         transition={springSoft}
-        className="relative z-[1] flex max-h-[min(78vh,36rem)] w-full max-w-[340px] flex-col border border-[color:var(--accent)]/45 bg-[color:var(--surface-strong)] shadow-[0_20px_56px_rgba(0,0,0,0.6)]"
+        className="tl-modal relative z-[1] flex max-h-[min(78vh,36rem)] w-full max-w-[340px] flex-col"
       >
         <header className="shrink-0 border-b border-[color:var(--line)] px-4 py-3">
           <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[color:var(--accent)]">
@@ -84,7 +84,7 @@ export function SnatchHowToSheet({ open, onClose }: SnatchHowToSheetProps) {
           <button
             type="button"
             onClick={onClose}
-            className="min-h-11 w-full bg-[color:var(--accent)] text-sm font-bold text-[color:var(--death-ink)]"
+            className="btn-primary min-h-11 w-full text-sm"
           >
             {t("snatchHowToClose")}
           </button>
