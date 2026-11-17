@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { HomeScreen } from "@/components/HomeScreen";
 import { InvestPanel } from "@/components/InvestPanel";
@@ -37,6 +38,13 @@ function paneClass(active: boolean, scroll: "auto" | "hidden"): string {
 export function MainTabs() {
   const pathname = usePathname();
   const tab = tabFromPath(pathname);
+  const [sawInvest, setSawInvest] = useState(false);
+  const [sawTerritory, setSawTerritory] = useState(false);
+
+  useEffect(() => {
+    if (tab === "invest") setSawInvest(true);
+    if (tab === "territory") setSawTerritory(true);
+  }, [tab]);
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -72,7 +80,7 @@ export function MainTabs() {
       >
         {/* overflow-hidden host — list scrolls inside InvestPanel; detail fits viewport. */}
         <div className="relative flex min-h-0 flex-1 flex-col px-3 pb-2 pt-2 sm:px-4">
-          <InvestPanel active={tab === "invest"} />
+          {sawInvest ? <InvestPanel active={tab === "invest"} /> : null}
         </div>
       </div>
 
@@ -84,7 +92,9 @@ export function MainTabs() {
         data-tab-active={tab === "territory" ? "1" : "0"}
       >
         <div className="relative flex min-h-0 flex-1 flex-col px-3 pb-2 pt-2 sm:px-4">
-          <TerritoryPanel active={tab === "territory"} />
+          {sawTerritory ? (
+            <TerritoryPanel active={tab === "territory"} />
+          ) : null}
         </div>
       </div>
     </div>

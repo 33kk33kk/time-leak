@@ -328,7 +328,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
       key: "homeAssetCash",
       value: cashT,
       accent: "var(--accent)",
-      wash: "rgba(196, 30, 58, 0.16)",
+      wash: "rgba(62, 224, 138, 0.16)",
     },
     {
       key: "homeAssetStocks",
@@ -435,7 +435,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
               className="mb-1 font-prestige px-2 py-0.5 text-[11px] font-semibold tracking-wide text-[color:var(--death-ink)]"
               style={{
                 background:
-                  getPrestigeItem(prestige.titleId)?.accent ?? "#c41e3a",
+                  getPrestigeItem(prestige.titleId)?.accent ?? "#3ee08a",
               }}
             >
               {t(getPrestigeItem(prestige.titleId)!.nameKey)}
@@ -470,7 +470,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
         <div className="panel relative overflow-hidden px-3 py-3">
           <div
             aria-hidden
-            className="pointer-events-none absolute inset-0 bg-[linear-gradient(135deg,rgba(196,30,58,0.1),transparent_60%)]"
+            className="pointer-events-none absolute inset-0 bg-[linear-gradient(135deg,rgba(62,224,138,0.1),transparent_60%)]"
           />
           <p className="eyebrow relative flex items-center gap-1">
             <span className="text-[color:var(--accent)]">

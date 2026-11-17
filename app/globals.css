@@ -3,26 +3,26 @@
 @tailwind utilities;
 
 :root {
-  /* Death-tension ledger — constant dark mood across Home / Snatch / Invest */
-  --bg-0: #0e1218;
-  --bg-1: #141920;
-  --bg-2: #080a0d;
-  --ink: #f2f5f8;
-  --muted: #d0d7e0;
+  /* Black + green ledger — dark HUD, green accent (no red wash). */
+  --bg-0: #07090b;
+  --bg-1: #101614;
+  --bg-2: #050706;
+  --ink: #e8f3ec;
+  --muted: #c5d6cc;
   /* Readable secondary / body on dark atmospheric scenes. */
-  --fog: #eef2f6;
-  --haze: #d5dce6;
-  --accent: #c41e3a;
-  --accent-deep: #8a1428;
-  --line: rgba(242, 245, 248, 0.07);
-  --chip-bg: rgba(16, 20, 26, 0.88);
-  --header-bg: rgba(10, 13, 18, 0.92);
-  --surface: rgba(20, 25, 32, 0.78);
-  --surface-strong: rgba(14, 18, 24, 0.96);
-  --danger: #e0455f;
-  --gain: #5dcca0;
-  --death-bg: #6e0f22;
-  --death-ink: #f7f4ee;
+  --fog: #e8f3ec;
+  --haze: #c5d4cb;
+  --accent: #3ee08a;
+  --accent-deep: #148a4a;
+  --line: rgba(232, 243, 236, 0.08);
+  --chip-bg: rgba(10, 16, 13, 0.9);
+  --header-bg: rgba(7, 10, 9, 0.94);
+  --surface: rgba(16, 24, 20, 0.82);
+  --surface-strong: rgba(10, 16, 13, 0.96);
+  --danger: #e8a04a;
+  --gain: #3ee08a;
+  --death-bg: #050807;
+  --death-ink: #e8f5ee;
   --genre-stocks: #5a9ad4;
   --genre-crypto: #d4b44a;
   --genre-re: #d4886a;
@@ -143,7 +143,7 @@ html[data-splash-morph="1"] [data-brand-landing] {
   flex-direction: column;
   overflow: hidden;
   overscroll-behavior: contain;
-  background: #0e1218;
+  background: #07090b;
   /* Contain fixed overlays (modals / death / atmosphere) to the phone. */
   transform: translateZ(0);
   isolation: isolate;
@@ -188,7 +188,7 @@ html[data-splash-morph="1"] [data-brand-landing] {
 }
 
 ::selection {
-  background: rgba(196, 30, 58, 0.35);
+  background: rgba(62, 224, 138, 0.35);
   color: var(--ink);
 }
 
@@ -211,7 +211,7 @@ html[data-splash-morph="1"] [data-brand-landing] {
 
 /* —— Atmospheric layers (cheap: no blur / blend / 3D / crossfade) —— */
 .bg-atm-base {
-  background: linear-gradient(175deg, #161c24 0%, #10151b 46%, #0a0d11 100%);
+  background: linear-gradient(175deg, #0c1410 0%, #080c0a 46%, #050706 100%);
 }
 
 .bg-atm-texture {
@@ -229,7 +229,7 @@ html[data-splash-morph="1"] [data-brand-landing] {
 
 .bg-atm-death-wash {
   background:
-    radial-gradient(900px 520px at 80% -8%, rgba(196, 30, 58, 0.28), transparent 58%),
+    radial-gradient(900px 520px at 80% -8%, rgba(62, 224, 138, 0.12), transparent 58%),
     radial-gradient(640px 480px at 8% 100%, rgba(0, 0, 0, 0.45), transparent 55%);
 }
 
@@ -238,15 +238,15 @@ html[data-splash-morph="1"] [data-brand-landing] {
     min-height: 3rem;
     border: 0;
     border-radius: var(--radius-sm);
-    background: linear-gradient(180deg, #d42742 0%, var(--accent-deep) 100%);
+    background: linear-gradient(180deg, #4ae89a 0%, var(--accent-deep) 100%);
     padding: 0.75rem 1rem;
     font-size: 0.875rem;
     font-weight: 700;
     letter-spacing: 0.04em;
-    color: var(--death-ink);
+    color: #052010;
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.18),
-      0 8px 18px rgba(138, 20, 40, 0.28);
+      inset 0 1px 0 rgba(255, 255, 255, 0.22),
+      0 8px 18px rgba(20, 138, 74, 0.28);
     transition: transform 0.12s ease, filter 0.15s ease;
   }
   .btn-primary:active {
@@ -319,7 +319,7 @@ html[data-splash-morph="1"] [data-brand-landing] {
     background:
       linear-gradient(
         160deg,
-        rgba(196, 30, 58, 0.22),
+        rgba(62, 224, 138, 0.22),
         rgba(14, 18, 24, 0.72) 52%,
         rgba(20, 26, 34, 0.78)
       );
@@ -366,7 +366,7 @@ html[data-splash-morph="1"] [data-brand-landing] {
     box-shadow: inset 0 0 0 1px rgba(242, 245, 248, 0.08);
   }
   .tl-input:focus {
-    box-shadow: inset 0 0 0 1px rgba(196, 30, 58, 0.55);
+    box-shadow: inset 0 0 0 1px rgba(62, 224, 138, 0.55);
   }
 
   .tl-seg {

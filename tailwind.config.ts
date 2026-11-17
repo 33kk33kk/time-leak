@@ -20,9 +20,9 @@ const config: Config = {
           700: "#56493d",
         },
         life: {
-          DEFAULT: "#b4142a",
-          dim: "#7d0d1c",
-          glow: "#d6455a",
+          DEFAULT: "#3ee08a",
+          dim: "#148a4a",
+          glow: "#4ae89a",
         },
       },
     },

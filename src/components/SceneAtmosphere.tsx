@@ -10,12 +10,10 @@ export function SceneAtmosphere() {
     <div
       aria-hidden
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
-      data-mood="death"
+      data-mood="ledger"
     >
       <div className="absolute inset-0 bg-atm-base" />
-      <div className="absolute inset-0 bg-atm-texture opacity-40" />
       <div className="absolute inset-0 bg-atm-vignette" />
-      <div className="absolute inset-0 bg-atm-death-wash" />
     </div>
   );
 }

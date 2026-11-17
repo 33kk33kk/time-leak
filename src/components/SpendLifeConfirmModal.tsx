@@ -66,7 +66,7 @@ export function SpendLifeConfirmModal({
       >
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_-10%,rgba(196,30,58,0.26),transparent_55%)]"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_-10%,rgba(62,224,138,0.26),transparent_55%)]"
         />
         <div className="relative flex flex-1 flex-col justify-center px-5 py-8">
           <p id="spend-confirm-title" className="eyebrow">

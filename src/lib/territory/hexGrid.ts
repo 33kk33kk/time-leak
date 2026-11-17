@@ -265,9 +265,17 @@ export function regionPolygon(q: number, r: number): Point[] {
 }
 
 export function regionPolygonPointsAttr(q: number, r: number): string {
-  return regionPolygon(q, r)
-    .map((p) => `${p.x},${p.y}`)
-    .join(" ");
+  const poly = regionPolygon(q, r);
+  // Paint 6 corners only (cached mesh still stores mid-edge jitter for area).
+  if (poly.length >= 12) {
+    const pts: string[] = [];
+    for (let i = 0; i < poly.length; i += 2) {
+      const p = poly[i]!;
+      pts.push(`${p.x},${p.y}`);
+    }
+    return pts.join(" ");
+  }
+  return poly.map((p) => `${p.x},${p.y}`).join(" ");
 }
 
 /** Geometric area units for a region (matches persisted HexCell.area). */

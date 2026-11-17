@@ -43,7 +43,7 @@ export const PRESTIGE_CATALOG: PrestigeItem[] = [
     costT: 600,
     nameKey: "prestigeTitleWaster",
     blurbKey: "prestigeTitleWasterBlurb",
-    accent: "#b4142a",
+    accent: "#148a4a",
   },
   {
     id: "title_thief",

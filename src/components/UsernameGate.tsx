@@ -74,7 +74,7 @@ export function UsernameGate({ children }: { children: ReactNode }) {
     <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[color:var(--bg-0)]">
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_20%,rgba(196,30,58,0.28),transparent_55%),linear-gradient(180deg,#10141a_0%,#0a0c10_100%)]"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_20%,rgba(62,224,138,0.22),transparent_55%),linear-gradient(180deg,#0c1410_0%,#050706_100%)]"
       />
       <div className="relative z-[1] flex min-h-0 flex-1 flex-col justify-center px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-[calc(1.5rem+env(safe-area-inset-top))]">
         <motion.div {...stampIn} transition={springSoft}>

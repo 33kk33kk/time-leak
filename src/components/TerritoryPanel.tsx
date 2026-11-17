@@ -443,14 +443,16 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
             </button>
           </div>
           <div className="min-h-0 flex-1">
-            <HexMap
-              key={state.season.id}
-              state={state}
-              selectedId={selectedId}
-              myFactionId={myFid}
-              playerId={playerId}
-              onSelect={onSelectHex}
-            />
+            {active ? (
+              <HexMap
+                key={state.season.id}
+                state={state}
+                selectedId={selectedId}
+                myFactionId={myFid}
+                playerId={playerId}
+                onSelect={onSelectHex}
+              />
+            ) : null}
           </div>
 
           {selected && (

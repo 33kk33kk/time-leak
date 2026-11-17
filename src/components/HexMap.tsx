@@ -1,11 +1,12 @@
 "use client";
 
 import {
+  memo,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
-  useState,
   useSyncExternalStore,
   type PointerEvent as ReactPointerEvent,
   type WheelEvent as ReactWheelEvent,
@@ -38,7 +39,7 @@ const BUY_FILL = "transparent";
 const BUY_STROKE = "#5eead4";
 const BUY_FOOTHOLD_FILL = "transparent";
 const BUY_FOOTHOLD_STROKE = "#f5d76e";
-const RAID_STROKE = "#ff6b81";
+const RAID_STROKE = "#e8a04a";
 const EMPTY_DIM_FILL = "rgba(70, 100, 130, 0.28)";
 const EMPTY_DIM_STROKE = "rgba(200, 220, 240, 0.22)";
 const OWN_STROKE = "#f3f0ea";
@@ -76,7 +77,7 @@ function zoomTowardFocal(
   };
 }
 
-export function HexMap({
+function HexMapInner({
   state,
   selectedId,
   myFactionId,
@@ -85,23 +86,24 @@ export function HexMap({
 }: HexMapProps) {
   const { t } = useI18n();
   const hostRef = useRef<HTMLDivElement>(null);
+  const layerRef = useRef<SVGGElement>(null);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
 
-  const [fitScale, setFitScale] = useState(1);
-  const [userScale, setUserScale] = useState(1);
-  const [tx, setTx] = useState(0);
-  const [ty, setTy] = useState(0);
-
-  const txRef = useRef(tx);
-  const tyRef = useRef(ty);
-  const fitScaleRef = useRef(fitScale);
-  const userScaleRef = useRef(userScale);
+  const txRef = useRef(0);
+  const tyRef = useRef(0);
+  const fitScaleRef = useRef(1);
+  const userScaleRef = useRef(1);
   const scaleRef = useRef(1);
-  txRef.current = tx;
-  tyRef.current = ty;
-  fitScaleRef.current = fitScale;
-  userScaleRef.current = userScale;
+
+  const applyTransform = useCallback(() => {
+    const g = layerRef.current;
+    if (!g) return;
+    g.setAttribute(
+      "transform",
+      `translate(${txRef.current},${tyRef.current}) scale(${scaleRef.current})`
+    );
+  }, []);
 
   /** Last zoom focal in host-local px (wheel/pinch); buttons fall back to this or center. */
   const lastFocalRef = useRef<{ x: number; y: number } | null>(null);
@@ -171,30 +173,30 @@ export function HexMap({
   originXRef.current = originX;
   originYRef.current = originY;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = hostRef.current;
     if (!el) return;
     const apply = () => {
       const w = el.clientWidth || 1;
       const h = el.clientHeight || 1;
       const s = Math.min(w / contentW, h / contentH) * 1.02;
-      setFitScale(s);
       fitScaleRef.current = s;
-      setTx((w - contentW * s) / 2);
-      setTy((h - contentH * s) / 2);
-      setUserScale(1);
+      txRef.current = (w - contentW * s) / 2;
+      tyRef.current = (h - contentH * s) / 2;
       userScaleRef.current = 1;
       scaleRef.current = s;
       lastFocalRef.current = { x: w / 2, y: h / 2 };
+      applyTransform();
     };
     apply();
     const ro = new ResizeObserver(apply);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [contentW, contentH]);
+  }, [contentW, contentH, applyTransform]);
 
-  const scale = fitScale * userScale;
-  scaleRef.current = scale;
+  useLayoutEffect(() => {
+    applyTransform();
+  }, [applyTransform, selectedId, hexList, storeRev]);
 
   const hostLocal = useCallback((clientX: number, clientY: number) => {
     const el = hostRef.current;
@@ -221,10 +223,8 @@ export function HexMap({
     txRef.current = next.tx;
     tyRef.current = next.ty;
     lastFocalRef.current = { x: fx, y: fy };
-    setUserScale(clamped);
-    setTx(next.tx);
-    setTy(next.ty);
-  }, []);
+    applyTransform();
+  }, [applyTransform]);
 
   const zoomButton = useCallback(
     (factor: number) => {
@@ -332,9 +332,7 @@ export function HexMap({
       txRef.current = nextTx;
       tyRef.current = nextTy;
       lastFocalRef.current = { x: mid.x, y: mid.y };
-      setUserScale(nextUser);
-      setTx(nextTx);
-      setTy(nextTy);
+      applyTransform();
       return;
     }
 
@@ -350,8 +348,7 @@ export function HexMap({
     const nextTy = d.ty + dy;
     txRef.current = nextTx;
     tyRef.current = nextTy;
-    setTx(nextTx);
-    setTy(nextTy);
+    applyTransform();
   };
 
   const onPointerUp = (e: ReactPointerEvent) => {
@@ -444,8 +441,9 @@ export function HexMap({
         className="pointer-events-none h-full w-full"
         role="img"
         aria-label="Territory region map"
+        shapeRendering="optimizeSpeed"
       >
-        <g transform={`translate(${tx},${ty}) scale(${scale})`}>
+        <g ref={layerRef}>
           <g transform={`translate(${-originX},${-originY})`}>
             {hexList.map((h) => {
               const action = actionById.get(h.id) ?? "none";
@@ -456,7 +454,7 @@ export function HexMap({
                   fill={fillFor(h, action)}
                   stroke={strokeFor(h, action)}
                   strokeWidth={strokeWidthFor(h, action)}
-                  strokeLinejoin="round"
+                  strokeLinejoin="miter"
                 />
               );
             })}
@@ -518,4 +516,5 @@ export function HexMap({
   );
 }
 
+export const HexMap = memo(HexMapInner);
 export default HexMap;

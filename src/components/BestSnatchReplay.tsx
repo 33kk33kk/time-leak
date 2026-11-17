@@ -195,13 +195,13 @@ export function BestSnatchReplay({ entry, onClose }: BestSnatchReplayProps) {
       data-testid="best-snatch-replay"
       data-best-snatch-replay
       aria-label={t("homeBestSnatchReplay")}
-      style={{ background: "#0e1218", isolation: "isolate" }}
+      style={{ background: "#07090b", isolation: "isolate" }}
     >
       <header
         className="relative z-10 flex shrink-0 items-center justify-between gap-2 px-3 py-2.5"
         style={{
           paddingTop: "max(0.65rem, env(safe-area-inset-top))",
-          background: "#0e1218",
+          background: "#07090b",
         }}
       >
         <p className="min-w-0 truncate text-[15px] font-semibold text-[color:var(--ink)]">
@@ -226,7 +226,7 @@ export function BestSnatchReplay({ entry, onClose }: BestSnatchReplayProps) {
 
       <div
         className="relative z-10 flex min-h-0 flex-1 flex-col px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-        style={{ background: "#0e1218" }}
+        style={{ background: "#07090b" }}
       >
         <p className="font-mono text-[12px] tabular-nums text-[color:var(--ink)]/80">
           {t("bestReplayStake", {
@@ -334,7 +334,7 @@ export function BestSnatchReplay({ entry, onClose }: BestSnatchReplayProps) {
                               boxShadow: [
                                 "0 0 0 rgba(251,191,36,0)",
                                 "0 0 28px rgba(251,191,36,0.65)",
-                                "0 0 12px rgba(196,30,58,0.35)",
+                                "0 0 12px rgba(62,224,138,0.35)",
                               ],
                             }
                           : {}

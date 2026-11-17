@@ -327,7 +327,7 @@ export function LaunchSplash({ children }: { children: ReactNode }) {
               }}
               style={{
                 background:
-                  "linear-gradient(to top, rgba(196,30,58,0.18), transparent)",
+                  "linear-gradient(to top, rgba(62,224,138,0.18), transparent)",
               }}
             />
           </motion.div>

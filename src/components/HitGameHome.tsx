@@ -61,7 +61,7 @@ export function HitGameHome({ snatch, playFlex, youName }: HitGameHomeProps) {
     !onboard.dismissed &&
     !onboardComplete(onboard, snatch);
   const week = lastSevenDayKeys();
-  const best = listBestSnatch()[0] ?? null;
+  const best = open ? listBestSnatch()[0] ?? null : null;
 
   const flexSlots = useMemo(
     () =>

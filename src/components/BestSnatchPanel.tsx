@@ -9,8 +9,14 @@ import {
   setBestSnatchPublic,
   type BestSnatchEntry,
 } from "@/lib/bestSnatch";
-import { BestSnatchReplay } from "@/components/BestSnatchReplay";
+import dynamic from "next/dynamic";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
+
+const BestSnatchReplay = dynamic(
+  () =>
+    import("@/components/BestSnatchReplay").then((m) => m.BestSnatchReplay),
+  { ssr: false }
+);
 
 export type BestSnatchPanelProps = {
   entries: BestSnatchEntry[];

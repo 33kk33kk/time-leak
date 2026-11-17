@@ -123,7 +123,7 @@ export function PrestigeShop({ onChange }: PrestigeShopProps) {
     <section className="panel relative mt-8">
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-[radial-gradient(ellipse_at_20%_0%,rgba(196,30,58,0.18),transparent_70%)]"
+        className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-[radial-gradient(ellipse_at_20%_0%,rgba(62,224,138,0.18),transparent_70%)]"
       />
       <div className="panel-head relative flex items-baseline justify-between gap-2">
         <div>
@@ -147,7 +147,7 @@ export function PrestigeShop({ onChange }: PrestigeShopProps) {
           <span
             className="font-prestige px-2.5 py-1 text-[12px] font-semibold tracking-wide text-[color:var(--death-ink)]"
             style={{
-              background: getPrestigeItem(snap.titleId)?.accent ?? "#c41e3a",
+              background: getPrestigeItem(snap.titleId)?.accent ?? "#3ee08a",
             }}
           >
             {t(getPrestigeItem(snap.titleId)!.nameKey)}

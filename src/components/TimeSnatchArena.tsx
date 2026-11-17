@@ -189,7 +189,7 @@ function LifeReadout({
                   ? "text-[#ff6b81] drop-shadow-[0_0_8px_rgba(255,107,129,0.75)]"
                   : filled
                     ? you
-                      ? "text-[color:var(--accent)] drop-shadow-[0_0_6px_rgba(196,30,58,0.55)]"
+                      ? "text-[color:var(--accent)] drop-shadow-[0_0_6px_rgba(62,224,138),0.55)]"
                       : "text-[#f3f0ea] drop-shadow-[0_0_5px_rgba(243,240,234,0.35)]"
                     : "text-[color:var(--ink)]/30"
               }`}
@@ -400,19 +400,16 @@ export function TimeSnatchArena({
     turnDeadlineRef.current = Date.now() + COMMIT_TURN_MS;
     setTurnLeftMs(COMMIT_TURN_MS);
     setTimeoutNote(null);
-    let raf = 0;
     const tick = () => {
       const left = Math.max(0, turnDeadlineRef.current - Date.now());
       setTurnLeftMs(left);
       if (left <= 0 && !autoCommitRef.current) {
         autoCommitRef.current = true;
         onCommitRef.current({ timeout: true });
-        return;
       }
-      raf = requestAnimationFrame(tick);
     };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    const id = window.setInterval(tick, 100);
+    return () => window.clearInterval(id);
   }, [match.status, phase, myPending, match.roundNumber]);
 
   const nudgeCommit = useCallback(
@@ -986,7 +983,7 @@ export function TimeSnatchArena({
     >
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_18%,rgba(196,30,58,0.42),transparent_55%),linear-gradient(180deg,#141018_0%,#2a323c_50%,#0e1014_100%)]"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_18%,rgba(62,224,138),0.42),transparent_55%),linear-gradient(180deg,#141018_0%,#2a323c_50%,#0e1014_100%)]"
       />
       {phase === "idle" && match.status === "active" ? (
         <motion.div
@@ -994,9 +991,9 @@ export function TimeSnatchArena({
           className="pointer-events-none absolute inset-0 z-[1]"
           animate={{
             background: [
-              "radial-gradient(ellipse at 50% 80%, rgba(196,30,58,0.12), transparent 55%)",
-              "radial-gradient(ellipse at 50% 80%, rgba(196,30,58,0.28), transparent 55%)",
-              "radial-gradient(ellipse at 50% 80%, rgba(196,30,58,0.12), transparent 55%)",
+              "radial-gradient(ellipse at 50% 80%, rgba(62,224,138),0.12), transparent 55%)",
+              "radial-gradient(ellipse at 50% 80%, rgba(62,224,138),0.28), transparent 55%)",
+              "radial-gradient(ellipse at 50% 80%, rgba(62,224,138),0.12), transparent 55%)",
             ],
           }}
           transition={{ repeat: Infinity, duration: 1.4 }}
@@ -1331,11 +1328,11 @@ export function TimeSnatchArena({
                           opacity: 1,
                           rotate: 0,
                           boxShadow: [
-                            "0 0 40px rgba(196,30,58,0.35)",
+                            "0 0 40px rgba(62,224,138),0.35)",
                             "0 0 56px rgba(251,191,36,0.75)",
-                            "0 0 36px rgba(196,30,58,0.45)",
+                            "0 0 36px rgba(62,224,138),0.45)",
                             "0 0 52px rgba(251,191,36,0.65)",
-                            "0 0 40px rgba(196,30,58,0.35)",
+                            "0 0 40px rgba(62,224,138),0.35)",
                           ],
                         }
                       : { scale: 1, y: 0, opacity: 1, rotate: 0 }
@@ -1348,7 +1345,7 @@ export function TimeSnatchArena({
                   className={`border py-6 text-center ${
                     handWinSide === "you" && phase === "verdict"
                       ? "border-[#fbbf24] bg-[color:var(--accent)]/45 shadow-[0_0_48px_rgba(251,191,36,0.55)]"
-                      : "border-[color:var(--line)] bg-[color:var(--accent)]/30 shadow-[0_0_40px_rgba(196,30,58,0.35)]"
+                      : "border-[color:var(--line)] bg-[color:var(--accent)]/30 shadow-[0_0_40px_rgba(62,224,138),0.35)]"
                   }`}
                 >
                   <p className="text-[10px] uppercase tracking-[0.18em] text-[color:var(--muted)]">
@@ -1361,7 +1358,7 @@ export function TimeSnatchArena({
                 <motion.p
                   animate={
                     phase === "compare" || phase === "verdict"
-                      ? { scale: [1, 1.35, 1], color: ["#fff", "#c41e3a", "#fff"] }
+                      ? { scale: [1, 1.35, 1], color: ["#fff", "#3ee08a", "#fff"] }
                       : {}
                   }
                   transition={{ duration: 0.55 }}

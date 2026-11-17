@@ -341,9 +341,39 @@ export function useLifeOptional(): LifeContextValue | null {
 }
 
 /**
- * Centisecond countdown for life readouts (header chip, Home, etc.).
- * Local rAF bucketed at 10ms — does not re-render LifeProvider consumers.
+ * Shared tenths-of-a-second life clock. One 10Hz interval for every
+ * subscriber (chip + Home) — no per-component rAF.
  */
+const DISPLAY_BUCKET_MS = 100;
+const displayListeners = new Set<(ms: number) => void>();
+let displayTimer: number | null = null;
+let lastDisplayBucket = -1;
+
+function emitDisplayMs(): void {
+  const left = Math.max(0, deadlineStore.epochMs - Date.now());
+  const bucket = Math.floor(left / DISPLAY_BUCKET_MS);
+  if (bucket === lastDisplayBucket) return;
+  lastDisplayBucket = bucket;
+  displayListeners.forEach((fn) => fn(left));
+}
+
+function subscribeDisplayMs(listener: (ms: number) => void): () => void {
+  displayListeners.add(listener);
+  listener(Math.max(0, deadlineStore.epochMs - Date.now()));
+  if (displayTimer == null) {
+    lastDisplayBucket = -1;
+    emitDisplayMs();
+    displayTimer = window.setInterval(emitDisplayMs, DISPLAY_BUCKET_MS);
+  }
+  return () => {
+    displayListeners.delete(listener);
+    if (displayListeners.size === 0 && displayTimer != null) {
+      window.clearInterval(displayTimer);
+      displayTimer = null;
+    }
+  };
+}
+
 export function useLifeDisplayMs(enabled = true): number {
   const life = useLife();
   const [ms, setMs] = useState(() =>
@@ -352,25 +382,15 @@ export function useLifeDisplayMs(enabled = true): number {
 
   useEffect(() => {
     if (!enabled || !life.ready) return;
-    let raf = 0;
-    let lastBucket = -1;
-    const tick = () => {
-      const left = Math.max(0, deadlineStore.epochMs - Date.now());
-      // Update at most every 10ms (2 decimal places on seconds).
-      const bucket = Math.floor(left / 10);
-      if (bucket !== lastBucket) {
-        lastBucket = bucket;
-        setMs(left);
-      }
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    const unsub = deadlineStore.subscribe(() => {
-      lastBucket = -1;
+    lastDisplayBucket = -1;
+    const unsubTick = subscribeDisplayMs(setMs);
+    const unsubStore = deadlineStore.subscribe(() => {
+      lastDisplayBucket = -1;
+      emitDisplayMs();
     });
     return () => {
-      cancelAnimationFrame(raf);
-      unsub();
+      unsubTick();
+      unsubStore();
     };
   }, [enabled, life.ready, life.deadlineEpochMs]);
 

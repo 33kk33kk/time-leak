@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 import { useLife } from "@/components/LifeProvider";
-import { SnatchHowToSheet } from "@/components/SnatchHowToSheet";
+import dynamic from "next/dynamic";
 import {
   formatDeltaSeconds,
   formatDurationSeconds,
@@ -24,6 +24,12 @@ import {
   type BestSnatchEntry,
   type BestSnatchRound,
 } from "@/lib/bestSnatch";
+
+const SnatchHowToSheet = dynamic(
+  () =>
+    import("@/components/SnatchHowToSheet").then((m) => m.SnatchHowToSheet),
+  { ssr: false }
+);
 
 export type SnatchResultScreenProps = {
   outcome: "win" | "lose" | "draw";
