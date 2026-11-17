@@ -8,8 +8,10 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from "react";
+import { formatCountdownClock } from "@/lib/formatDuration";
 import {
   INITIAL_LIFE_SECONDS,
   clearDeadline,
@@ -31,6 +33,10 @@ import {
 } from "@/lib/playerStats";
 import { clearPrestige } from "@/lib/prestige";
 import { isTimePactActive } from "@/lib/inventory";
+import { shouldShowTutorial } from "@/lib/firstTutorial";
+
+/** Fired when wall-clock drain begins after first-run tutorial skip/complete. */
+export const LIFE_STARTED_EVENT = "time-leak:life-started";
 
 export type LifeFlash = {
   id: number;
@@ -62,7 +68,7 @@ type LifeContextValue = {
   resetAfterDeath: () => void;
   /**
    * Soft display ms — same as remainingMs for non-chip consumers.
-   * LifeChip should use `useLifeDisplayMs()` for tenths without thrashing trees.
+   * HUD uses `useLifeDisplayMs()` / `LifeClockText` for centiseconds.
    */
   displayMs: number;
   /** Tutorial (and similar) freeze wall-clock drain without changing remaining. */
@@ -104,6 +110,15 @@ function clockNow(): number {
   return pauseAtMs ?? Date.now();
 }
 
+/** Freeze remaining as soon as a first-run tutorial is pending — before splash/HUD. */
+function holdIfTutorial(): void {
+  if (typeof window === "undefined") return;
+  if (!shouldShowTutorial()) return;
+  if (pauseAtMs != null) return;
+  pauseAtMs = Date.now();
+  writeStoredPauseAt(pauseAtMs);
+}
+
 /** Shared deadline for chip-local ticking without Provider setState. */
 const deadlineStore = {
   epochMs: Date.now() + INITIAL_LIFE_SECONDS * 1_000,
@@ -126,6 +141,7 @@ export type LifeProviderProps = {
 };
 
 export function LifeProvider({ accessToken, children }: LifeProviderProps) {
+  holdIfTutorial();
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<"mock" | "live" | null>(null);
@@ -215,6 +231,11 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
     applyDeadline(deadlineRef.current + Math.max(0, held), true);
     lastDisplayBucket = -1;
     emitDisplayMs();
+    try {
+      window.dispatchEvent(new Event(LIFE_STARTED_EVENT));
+    } catch {
+      /* */
+    }
   }, [applyDeadline]);
 
   const resetAfterDeath = useCallback(() => {
@@ -236,12 +257,21 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
   }, [applyDeadline, setHoldings]);
 
   useEffect(() => {
+    holdIfTutorial();
+    if (pauseAtMs != null) {
+      setLifePaused(true);
+      lastDisplayBucket = -1;
+      emitDisplayMs();
+      return;
+    }
     const stored = readStoredPauseAt();
-    if (stored != null) {
+    if (stored != null && shouldShowTutorial()) {
       pauseAtMs = stored;
       setLifePaused(true);
       lastDisplayBucket = -1;
       emitDisplayMs();
+    } else if (stored != null) {
+      writeStoredPauseAt(null);
     }
   }, []);
 
@@ -277,7 +307,7 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
             lastCalculatedAt: string;
             mode?: "mock" | "live";
           };
-          if (accessToken && data && !("error" in data)) {
+          if (accessToken && data && !("error" in data) && pauseAtMs == null) {
             syncFromServer({
               remainingTimeT: data.remainingTimeT,
               lastCalculatedAt: data.lastCalculatedAt,
@@ -347,8 +377,8 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
     };
   }, [accessToken, applyDeadline, syncFromServer]);
 
-  // Coarse 1Hz tick for tree consumers (Invest cash, Snatch lobby, Home).
-  // LifeChip uses useLifeDisplayMs() for tenths without Provider setState.
+  // Coarse 1Hz tick for tree consumers (Invest cash, Snatch lobby, map).
+  // HUD uses useLifeDisplayMs() / LifeClockText for centiseconds.
   useEffect(() => {
     const sync = () => {
       if (pauseAtMs != null) {
@@ -431,10 +461,10 @@ export function useLifeOptional(): LifeContextValue | null {
 }
 
 /**
- * Shared tenths-of-a-second life clock. One 10Hz interval for every
- * subscriber (chip + Home) — no per-component rAF.
+ * Shared centisecond HUD clock. One 100Hz interval for chip + Home remaining
+ * only — map / Invest / Territory stay on 1Hz coarseMs.
  */
-const DISPLAY_BUCKET_MS = 100;
+const DISPLAY_BUCKET_MS = 10;
 const displayListeners = new Set<(ms: number) => void>();
 let displayTimer: number | null = null;
 let lastDisplayBucket = -1;
@@ -486,6 +516,24 @@ export function useLifeDisplayMs(enabled = true): number {
 
   if (!life.ready) return life.displayMs;
   return ms;
+}
+
+/** Isolated HUD digits — 100Hz setState stays off map / tab trees. */
+export function LifeClockText({
+  className,
+  style,
+  enabled = true,
+}: {
+  className?: string;
+  style?: CSSProperties;
+  enabled?: boolean;
+}) {
+  const ms = useLifeDisplayMs(enabled);
+  return (
+    <span className={className} style={style}>
+      {formatCountdownClock(ms)}
+    </span>
+  );
 }
 
 export { formatLifeMs, formatLifeSeconds } from "@/lib/lifePersistence";

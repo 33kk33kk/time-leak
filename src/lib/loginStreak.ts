@@ -191,3 +191,18 @@ export function clearLoginToast(): void {
 export function peekLoginToast(): LoginStreakState["pendingToast"] {
   return readState().pendingToast;
 }
+
+/** Ms until local midnight — next daily claim window. */
+export function msUntilNextLogin(nowMs: number = Date.now()): number {
+  const d = new Date(nowMs);
+  const next = new Date(
+    d.getFullYear(),
+    d.getMonth(),
+    d.getDate() + 1,
+    0,
+    0,
+    0,
+    0
+  );
+  return Math.max(0, next.getTime() - nowMs);
+}

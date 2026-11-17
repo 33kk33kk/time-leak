@@ -3,13 +3,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useI18n } from "@/components/I18nProvider";
-import { useLife, useLifeDisplayMs } from "@/components/LifeProvider";
+import { LifeClockText, useLife } from "@/components/LifeProvider";
 import { useBgm } from "@/components/BgmProvider";
 import { RankingBoard, type RankingBoardKind } from "@/components/RankingBoard";
 import { HomeRetentionBlocks } from "@/components/HomeRetentionBlocks";
 import { LifeMark } from "@/components/LifeMark";
 import {
-  formatCountdownClock,
   formatDurationMs,
   formatDurationSeconds,
   formatPnlRate,
@@ -117,7 +116,6 @@ export type HomeScreenProps = {
 export function HomeScreen({ active = true }: HomeScreenProps) {
   const { t, locale, setLocale } = useI18n();
   const life = useLife();
-  const homeLifeMs = useLifeDisplayMs(life.ready && !life.isDead && active);
   const bgm = useBgm();
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -497,7 +495,12 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
               ? t("lifeSyncing")
               : life.isDead
                 ? t("lifeChipEmpty")
-                : formatCountdownClock(homeLifeMs)}
+                : (
+                    <LifeClockText
+                      className="font-mono text-xl font-semibold tabular-nums"
+                      enabled={active && life.ready && !life.isDead}
+                    />
+                  )}
           </p>
         </div>
       </section>

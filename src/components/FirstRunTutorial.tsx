@@ -111,6 +111,11 @@ export function FirstRunTutorial() {
   }, [splash]);
 
   useLayoutEffect(() => {
+    if (!shouldShowTutorial()) return;
+    pauseLife();
+  }, [pauseLife]);
+
+  useLayoutEffect(() => {
     if (!show) return;
     pauseLife();
   }, [show, pauseLife]);

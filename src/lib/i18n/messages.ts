@@ -82,6 +82,7 @@ const ja = {
   homeLoginTomorrowWrap: "明日は1日目に戻る。{item}が待っている。",
   homeLoginWeekHint: "7日で一周。途切れたら1日目から。",
   homeLoginRewardCollect: "受け取る",
+  homeLoginNextIn: "次の報酬まで {when}",
   homeLoginDayN: "{n}日目",
   homeLoginWhyInsurance: "負けても寿命が残る",
   homeLoginWhyCap: "放置の上限が伸びる",
@@ -217,6 +218,7 @@ const ja = {
 
   lifeChipLabel: "寿命",
   lifeChipEmpty: "寿命切れ",
+  lifeChipDrainStart: "寿命の減少が始まった。",
   lifeSyncing: "同期中…",
   lifeSyncError: "ライフ同期エラー",
   lifeTimeUp: "TIME UP",
@@ -901,6 +903,7 @@ const en: Record<MessageKey, string> = {
   homeLoginTomorrowWrap: "Tomorrow resets to day 1. {item} is waiting.",
   homeLoginWeekHint: "The week loops. Miss a day and you restart at 1.",
   homeLoginRewardCollect: "Collect",
+  homeLoginNextIn: "Next login in {when}",
   homeLoginDayN: "Day {n}",
   homeLoginWhyInsurance: "Life left even if you lose",
   homeLoginWhyCap: "Idle cap grows",
@@ -1036,6 +1039,7 @@ const en: Record<MessageKey, string> = {
 
   lifeChipLabel: "Life",
   lifeChipEmpty: "No life",
+  lifeChipDrainStart: "Life has started draining.",
   lifeSyncing: "Syncing…",
   lifeSyncError: "Life sync error",
   lifeTimeUp: "TIME UP",

@@ -192,6 +192,10 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
 
   useEffect(() => {
     if (!active) return;
+    if (document.documentElement.dataset.tutorialActive === "1") {
+      setPopup(null);
+      return;
+    }
     if (!myFid) {
       if (takeJoinPrompt()) showPopup(t("loopJoinPrompt"), "ok");
       return;

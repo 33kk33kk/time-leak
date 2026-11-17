@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { useI18n } from "@/components/I18nProvider";
-import { useLife, useLifeDisplayMs } from "@/components/LifeProvider";
-import { LifeMark } from "@/components/LifeMark";
 import {
-  formatCountdownClock,
-  formatDeltaSeconds,
-} from "@/lib/formatDuration";
+  LIFE_STARTED_EVENT,
+  LifeClockText,
+  useLife,
+} from "@/components/LifeProvider";
+import { LifeMark } from "@/components/LifeMark";
+import { formatDeltaSeconds } from "@/lib/formatDuration";
 import {
   getPrestigeItem,
   readEquippedFlair,
@@ -17,8 +18,17 @@ import {
 export function LifeChip({ compact = false }: { compact?: boolean }) {
   const { t, locale } = useI18n();
   const life = useLife();
-  const displayMs = useLifeDisplayMs(life.ready && !life.isDead);
   const [flairId, setFlairId] = useState<PrestigeItemId | null>(null);
+  const [starting, setStarting] = useState(false);
+
+  useEffect(() => {
+    const onStart = () => {
+      setStarting(true);
+      window.setTimeout(() => setStarting(false), 2800);
+    };
+    window.addEventListener(LIFE_STARTED_EVENT, onStart);
+    return () => window.removeEventListener(LIFE_STARTED_EVENT, onStart);
+  }, []);
 
   useEffect(() => {
     setFlairId(readEquippedFlair());
@@ -57,9 +67,11 @@ export function LifeChip({ compact = false }: { compact?: boolean }) {
   return (
     <div
       data-life-chip
+      data-life-paused={life.lifePaused ? "1" : undefined}
+      data-life-starting={starting ? "1" : undefined}
       className={`relative flex min-h-11 items-center gap-1.5 overflow-hidden rounded-full bg-[color:var(--chip-bg)] px-3 py-1.5 shadow-[var(--elev-1)] ${
         compact ? "" : "sm:px-3.5 sm:py-1.5"
-      }`}
+      } ${starting ? "life-chip-ignite" : ""}`}
       style={
         accent
           ? { boxShadow: `inset 0 0 0 1px ${accent}` }
@@ -67,6 +79,13 @@ export function LifeChip({ compact = false }: { compact?: boolean }) {
       }
       aria-live="polite"
       aria-atomic="true"
+      aria-label={
+        starting
+          ? t("lifeChipDrainStart")
+          : life.lifePaused
+            ? t("tutPaused")
+            : undefined
+      }
     >
       {flairId === "flair_crimson" ? (
         <span
@@ -100,16 +119,17 @@ export function LifeChip({ compact = false }: { compact?: boolean }) {
       <span className="relative text-[11px] font-semibold text-[color:var(--ink)]/75">
         {t("lifeChipLabel")}
       </span>
-      <span
-        className={`relative font-mono text-[15px] font-semibold tabular-nums tracking-tight ${
-          life.isDead
-            ? "text-[color:var(--danger)]"
-            : "text-[color:var(--accent)]"
-        }`}
-        style={!life.isDead && accent ? { color: accent } : undefined}
-      >
-        {life.isDead ? t("lifeChipEmpty") : formatCountdownClock(displayMs)}
-      </span>
+      {life.isDead ? (
+        <span className="relative font-mono text-[15px] font-semibold tabular-nums tracking-tight text-[color:var(--danger)]">
+          {t("lifeChipEmpty")}
+        </span>
+      ) : (
+        <LifeClockText
+          className="relative font-mono text-[15px] font-semibold tabular-nums tracking-tight text-[color:var(--accent)]"
+          style={accent ? { color: accent } : undefined}
+          enabled={life.ready}
+        />
+      )}
 
       {life.flash ? (
         <span
