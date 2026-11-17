@@ -812,6 +812,11 @@ export function InvestPanel({
   }
   const cashT = life.remainingTimeT;
   const totalWealth = cashT + markValue;
+  const lastDividendAt = readLastDividendAt();
+  const nextDividendWaitMs =
+    lastDividendAt == null
+      ? DIVIDEND_INTERVAL_MS
+      : Math.max(0, lastDividendAt + DIVIDEND_INTERVAL_MS - Date.now());
 
   const tabs: { id: InvestGenre; label: string }[] = [
     { id: "stocks", label: t("investTabStocks") },
@@ -884,14 +889,49 @@ export function InvestPanel({
               <p className="font-display text-3xl tracking-[0.05em] text-[color:var(--ink)]">
                 {t("investTitle")}
               </p>
-              <p className="mt-1 font-mono text-[11px] font-semibold tabular-nums text-[color:var(--accent)]">
-                {formatDurationSeconds(totalWealth, locale)}
-                <span className="ml-2 text-[color:var(--ink)]/60">
-                  {t("investHourlyIncome")}{" "}
-                  {formatDurationSeconds(hourlyIncome, locale, { signed: true })}
-                  /h
-                </span>
-              </p>
+              <section
+                className="tl-card mt-2 px-3 py-2.5"
+                aria-label={t("investHoldings")}
+              >
+                <p className="eyebrow text-[color:var(--accent)]">
+                  {t("investHoldings")}
+                </p>
+                <p className="mt-0.5 font-display text-2xl tabular-nums tracking-[0.04em] text-[color:var(--ink)]">
+                  {formatDurationSeconds(totalWealth, locale)}
+                </p>
+                <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[11px] font-semibold tabular-nums">
+                  <p className="min-w-0 truncate text-[color:var(--ink)]/80">
+                    {t("investCashLife")}{" "}
+                    <span className="text-[color:var(--ink)]">
+                      {formatDurationSeconds(cashT, locale)}
+                    </span>
+                  </p>
+                  <p className="min-w-0 truncate text-[color:var(--ink)]/80">
+                    {t("investMarkValue")}{" "}
+                    <span className="text-[color:var(--ink)]">
+                      {formatDurationSeconds(markValue, locale)}
+                    </span>
+                  </p>
+                  <p className="min-w-0 truncate text-[color:var(--accent)]">
+                    {t("investHourlyIncome")}{" "}
+                    {formatDurationSeconds(hourlyIncome, locale, {
+                      signed: true,
+                    })}
+                    /h
+                  </p>
+                  <p className="min-w-0 truncate text-[color:var(--ink)]/80">
+                    {t("investNextDividend")}{" "}
+                    <span className="text-[color:var(--ink)]">
+                      {nextDividendWaitMs <= 0
+                        ? t("investNextDividendReady")
+                        : formatDurationSeconds(
+                            Math.ceil(nextDividendWaitMs / 1_000),
+                            locale
+                          )}
+                    </span>
+                  </p>
+                </div>
+              </section>
             </div>
 
             {pactLeftSec > 0 ? (
