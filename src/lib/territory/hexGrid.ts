@@ -264,18 +264,23 @@ export function regionPolygon(q: number, r: number): Point[] {
   return out;
 }
 
-export function regionPolygonPointsAttr(q: number, r: number): string {
+/** 6 paint verts (cached mesh may store mid-edge jitter for area). */
+export function regionPaintVerts(q: number, r: number): Point[] {
   const poly = regionPolygon(q, r);
-  // Paint 6 corners only (cached mesh still stores mid-edge jitter for area).
   if (poly.length >= 12) {
-    const pts: string[] = [];
+    const pts: Point[] = [];
     for (let i = 0; i < poly.length; i += 2) {
-      const p = poly[i]!;
-      pts.push(`${p.x},${p.y}`);
+      pts.push(poly[i]!);
     }
-    return pts.join(" ");
+    return pts;
   }
-  return poly.map((p) => `${p.x},${p.y}`).join(" ");
+  return poly;
+}
+
+export function regionPolygonPointsAttr(q: number, r: number): string {
+  return regionPaintVerts(q, r)
+    .map((p) => `${p.x},${p.y}`)
+    .join(" ");
 }
 
 /** Geometric area units for a region (matches persisted HexCell.area). */

@@ -707,6 +707,10 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
     setTradeError(null);
   }
 
+  if (!active) {
+    return null;
+  }
+
   if (!life.ready || state.status === "loading") {
     return (
       <p className="font-mono text-sm tracking-wide text-[color:var(--muted)]">

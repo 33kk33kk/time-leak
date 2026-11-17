@@ -43,6 +43,7 @@ import {
   takeJoinPrompt,
 } from "@/lib/playLoop";
 import { markOnboardStep } from "@/lib/hitGame";
+import { wipeLocalTimeLeakData } from "@/lib/wipeLocalData";
 
 export type TerritoryPanelProps = {
   active: boolean;
@@ -78,6 +79,7 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
   const [tick, setTick] = useState(0);
   /** DEV-only: hours input for rewriting remaining life (TIM-109). */
   const [devLifeHours, setDevLifeHours] = useState("24");
+  const wipeArmedRef = useRef(false);
 
   const bump = useCallback(() => setTick((n) => n + 1), []);
 
@@ -338,6 +340,10 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
     : "none";
   const canClaim =
     selectedAction === "buy" || selectedAction === "raid";
+
+  if (!active) {
+    return null;
+  }
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
@@ -722,6 +728,31 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
                   {t("territoryDevLifeApply")}
                 </button>
               </div>
+              <p className="eyebrow mt-4 text-[color:var(--accent)]">
+                {t("territoryDevWipeTitle")}
+              </p>
+              <p className="mt-1 text-[11px] text-[color:var(--haze)]">
+                {t("territoryDevWipeHint")}
+              </p>
+              <button
+                type="button"
+                className="btn-steel mt-2 min-h-11 w-full text-sm"
+                onClick={() => {
+                  if (!wipeArmedRef.current) {
+                    wipeArmedRef.current = true;
+                    showPopup(t("territoryDevWipeArm"), "warn");
+                    window.setTimeout(() => {
+                      wipeArmedRef.current = false;
+                    }, 4000);
+                    return;
+                  }
+                  showPopup(t("territoryDevWipeDone"), "ok");
+                  wipeLocalTimeLeakData();
+                  window.setTimeout(() => window.location.reload(), 450);
+                }}
+              >
+                {t("territoryDevWipeCta")}
+              </button>
             </div>
           ) : null}
         </div>

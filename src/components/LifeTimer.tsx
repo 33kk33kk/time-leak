@@ -49,7 +49,6 @@ export function LifeTimer({
     initialRemainingMs(remainingTimeT, lastCalculatedAt)
   );
   const deadlineRef = useRef<number>(Date.now() + remainingMs);
-  const rafRef = useRef<number | null>(null);
 
   useEffect(() => {
     const nextMs = initialRemainingMs(remainingTimeT, lastCalculatedAt);
@@ -66,18 +65,10 @@ export function LifeTimer({
     const tick = () => {
       const left = Math.max(0, deadlineRef.current - Date.now());
       setRemainingMs(left);
-      if (left > 0) {
-        rafRef.current = requestAnimationFrame(tick);
-      }
     };
-
-    rafRef.current = requestAnimationFrame(tick);
-
-    return () => {
-      if (rafRef.current !== null) {
-        cancelAnimationFrame(rafRef.current);
-      }
-    };
+    tick();
+    const id = window.setInterval(tick, 100);
+    return () => window.clearInterval(id);
   }, [isDead, remainingTimeT, lastCalculatedAt]);
 
   const showDeath = isDead || remainingMs <= 0;

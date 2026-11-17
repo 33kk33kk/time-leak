@@ -1,5 +1,7 @@
 "use client";
 
+import { memo } from "react";
+
 type SparklineProps = {
   values: number[];
   width?: number;
@@ -12,7 +14,7 @@ type SparklineProps = {
 /**
  * Tiny SVG line chart for recent price history. Mobile-readable (~full card width).
  */
-export function Sparkline({
+function SparklineInner({
   values,
   width = 160,
   height = 40,
@@ -80,4 +82,5 @@ export function Sparkline({
   );
 }
 
+export const Sparkline = memo(SparklineInner);
 export default Sparkline;

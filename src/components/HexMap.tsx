@@ -17,7 +17,7 @@ import {
   hexActionHint,
   mapPixelBounds,
   pickRegionAt,
-  regionPolygonPointsAttr,
+  regionPaintVerts,
   subscribeTerritory,
   type HexActionHint,
   type HexCell,
@@ -49,6 +49,51 @@ const MIN_USER_SCALE = 0.85;
 const MAX_USER_SCALE = 3.2;
 /** Finger/mouse slop before a gesture counts as pan (not tap). */
 const TAP_SLOP_PX = 10;
+
+function fillHex(
+  h: HexCell,
+  action: HexActionHint,
+  myFactionId: string | null,
+  factions: TerritoryState["factions"]
+): string {
+  if (action === "buy") {
+    return h.footholdReserved ? BUY_FOOTHOLD_FILL : BUY_FILL;
+  }
+  if (h.ownerFactionId) {
+    const f = factions[h.ownerFactionId];
+    const base = f?.color ?? "#5a9ad4";
+    if (h.ownerFactionId === myFactionId) return base;
+    return action === "raid" ? base : `${base}99`;
+  }
+  return EMPTY_DIM_FILL;
+}
+
+function strokeHex(
+  h: HexCell,
+  action: HexActionHint,
+  selectedId: string | null,
+  myFactionId: string | null
+): string {
+  if (selectedId === h.id) return "#ffffff";
+  if (action === "buy") {
+    return h.footholdReserved ? BUY_FOOTHOLD_STROKE : BUY_STROKE;
+  }
+  if (action === "raid") return RAID_STROKE;
+  if (h.ownerFactionId && h.ownerFactionId === myFactionId) return OWN_STROKE;
+  if (h.ownerFactionId) return ENEMY_STROKE;
+  return EMPTY_DIM_STROKE;
+}
+
+function strokeWidthHex(
+  h: HexCell,
+  action: HexActionHint,
+  selectedId: string | null
+): number {
+  if (selectedId === h.id) return 2.6;
+  if (action === "buy") return 2.4;
+  if (action === "raid") return 2.1;
+  return 1;
+}
 
 function clampUserScale(s: number): number {
   return Math.min(MAX_USER_SCALE, Math.max(MIN_USER_SCALE, s));
@@ -86,7 +131,8 @@ function HexMapInner({
 }: HexMapProps) {
   const { t } = useI18n();
   const hostRef = useRef<HTMLDivElement>(null);
-  const layerRef = useRef<SVGGElement>(null);
+  const layerRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
 
@@ -97,12 +143,9 @@ function HexMapInner({
   const scaleRef = useRef(1);
 
   const applyTransform = useCallback(() => {
-    const g = layerRef.current;
-    if (!g) return;
-    g.setAttribute(
-      "transform",
-      `translate(${txRef.current},${tyRef.current}) scale(${scaleRef.current})`
-    );
+    const el = layerRef.current;
+    if (!el) return;
+    el.style.transform = `translate(${txRef.current}px, ${tyRef.current}px) scale(${scaleRef.current})`;
   }, []);
 
   /** Last zoom focal in host-local px (wheel/pinch); buttons fall back to this or center. */
@@ -154,14 +197,6 @@ function HexMapInner({
   const bounds = useMemo(() => {
     const coords = hexList.map((h) => ({ q: h.q, r: h.r }));
     return mapPixelBounds(coords);
-  }, [hexList]);
-
-  const regionPointsById = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const h of hexList) {
-      map.set(h.id, regionPolygonPointsAttr(h.q, h.r));
-    }
-    return map;
   }, [hexList]);
 
   const contentW = bounds.width;
@@ -390,39 +425,51 @@ function HexMapInner({
     }
   };
 
-  const fillFor = (h: HexCell, action: HexActionHint): string => {
-    if (action === "buy") {
-      return h.footholdReserved ? BUY_FOOTHOLD_FILL : BUY_FILL;
-    }
-    if (h.ownerFactionId) {
-      const f = state.factions[h.ownerFactionId];
-      const base = f?.color ?? "#5a9ad4";
-      // Own land full; enemy a bit quieter unless raidable (stroke carries that).
-      if (h.ownerFactionId === myFactionId) return base;
-      return action === "raid" ? base : `${base}99`;
-    }
-    // Empty but not currently buyable — dim, still readable.
-    return EMPTY_DIM_FILL;
-  };
+  const factions = state.factions;
 
-  const strokeFor = (h: HexCell, action: HexActionHint): string => {
-    if (selectedId === h.id) return "#ffffff";
-    if (action === "buy") {
-      return h.footholdReserved ? BUY_FOOTHOLD_STROKE : BUY_STROKE;
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = Math.max(1, contentW);
+    const h = Math.max(1, contentH);
+    canvas.width = Math.ceil(w * dpr);
+    canvas.height = Math.ceil(h * dpr);
+    canvas.style.width = `${w}px`;
+    canvas.style.height = `${h}px`;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    ctx.translate(-originX, -originY);
+    ctx.lineJoin = "miter";
+    for (const cell of hexList) {
+      const action = actionById.get(cell.id) ?? "none";
+      const verts = regionPaintVerts(cell.q, cell.r);
+      if (verts.length < 3) continue;
+      ctx.beginPath();
+      ctx.moveTo(verts[0]!.x, verts[0]!.y);
+      for (let i = 1; i < verts.length; i++) {
+        ctx.lineTo(verts[i]!.x, verts[i]!.y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = fillHex(cell, action, myFactionId, factions);
+      ctx.fill();
+      ctx.strokeStyle = strokeHex(cell, action, selectedId, myFactionId);
+      ctx.lineWidth = strokeWidthHex(cell, action, selectedId);
+      ctx.stroke();
     }
-    if (action === "raid") return RAID_STROKE;
-    if (h.ownerFactionId && h.ownerFactionId === myFactionId) return OWN_STROKE;
-    if (h.ownerFactionId) return ENEMY_STROKE;
-    return EMPTY_DIM_STROKE;
-  };
-
-  const strokeWidthFor = (h: HexCell, action: HexActionHint): number => {
-    if (selectedId === h.id) return 2.6;
-    // Slightly thicker rings so outline-only buy/foothold stay readable.
-    if (action === "buy") return 2.4;
-    if (action === "raid") return 2.1;
-    return 1;
-  };
+  }, [
+    hexList,
+    actionById,
+    selectedId,
+    myFactionId,
+    factions,
+    contentW,
+    contentH,
+    originX,
+    originY,
+  ]);
 
   return (
     <div
@@ -435,32 +482,18 @@ function HexMapInner({
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
     >
-      <svg
-        width="100%"
-        height="100%"
-        className="pointer-events-none h-full w-full"
-        role="img"
-        aria-label="Territory region map"
-        shapeRendering="optimizeSpeed"
+      <div
+        ref={layerRef}
+        className="pointer-events-none absolute left-0 top-0 will-change-transform"
+        style={{ transformOrigin: "0 0" }}
       >
-        <g ref={layerRef}>
-          <g transform={`translate(${-originX},${-originY})`}>
-            {hexList.map((h) => {
-              const action = actionById.get(h.id) ?? "none";
-              return (
-                <polygon
-                  key={h.id}
-                  points={regionPointsById.get(h.id)}
-                  fill={fillFor(h, action)}
-                  stroke={strokeFor(h, action)}
-                  strokeWidth={strokeWidthFor(h, action)}
-                  strokeLinejoin="miter"
-                />
-              );
-            })}
-          </g>
-        </g>
-      </svg>
+        <canvas
+          ref={canvasRef}
+          className="block"
+          role="img"
+          aria-label="Territory region map"
+        />
+      </div>
       <div className="pointer-events-none absolute bottom-2 left-2 right-2 flex items-end justify-between gap-2">
         <div className="flex flex-col gap-0.5">
           <p className="text-[11px] font-semibold tracking-wide text-[color:var(--ink)]">

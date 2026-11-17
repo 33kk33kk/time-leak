@@ -165,19 +165,19 @@ export function LaunchSplash({ children }: { children: ReactNode }) {
       ref={rootRef}
       className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden"
     >
-      <motion.div
+      <div
         ref={childrenRef}
         className="relative flex h-full min-h-0 flex-1 flex-col"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: revealing ? 1 : 0 }}
-        transition={{
-          duration: FADE_MS / 1000,
-          ease: [0.22, 1, 0.36, 1],
-          delay: phase === "out" ? 0.05 : 0,
+        style={{
+          opacity: revealing ? 1 : 0,
+          transition:
+            phase === "out"
+              ? `opacity ${FADE_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`
+              : "none",
         }}
       >
         {children}
-      </motion.div>
+      </div>
 
       <AnimatePresence>
         {phase !== "done" ? (

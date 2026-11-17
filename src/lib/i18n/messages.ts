@@ -694,6 +694,11 @@ const ja = {
   territoryDevLifeHours: "時間",
   territoryDevLifeDone: "残り寿命を {amount} にセットした。",
   territoryDevLifeInvalid: "正の数値を入力して。",
+  territoryDevWipeTitle: "DEV · この端末のデータを消す",
+  territoryDevWipeHint: "time-leak の localStorage を消して再読み込み。本番では出ない。",
+  territoryDevWipeCta: "データを消す",
+  territoryDevWipeArm: "もう一度押すと消す。",
+  territoryDevWipeDone: "データを消した。再読み込みする。",
 
   loopDailyCta: "今日の一戦",
   loopDailyFirst: "最初の一戦",
@@ -1464,6 +1469,11 @@ const en: Record<MessageKey, string> = {
   territoryDevLifeHours: "hours",
   territoryDevLifeDone: "Remaining life set to {amount}.",
   territoryDevLifeInvalid: "Enter a positive number.",
+  territoryDevWipeTitle: "DEV · Wipe this device's data",
+  territoryDevWipeHint: "Clears time-leak localStorage and reloads. Hidden in production.",
+  territoryDevWipeCta: "Wipe data",
+  territoryDevWipeArm: "Press again to wipe.",
+  territoryDevWipeDone: "Wiped. Reloading.",
 
   loopDailyCta: "Today's match",
   loopDailyFirst: "First match",

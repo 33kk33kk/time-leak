@@ -78,6 +78,7 @@ import {
   getTerritoryPlayerId,
   playerFactionId,
 } from "@/lib/territory";
+import { wipeLocalTimeLeakData } from "@/lib/wipeLocalData";
 
 function genreValueT(
   genre: InvestGenre,
@@ -153,6 +154,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
   const [profileReady, setProfileReady] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
   const [nameFlash, setNameFlash] = useState<string | null>(null);
+  const [wipeArmed, setWipeArmed] = useState(false);
   const [prestige, setPrestige] = useState<PrestigeSnapshot>(() => ({
     owned: [],
     titleId: null,
@@ -378,6 +380,10 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
       : t(habitHintKey);
   const dailyNudge =
     snatchMatchesPlayed(snatch) > 0 && shouldShowDailyNudge(snatch);
+
+  if (!active) {
+    return null;
+  }
 
   return (
     <div className="relative overflow-x-hidden px-4 pb-6 pt-4">
@@ -1016,6 +1022,40 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                     {t("homeSettingsInsuranceGive")}
                   </button>
                 </div>
+              </div>
+              ) : null}
+
+              {process.env.NODE_ENV === "development" ? (
+              <div className="tl-card px-3 py-2.5">
+                <p className="eyebrow text-[color:var(--accent)]">
+                  {t("territoryDevWipeTitle")}
+                </p>
+                <p className="mt-1 text-[11px] text-[color:var(--haze)]">
+                  {t("territoryDevWipeHint")}
+                </p>
+                <button
+                  type="button"
+                  className="btn-steel mt-2 min-h-11 w-full text-[12px]"
+                  onClick={() => {
+                    if (!wipeArmed) {
+                      setWipeArmed(true);
+                      window.setTimeout(() => setWipeArmed(false), 4000);
+                      return;
+                    }
+                    wipeLocalTimeLeakData();
+                    window.setTimeout(() => window.location.reload(), 450);
+                  }}
+                >
+                  {t("territoryDevWipeCta")}
+                </button>
+                {wipeArmed ? (
+                  <p
+                    role="status"
+                    className="mt-1.5 text-center text-[12px] font-semibold text-[color:var(--danger)]"
+                  >
+                    {t("territoryDevWipeArm")}
+                  </p>
+                ) : null}
               </div>
               ) : null}
 

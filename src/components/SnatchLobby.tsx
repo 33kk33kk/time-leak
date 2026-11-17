@@ -166,7 +166,6 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
   const life = useLife();
   const lifeRef = useRef(life);
   lifeRef.current = life;
-  void active;
   const [rating, setRating] = useState(1000);
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const phaseRef = useRef(phase);
@@ -365,9 +364,9 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
   }, [accessToken, refreshInsuranceCount, refreshAbyssCount]);
 
   useEffect(() => {
-    if (!life.ready) return;
+    if (!life.ready || !active) return;
     void loadSession();
-  }, [life.ready, loadSession]);
+  }, [life.ready, loadSession, active]);
 
   // Tab → Snatch default lobby. Never yank out of an active duel.
   useEffect(() => {
@@ -397,7 +396,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
 
   // Soft-update mock eligibility from durable life without remounting lobby.
   useEffect(() => {
-    if (!life.ready) return;
+    if (!life.ready || !active) return;
     setPhase((prev) => {
       if (prev.kind !== "lobby" || prev.session.mode !== "mock") return prev;
       const remainingTimeT = lifeSeconds;
@@ -425,7 +424,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         },
       };
     });
-  }, [life.ready, lifeSeconds, life.isDead, stakeT]);
+  }, [active, life.ready, lifeSeconds, life.isDead, stakeT]);
 
   /** Burn VIP vanity fee when preferred; returns false if blocked. */
   const burnVipIfNeeded = useCallback((): boolean => {
@@ -929,6 +928,16 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
     },
     [life, locale, youDisplayName]
   );
+
+  const inMatch =
+    phase.kind === "searching" ||
+    phase.kind === "waiting" ||
+    phase.kind === "staking" ||
+    phase.kind === "vsIntro" ||
+    phase.kind === "arena";
+  if (!active && !inMatch) {
+    return null;
+  }
 
   if (!life.ready || phase.kind === "loading") {
     return (
