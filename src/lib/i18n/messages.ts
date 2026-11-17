@@ -11,7 +11,7 @@ const ja = {
   navLife: "ホーム",
   navInvest: "投資",
   navSnatch: "Snatch",
-  navTerritory: "領土",
+  navTerritory: "派閥",
   langJa: "JA",
   langEn: "EN",
 
@@ -598,7 +598,7 @@ const ja = {
   modeMock: "モック",
   modeLive: "ライブ",
 
-  territoryTitle: "領土",
+  territoryTitle: "派閥",
   territoryTabMap: "地図",
   territoryTabFaction: "派閥",
   territoryTabSeason: "シーズン",
@@ -764,7 +764,7 @@ const ja = {
   tutSnatchBody: "寿命を賭けて数字を読む。勝っても負けても、次がわかる。",
   tutInvestTitle: "投資",
   tutInvestBody: "寿命を相場に乗せる。配当は放置しても溜まる。",
-  tutTerritoryTitle: "領土",
+  tutTerritoryTitle: "派閥",
   tutTerritoryBody: "派閥に入り、黄色い足場からマスを広げる。シーズンは総面積だ。",
   tutNext: "次へ",
   tutSkip: "スキップ",
@@ -808,7 +808,7 @@ const ja = {
   hitResourceTitle: "遊びかた",
   hitResourceLife: "寿命は画面右上とホームの時計で確認。ゼロでTIME UP。",
   hitResourceSnatch: "Snatchは数字の読み合い。音がオフでも公開演出は見える。",
-  hitResourceMap: "領土タブの黄色いマスが最初の足場。シーズンは総面積。",
+  hitResourceMap: "派閥タブの黄色いマスが最初の足場。シーズンは総面積。",
   hitCreditsTitle: "クレジット",
   hitCreditsBody: "TIME LEAK · ローカル試遊ビルド。BGM/SFXは自作・権利フリー。",
   hitDeathSafety:
@@ -829,7 +829,7 @@ const en: Record<MessageKey, string> = {
   navLife: "Home",
   navInvest: "Invest",
   navSnatch: "Snatch",
-  navTerritory: "Territory",
+  navTerritory: "Faction",
   langJa: "JA",
   langEn: "EN",
 
@@ -1419,7 +1419,7 @@ const en: Record<MessageKey, string> = {
   modeMock: "mock",
   modeLive: "live",
 
-  territoryTitle: "Territory",
+  territoryTitle: "Faction",
   territoryTabMap: "Map",
   territoryTabFaction: "Faction",
   territoryTabSeason: "Season",
@@ -1585,7 +1585,7 @@ const en: Record<MessageKey, string> = {
   tutSnatchBody: "Stake life and read the digits. Win or lose, you see what is next.",
   tutInvestTitle: "Invest",
   tutInvestBody: "Put life on the market. Dividends still accrue while you are away.",
-  tutTerritoryTitle: "Territory",
+  tutTerritoryTitle: "Faction",
   tutTerritoryBody: "Join a faction, take a yellow foothold, grow tiles. Season is area.",
   tutNext: "Next",
   tutSkip: "Skip",
