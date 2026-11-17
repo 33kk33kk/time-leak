@@ -140,7 +140,7 @@ export function HomeReturnPops({
       data-home-return-pops
     >
       {loginReward && week ? (
-        <div className="pointer-events-auto relative flex h-full w-full max-w-[390px] flex-col items-center justify-center">
+        <div className="pointer-events-auto relative flex h-full w-full max-w-[390px] flex-col items-center justify-center pb-[calc(var(--app-bottom-nav-h,3.25rem)+0.35rem)] pt-1">
           <div
             className="absolute inset-0 bg-black/55"
             aria-hidden
@@ -149,7 +149,7 @@ export function HomeReturnPops({
             role="dialog"
             aria-labelledby="login-reward-title"
             data-login-reward
-            className="tl-reward relative z-[1] max-h-[min(82dvh,560px)] w-full overflow-y-auto px-3 py-3"
+            className="tl-reward relative z-[1] max-h-[min(72dvh,500px)] w-full overflow-y-auto px-3 py-3"
           >
             <p
               id="login-reward-title"
@@ -189,13 +189,13 @@ export function HomeReturnPops({
               ))}
             </div>
 
-            <ul className="mt-2 flex flex-col gap-1">
+            <ul className="mt-2 flex flex-col gap-0.5">
               {week.days.map((d) => (
                 <li
                   key={d.day}
                   data-today={d.isToday ? "1" : undefined}
                   data-tomorrow={d.isTomorrow ? "1" : undefined}
-                  className={`tl-reward-day flex items-start gap-2 rounded-[6px] px-2 py-1.5 ${
+                  className={`tl-reward-day flex items-start gap-2 rounded-[6px] px-2 py-1 ${
                     d.claimed && !d.isToday ? "opacity-55" : ""
                   }`}
                 >
