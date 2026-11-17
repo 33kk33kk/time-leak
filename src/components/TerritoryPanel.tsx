@@ -13,6 +13,7 @@ import { useLife } from "@/components/LifeProvider";
 import { HexMap } from "@/components/HexMap";
 import { FactionPanel } from "@/components/FactionPanel";
 import { formatDurationSeconds } from "@/lib/formatDuration";
+import type { MessageKey } from "@/lib/i18n/messages";
 import { readProfile } from "@/lib/playerProfile";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
 import { TAB_RESET_EVENT, type TabResetId } from "@/lib/tabReset";
@@ -34,6 +35,13 @@ import {
   type HexCell,
   type TerritoryState,
 } from "@/lib/territory";
+import {
+  firstActionHexId,
+  firstFootholdHexId,
+  grantPlayFlex,
+  takeFootholdPrompt,
+  takeJoinPrompt,
+} from "@/lib/playLoop";
 
 export type TerritoryPanelProps = {
   active: boolean;
@@ -145,6 +153,34 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
     ? state.hexes[selectedId] ?? null
     : null;
   const ranking = useMemo(() => areaRanking(state), [state, tick]);
+  const seasonLeader = ranking.find((row) => row.area > 0) ?? null;
+  const hasLand = myFid ? factionHasFoothold(state, myFid) : false;
+  const nextHexId = !myFid
+    ? null
+    : !hasLand
+      ? firstFootholdHexId(state)
+      : firstActionHexId(state, playerId, "raid") ??
+        firstActionHexId(state, playerId, "buy");
+  const nextActionKey: MessageKey = !myFid
+    ? "loopNextJoin"
+    : !hasLand
+      ? "loopNextFoothold"
+      : firstActionHexId(state, playerId, "raid")
+        ? "loopNextRaid"
+        : "loopNextExpand";
+
+  useEffect(() => {
+    if (!active) return;
+    if (!myFid) {
+      if (takeJoinPrompt()) showPopup(t("loopJoinPrompt"), "ok");
+      return;
+    }
+    if (!hasLand && takeFootholdPrompt()) {
+      const id = firstFootholdHexId(state);
+      if (id) setSelectedId(id);
+      showPopup(t("loopFootholdPrompt"), "ok");
+    }
+  }, [active, myFid, hasLand, state, showPopup, t]);
 
   const seasonLeftMs = Math.max(0, state.season.endsAtMs - Date.now());
   const seasonLeftLabel = formatDurationSeconds(
@@ -203,16 +239,29 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
       return;
     }
     life.adjustLifeSeconds(-res.costT);
-    showPopup(
-      res.kind === "buy"
-        ? t("territoryBought", {
-            cost: formatDurationSeconds(res.costT, locale),
-          })
-        : t("territoryRaided", {
-            cost: formatDurationSeconds(res.costT, locale),
-          }),
-      "ok"
-    );
+    const firstLand = !hasLand && res.kind === "buy";
+    if (firstLand) {
+      const flex = grantPlayFlex("foothold");
+      showPopup(
+        flex.granted
+          ? t("loopFlexToastLand")
+          : t("territoryBought", {
+              cost: formatDurationSeconds(res.costT, locale),
+            }),
+        "ok"
+      );
+    } else {
+      showPopup(
+        res.kind === "buy"
+          ? t("territoryBought", {
+              cost: formatDurationSeconds(res.costT, locale),
+            })
+          : t("territoryRaided", {
+              cost: formatDurationSeconds(res.costT, locale),
+            }),
+        "ok"
+      );
+    }
     playGameSfx("tabSwitch");
     bump();
   }, [selectedId, state, playerId, life, t, locale, bump, showPopup]);
@@ -327,6 +376,32 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
 
       {view === "map" && (
         <div className="relative flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+          <div className="tl-card shrink-0 px-3.5 py-3">
+            <p className="text-sm font-semibold text-[color:var(--ink)]">
+              {seasonLeader
+                ? t("loopSeasonLead", {
+                    name: seasonLeader.name,
+                    n: seasonLeader.area,
+                  })
+                : t("loopSeasonOpen")}
+            </p>
+            <button
+              type="button"
+              data-testid="territory-season-next"
+              className="btn-primary mt-2 min-h-11 w-full text-sm"
+              onClick={() => {
+                unlockGameAudio();
+                playGameSfx("tabSwitch");
+                if (!myFid) {
+                  setView("faction");
+                  return;
+                }
+                if (nextHexId) setSelectedId(nextHexId);
+              }}
+            >
+              {t(nextActionKey)}
+            </button>
+          </div>
           <div className="min-h-0 flex-1">
             <HexMap
               key={state.season.id}
@@ -337,14 +412,6 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
               onSelect={onSelectHex}
             />
           </div>
-
-          {!selected && (
-            <div className="tl-card shrink-0 px-3.5 py-3">
-              <p className="text-sm font-semibold text-[color:var(--ink)]">
-                {t("territorySelectHint")}
-              </p>
-            </div>
-          )}
 
           {selected && (
             <div

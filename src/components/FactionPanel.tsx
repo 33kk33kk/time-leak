@@ -5,6 +5,7 @@ import { useI18n } from "@/components/I18nProvider";
 import {
   FACTION_MAX_MEMBERS,
   FACTION_REC_COUNT,
+  areaRanking,
   contributionPct,
   createFaction,
   ensureDemoFactions,
@@ -158,8 +159,19 @@ export function FactionPanel({
     const landArea = factionAreaTotal(state, myFaction.id);
     const contrib = contributionPct(state, playerId, myFaction.id);
 
+    const leader = areaRanking(state).find((row) => row.area > 0) ?? null;
+
     return (
       <div className="flex flex-col gap-3">
+        {leader ? (
+          <p className="text-sm font-semibold text-[color:var(--ink)]">
+            {t("loopSeasonLead", { name: leader.name, n: leader.area })}
+          </p>
+        ) : (
+          <p className="text-sm font-semibold text-[color:var(--ink)]">
+            {t("loopSeasonOpen")}
+          </p>
+        )}
         <div className="flex items-center gap-2">
           <span
             className="inline-block h-3 w-3 shrink-0"
@@ -301,8 +313,18 @@ export function FactionPanel({
     );
   }
 
+  const joinLeader = areaRanking(state).find((row) => row.area > 0) ?? null;
+
   return (
     <div className="flex flex-col gap-4">
+      <p className="text-sm font-semibold text-[color:var(--ink)]">
+        {joinLeader
+          ? t("loopSeasonLead", {
+              name: joinLeader.name,
+              n: joinLeader.area,
+            })
+          : t("loopSeasonOpen")}
+      </p>
       <p className="text-sm font-semibold text-[color:var(--ink)]">
         {t("territoryJoinLead")}
       </p>

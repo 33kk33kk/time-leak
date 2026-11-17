@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useI18n } from "@/components/I18nProvider";
 import { useLife, useLifeDisplayMs } from "@/components/LifeProvider";
 import { useBgm } from "@/components/BgmProvider";
@@ -55,8 +56,21 @@ import {
   setDisplayName,
   type PlayerProfile,
 } from "@/lib/playerProfile";
-import { playGameSfx } from "@/lib/gameAudio";
+import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
 import { ASSET_IDS, type AssetId } from "@/lib/tradeAssets";
+import { emitTabReset } from "@/lib/tabReset";
+import {
+  readPlayFlex,
+  snatchHabitCtaKey,
+  snatchHabitHintKey,
+  visiblePlayFlex,
+  type PlayFlexState,
+} from "@/lib/playLoop";
+import {
+  ensureTerritoryState,
+  getTerritoryPlayerId,
+  playerFactionId,
+} from "@/lib/territory";
 
 function genreValueT(
   genre: InvestGenre,
@@ -106,6 +120,9 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
     winningsT: 0,
     winStreak: 0,
     bestWinStreak: 0,
+    lastOutcome: null,
+    lastPlayedAtMs: null,
+    lastOppName: null,
   });
   const [realizedPnl, setRealizedPnl] = useState(0);
   const [rankings, setRankings] = useState<RankingRow[]>([]);
@@ -136,6 +153,15 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
     vipPref: false,
     hasVipPass: false,
   }));
+  const [playFlex, setPlayFlex] = useState<PlayFlexState>({
+    challenger: false,
+    firstWin: false,
+    foothold: false,
+  });
+  const [factionTint, setFactionTint] = useState<{
+    name: string;
+    color: string;
+  } | null>(null);
 
   useEffect(() => {
     const hydrateProfile = () => {
@@ -192,6 +218,11 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
     setRealizedPnl(readRealizedPnlT());
     setStartedAt(readStartedAt() ?? ensureStartedAt());
     setPrestige(readPrestigeSnapshot());
+    setPlayFlex(readPlayFlex());
+    const terr = ensureTerritoryState();
+    const fid = playerFactionId(terr, getTerritoryPlayerId());
+    const fac = fid ? terr.factions[fid] : null;
+    setFactionTint(fac ? { name: fac.name, color: fac.color } : null);
     const onVis = () => {
       if (document.visibilityState === "visible") {
         setSnatch(readSnatchStats());
@@ -325,6 +356,17 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
   const activeOutside = rankingKind === "snatch" ? snatchOutside : null;
 
   const langOptions: Locale[] = ["ja", "en"];
+  const earnedFlex = visiblePlayFlex(playFlex);
+  const habitCtaKey = snatchHabitCtaKey(snatch);
+  const habitHintKey = snatchHabitHintKey(snatch);
+  const habitCta =
+    habitCtaKey === "loopDailyStreak"
+      ? t(habitCtaKey, { n: snatch.winStreak })
+      : t(habitCtaKey);
+  const habitHint =
+    habitHintKey === "loopDailyStreakHint"
+      ? t(habitHintKey, { n: snatch.winStreak })
+      : t(habitHintKey);
 
   return (
     <div className="relative overflow-x-hidden px-4 pb-6 pt-4">
@@ -358,7 +400,28 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
           >
             {t("brand")}
           </p>
-          {prestige.titleId ? (
+          {earnedFlex ? (
+            <span
+              className="mb-1 inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-semibold tracking-wide text-[color:var(--death-ink)]"
+              style={{
+                background:
+                  earnedFlex.id === "foothold" && factionTint
+                    ? factionTint.color
+                    : earnedFlex.id === "first_win"
+                      ? "var(--accent)"
+                      : "#5a534c",
+              }}
+            >
+              {earnedFlex.id === "foothold" && factionTint ? (
+                <span
+                  className="inline-block h-2 w-2 shrink-0"
+                  style={{ background: "#fff" }}
+                  aria-hidden
+                />
+              ) : null}
+              {t(earnedFlex.nameKey)}
+            </span>
+          ) : prestige.titleId ? (
             <span
               className="mb-1 font-prestige px-2 py-0.5 text-[11px] font-semibold tracking-wide text-[color:var(--death-ink)]"
               style={{
@@ -371,9 +434,16 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
           ) : null}
         </div>
         <p
-          className="mt-2 truncate text-[14px] font-semibold text-[color:var(--ink)]"
+          className="mt-2 flex items-center gap-2 truncate text-[14px] font-semibold text-[color:var(--ink)]"
           suppressHydrationWarning
         >
+          {factionTint ? (
+            <span
+              className="inline-block h-2.5 w-2.5 shrink-0"
+              style={{ background: factionTint.color }}
+              aria-hidden
+            />
+          ) : null}
           {profileReady ? profile.displayName : "\u00a0"}
         </p>
         <p className="eyebrow mt-2">{t("homeStatusTitle")}</p>
@@ -414,6 +484,33 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
           </p>
         </div>
       </section>
+
+      <Link
+        href="/snatch"
+        prefetch={false}
+        data-testid="home-daily-snatch"
+        onClick={() => {
+          unlockGameAudio();
+          playGameSfx("tabSwitch");
+          emitTabReset("snatch");
+        }}
+        className="tl-card mt-3 flex min-h-14 items-center gap-3 px-3.5 py-3 text-left transition active:scale-[0.99]"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block font-display text-xl tracking-[0.04em] text-[color:var(--ink)]">
+            {habitCta}
+          </span>
+          <span className="mt-0.5 block text-[12px] font-semibold text-[color:var(--ink)]/75">
+            {habitHint}
+            {snatch.lastOutcome === "lose" && snatch.lastOppName
+              ? ` · ${snatch.lastOppName}`
+              : ""}
+          </span>
+        </span>
+        <span className="btn-primary shrink-0 px-3 text-[13px]">
+          {t("navSnatch")}
+        </span>
+      </Link>
 
       <HomeRetentionBlocks
         active={active}

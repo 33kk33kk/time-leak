@@ -28,6 +28,11 @@ import {
   recordSnatchOutcome,
 } from "@/lib/playerStats";
 import {
+  grantPlayFlex,
+  snatchHabitCtaKey,
+  snatchMatchesPlayed,
+} from "@/lib/playLoop";
+import {
   VIP_ENTRY_FEE_T,
   addWastedT,
   getPrestigeItem,
@@ -859,10 +864,6 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         life.adjustLifeSeconds(chipDelta);
       }
 
-      recordSnatchOutcome(outcome, netDelta);
-      if (outcome === "win" && chipDelta > 0) {
-        addLifetimeEarnedT(chipDelta);
-      }
       const winsA =
         typeof info.winsA === "number" ? info.winsA : prev.match.winsA;
       const winsB =
@@ -879,6 +880,12 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         prev.match.id,
         locale === "en" ? "en" : "ja"
       );
+      recordSnatchOutcome(outcome, netDelta, { oppName });
+      grantPlayFlex("challenger");
+      if (outcome === "win") grantPlayFlex("firstWin");
+      if (outcome === "win" && chipDelta > 0) {
+        addLifetimeEarnedT(chipDelta);
+      }
       const lifeDeathSide: "you" | "opp" | undefined =
         info.endReason === "life_death" && info.lifeDeathUserId
           ? info.lifeDeathUserId === prev.userId
@@ -1107,6 +1114,12 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
   const blocked = session.isDead || !session.canAffordStake;
   const entryNeed = stakeT + (vipPrefOn ? VIP_ENTRY_FEE_T : 0);
   const shortfall = Math.max(0, entryNeed - session.remainingTimeT);
+  const loopStats = readSnatchStats();
+  const loopCtaKey = snatchHabitCtaKey(loopStats);
+  const loopCta =
+    loopCtaKey === "loopDailyStreak"
+      ? t(loopCtaKey, { n: loopStats.winStreak })
+      : t(loopCtaKey);
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 overflow-hidden">
@@ -1135,6 +1148,20 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         <p className="mt-1 truncate font-prestige text-[13px] text-[color:var(--ink)]">
           {t("snatchHeadline")}
         </p>
+        {loopStats.winStreak >= 1 ? (
+          <p className="mt-1 text-[12px] font-semibold text-[color:var(--accent)]">
+            {t("loopDailyStreakHint", { n: loopStats.winStreak })}
+          </p>
+        ) : loopStats.lastOutcome === "lose" ? (
+          <p className="mt-1 text-[12px] font-semibold text-[color:var(--danger)]">
+            {t("loopDailyRevengeHint")}
+            {loopStats.lastOppName ? ` · ${loopStats.lastOppName}` : ""}
+          </p>
+        ) : snatchMatchesPlayed(loopStats) === 0 ? (
+          <p className="mt-1 text-[12px] font-semibold text-[color:var(--ink)]/75">
+            {t("loopDailyHint")}
+          </p>
+        ) : null}
         <div className="mt-1.5 flex items-center gap-2">
           <p className="min-w-0 flex-1 truncate text-[12px] text-[color:var(--fog)]">
             {t("snatchLead")}
@@ -1643,7 +1670,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
           >
             {busy
               ? t("snatchMatching")
-              : `${t("snatchQueue")} · ${formatDurationSeconds(entryNeed, locale)}`}
+              : `${loopCta} · ${formatDurationSeconds(entryNeed, locale)}`}
           </button>
         )}
         {flash ? (

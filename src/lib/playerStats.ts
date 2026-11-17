@@ -39,6 +39,9 @@ export type SnatchStats = {
   winStreak: number;
   /** Best consecutive wins ever. */
   bestWinStreak: number;
+  lastOutcome: "win" | "lose" | "draw" | null;
+  lastPlayedAtMs: number | null;
+  lastOppName: string | null;
 };
 
 export type CostBasisMap = Record<AssetId, number>;
@@ -55,6 +58,9 @@ export function emptySnatchStats(): SnatchStats {
     winningsT: 0,
     winStreak: 0,
     bestWinStreak: 0,
+    lastOutcome: null,
+    lastPlayedAtMs: null,
+    lastOppName: null,
   };
 }
 
@@ -236,6 +242,21 @@ export function readSnatchStats(): SnatchStats {
         0,
         Math.floor(Number(parsed.bestWinStreak) || 0)
       ),
+      lastOutcome:
+        parsed.lastOutcome === "win" ||
+        parsed.lastOutcome === "lose" ||
+        parsed.lastOutcome === "draw"
+          ? parsed.lastOutcome
+          : null,
+      lastPlayedAtMs:
+        typeof parsed.lastPlayedAtMs === "number" &&
+        Number.isFinite(parsed.lastPlayedAtMs)
+          ? parsed.lastPlayedAtMs
+          : null,
+      lastOppName:
+        typeof parsed.lastOppName === "string" && parsed.lastOppName.trim()
+          ? parsed.lastOppName.trim().slice(0, 24)
+          : null,
     };
   } catch {
     return emptySnatchStats();
@@ -253,12 +274,18 @@ export function writeSnatchStats(stats: SnatchStats): void {
 
 export function recordSnatchOutcome(
   outcome: "win" | "lose" | "draw",
-  deltaT: number
+  deltaT: number,
+  meta?: { oppName?: string }
 ): SnatchStats {
   const prev = readSnatchStats();
   const next: SnatchStats = {
     ...prev,
     winningsT: prev.winningsT + deltaT,
+    lastOutcome: outcome,
+    lastPlayedAtMs: Date.now(),
+    lastOppName: meta?.oppName?.trim()
+      ? meta.oppName.trim().slice(0, 24)
+      : prev.lastOppName,
   };
   if (outcome === "win") {
     next.wins += 1;

@@ -12,6 +12,8 @@ import {
 import { springSoft, stampIn } from "@/lib/motion";
 import { bankPct } from "@/lib/timeSnatchRules";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
+import { readSnatchStats } from "@/lib/playerStats";
+import { snatchRematchCtaKey, visiblePlayFlex } from "@/lib/playLoop";
 import {
   BEST_SNATCH_MAX,
   bestSnatchSlotsFull,
@@ -546,6 +548,12 @@ export function SnatchResultScreen({
           </p>
         ) : null}
 
+        {outcome === "win" && visiblePlayFlex()?.id === "first_win" && readSnatchStats().wins === 1 ? (
+          <p className="mt-3 text-center text-[13px] font-semibold text-[color:var(--accent)]">
+            {t("loopFlexToastWin")}
+          </p>
+        ) : null}
+
         <button
           type="button"
           onClick={() => {
@@ -554,7 +562,13 @@ export function SnatchResultScreen({
           }}
           className="btn-primary mt-3 min-h-12 w-full"
         >
-          {t("snatchAfterglowContinue")}
+          {(() => {
+            const st = readSnatchStats();
+            const key = snatchRematchCtaKey(st);
+            return key === "loopDailyStreak"
+              ? t(key, { n: st.winStreak })
+              : t(key);
+          })()}
         </button>
         <button
           type="button"
