@@ -63,6 +63,7 @@ import {
   readPlayFlex,
   snatchHabitCtaKey,
   snatchHabitHintKey,
+  snatchMatchesPlayed,
   visiblePlayFlex,
   type PlayFlexState,
 } from "@/lib/playLoop";
@@ -375,7 +376,8 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
     habitHintKey === "loopDailyStreakHint"
       ? t(habitHintKey, { n: snatch.winStreak })
       : t(habitHintKey);
-  const dailyNudge = shouldShowDailyNudge(snatch);
+  const dailyNudge =
+    snatchMatchesPlayed(snatch) > 0 && shouldShowDailyNudge(snatch);
 
   return (
     <div className="relative overflow-x-hidden px-4 pb-6 pt-4">
@@ -503,7 +505,11 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
           playGameSfx("tabSwitch");
           emitTabReset("snatch");
         }}
-        className="tl-card mt-3 flex min-h-14 items-center gap-3 px-3.5 py-3 text-left transition active:scale-[0.99]"
+        className={`tl-card mt-3 flex min-h-14 items-center gap-3 px-3.5 py-3 text-left transition active:scale-[0.99] ${
+          snatchMatchesPlayed(snatch) === 0
+            ? "bg-[color:var(--accent)]/12 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--accent)_55%,transparent)]"
+            : ""
+        }`}
       >
         <span className="min-w-0 flex-1">
           <span className="block font-display text-xl tracking-[0.04em] text-[color:var(--ink)]">
@@ -540,8 +546,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
         snatch={snatch}
         playFlex={playFlex}
         youName={profileReady ? profile.displayName : "自分"}
-      />
-
+      >
       <section className="relative mt-3">
         {rankingsLoading ? (
           <p className="font-mono text-sm text-[color:var(--ink)]">
@@ -657,6 +662,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
           </div>
         </div>
       </section>
+      </HitGameHome>
 
       {settingsOpen ? (
         <div

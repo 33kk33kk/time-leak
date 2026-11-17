@@ -261,6 +261,10 @@ export function HomeInventoryPanel({
     setOpen(false);
   }
 
+  if (totalOwned === 0 && activeBuffCount === 0 && !flash) {
+    return null;
+  }
+
   return (
     <section className="mt-3">
       <button

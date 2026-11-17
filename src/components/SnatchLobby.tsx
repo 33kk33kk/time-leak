@@ -1198,7 +1198,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
       <section className="stake-mark relative shrink-0 overflow-hidden px-3.5 py-3">
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_80%_0%,rgba(62,224,138),0.25),transparent_55%)]"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_80%_0%,rgba(62,224,138,0.25),transparent_55%)]"
         />
         <div className="relative flex items-baseline justify-between gap-2">
           <p className="eyebrow">{t("snatchAutoStake")}</p>
@@ -1250,7 +1250,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
               insuranceCount < 1
                 ? "opacity-55"
                 : insuranceWanted
-                  ? "shadow-[inset_0_0_0_1px_rgba(62,224,138),0.55)]"
+                  ? "shadow-[inset_0_0_0_1px_rgba(62,224,138,0.55)]"
                   : ""
             }`}
           >

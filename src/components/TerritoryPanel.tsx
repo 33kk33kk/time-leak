@@ -68,7 +68,7 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
   const [playerId, setPlayerId] = useState("local");
   const [displayName, setDisplayName] = useState("自分");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [view, setView] = useState<SubView>("map");
+  const [view, setView] = useState<SubView>("faction");
   /** Ephemeral overlay toast — never a sticky line inside the hex sheet. */
   const [popup, setPopup] = useState<{
     text: string;
@@ -110,8 +110,12 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
   );
 
   useEffect(() => {
-    setPlayerId(getTerritoryPlayerId());
+    const id = getTerritoryPlayerId();
+    setPlayerId(id);
     setDisplayName(readProfile().displayName);
+    setView(
+      playerFactionId(ensureTerritoryState(), id) ? "map" : "faction"
+    );
   }, []);
 
   useEffect(() => {
@@ -142,7 +146,11 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
     const onReset = (ev: Event) => {
       const detail = (ev as CustomEvent<{ tab: TabResetId }>).detail;
       if (detail?.tab !== "territory") return;
-      setView("map");
+      setView(
+        playerFactionId(ensureTerritoryState(), getTerritoryPlayerId())
+          ? "map"
+          : "faction"
+      );
       setSelectedId(null);
       setPopup(null);
     };

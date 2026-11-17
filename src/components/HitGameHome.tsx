@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useI18n } from "@/components/I18nProvider";
 import {
@@ -32,9 +32,15 @@ export type HitGameHomeProps = {
   snatch: SnatchStats;
   playFlex: PlayFlexState;
   youName: string;
+  children?: ReactNode;
 };
 
-export function HitGameHome({ snatch, playFlex, youName }: HitGameHomeProps) {
+export function HitGameHome({
+  snatch,
+  playFlex,
+  youName,
+  children,
+}: HitGameHomeProps) {
   const { t, locale } = useI18n();
   const [open, setOpen] = useState(false);
   const [onboard, setOnboard] = useState<OnboardState>({
@@ -349,6 +355,8 @@ export function HitGameHome({ snatch, playFlex, youName }: HitGameHomeProps) {
               ))}
             </ul>
           </div>
+
+          {children}
         </div>
       ) : null}
     </section>

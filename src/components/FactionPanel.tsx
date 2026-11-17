@@ -70,8 +70,10 @@ function FactionJoinRow({
         type="button"
         disabled={full}
         aria-disabled={full}
-        className={`btn-steel min-h-9 shrink-0 px-3 text-xs ${
-          full ? "cursor-not-allowed opacity-40" : ""
+        className={`min-h-10 shrink-0 px-3 text-xs font-bold ${
+          full
+            ? "btn-steel cursor-not-allowed opacity-40"
+            : "btn-primary"
         }`}
         onClick={() => onJoin(faction.id)}
       >

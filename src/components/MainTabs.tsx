@@ -21,12 +21,12 @@ function paneClass(active: boolean, scroll: "auto" | "hidden"): string {
   // (cheaper than opacity crossfade / layout thrash) while preserving scroll.
   if (active) {
     return scroll === "auto"
-      ? "flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pb-3"
-      : "flex min-h-0 flex-1 flex-col overflow-hidden";
+      ? "flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain pb-3"
+      : "flex min-h-0 flex-1 flex-col overflow-hidden overflow-x-hidden";
   }
   return scroll === "auto"
-    ? "pointer-events-none absolute inset-0 overflow-y-auto [content-visibility:hidden] [contain-intrinsic-size:auto_844px]"
-    : "pointer-events-none absolute inset-0 overflow-hidden [content-visibility:hidden] [contain-intrinsic-size:auto_844px]";
+    ? "pointer-events-none absolute inset-0 overflow-x-hidden overflow-y-auto [content-visibility:hidden] [contain-intrinsic-size:auto_844px]"
+    : "pointer-events-none absolute inset-0 overflow-hidden overflow-x-hidden [content-visibility:hidden] [contain-intrinsic-size:auto_844px]";
 }
 
 /**
@@ -47,7 +47,7 @@ export function MainTabs() {
   }, [tab]);
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden overflow-x-hidden">
       <div
         className={paneClass(tab === "home", "auto")}
         aria-hidden={tab !== "home"}

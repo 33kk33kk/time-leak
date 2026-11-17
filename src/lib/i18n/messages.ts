@@ -282,6 +282,9 @@ const ja = {
   investBuyLifeFloor:
     "購入後の残り寿命が1時間未満になるため買えません。使える寿命は「残り − 1時間」までです。",
   investBuyMaxHint: "購入上限",
+  investFreshHint: "まだ持っていない。銘柄をタップして買う。",
+  investSellEmpty: "保有なし",
+  investBuyDimmed: "寿命の床で買えない。",
   investBack: "戻る",
   investOutlook: "今後の見通し",
   investUncertainty: "不確実性",
@@ -1048,6 +1051,9 @@ const en: Record<MessageKey, string> = {
   investBuyLifeFloor:
     "Cannot buy: that would leave less than 1 hour of life. Max spendable is remaining − 1 hour.",
   investBuyMaxHint: "Buy cap",
+  investFreshHint: "Nothing held yet. Tap a name to buy.",
+  investSellEmpty: "None held",
+  investBuyDimmed: "Life floor — can’t buy.",
   investBack: "Back",
   investOutlook: "Outlook",
   investUncertainty: "Uncertainty",
