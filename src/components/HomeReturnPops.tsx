@@ -131,6 +131,7 @@ export function HomeReturnPops({
       days,
       todayDay: weekDayFromStreak(loginReward.streak),
       tomorrow,
+      todayItemId: days.find((d) => d.isToday)?.itemId ?? null,
     };
   }, [loginReward]);
 
@@ -204,19 +205,19 @@ export function HomeReturnPops({
               {t("homeLoginRewardLead", { streak: loginReward.streak })}
             </p>
 
-            <div className="mt-2 grid grid-cols-7 gap-0.5">
+            <div className="mt-2 grid grid-cols-4 gap-1">
               {week.days.map((d) => (
                 <div
                   key={d.day}
                   data-today={d.isToday ? "1" : undefined}
                   data-tomorrow={d.isTomorrow ? "1" : undefined}
                   data-claimed={d.claimed ? "1" : undefined}
-                  className="tl-reward-cell flex flex-col items-center rounded-[4px] px-0.5 py-1 text-center"
+                  className="tl-reward-cell flex flex-col items-center justify-center rounded-[4px] px-1 py-1.5 text-center"
                 >
-                  <span className="font-mono text-[10px] font-bold tabular-nums leading-none">
-                    {d.day}
+                  <span className="text-[11px] font-bold leading-tight">
+                    {t("homeLoginDayN", { n: d.day })}
                   </span>
-                  <span className="mt-0.5 text-[8px] font-bold leading-none">
+                  <span className="mt-0.5 text-[10px] font-bold leading-tight">
                     {d.isToday
                       ? t("homeLoginToday")
                       : d.isTomorrow
@@ -225,15 +226,17 @@ export function HomeReturnPops({
                           ? "✓"
                           : "·"}
                   </span>
-                  <span className="mt-1 line-clamp-2 text-[8px] font-semibold leading-[1.15]">
+                  <span className="mt-1 text-[11px] font-semibold leading-snug">
                     {t(ITEM_SHORT[d.itemId])}×{d.amount}
-                  </span>
-                  <span className="mt-0.5 line-clamp-2 text-[7px] leading-[1.15] opacity-80">
-                    {t(ITEM_WHY[d.itemId])}
                   </span>
                 </div>
               ))}
             </div>
+            {week.todayItemId ? (
+              <p className="mt-1.5 text-center text-[11px] font-semibold leading-snug text-[color:var(--ink)]/80">
+                {t(ITEM_WHY[week.todayItemId])}
+              </p>
+            ) : null}
 
             <p className="mt-1.5 text-center text-[11px] font-semibold leading-snug text-[color:var(--accent)]">
               {week.todayDay === 7

@@ -385,9 +385,9 @@ html[data-splash-morph="1"] [data-brand-landing] {
   }
 
   .tl-reward-cell[data-today="1"] {
-    background: var(--accent);
-    color: var(--death-ink);
-    box-shadow: 0 0 0 1px rgba(62, 224, 138, 0.95);
+    background: color-mix(in srgb, var(--accent) 12%, var(--bg-2));
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent);
   }
 
   .tl-reward-cell[data-tomorrow="1"] {

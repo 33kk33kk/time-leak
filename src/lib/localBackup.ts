@@ -13,11 +13,19 @@ export type LocalBackupFile = {
   keys: Record<string, string>;
 };
 
+function isProgressKey(k: string): boolean {
+  if (!k.startsWith("time-leak")) return false;
+  if (k.startsWith("time-leak.crashGuard.")) return false;
+  if (k.startsWith("time-leak.snatchDisconnect")) return false;
+  if (k.startsWith("time-leak.snatchInFlight")) return false;
+  return true;
+}
+
 function collect(store: Storage): Record<string, string> {
   const keys: Record<string, string> = {};
   for (let i = 0; i < store.length; i++) {
     const k = store.key(i);
-    if (!k || !k.startsWith("time-leak")) continue;
+    if (!k || !isProgressKey(k)) continue;
     const v = store.getItem(k);
     if (v != null) keys[k] = v;
   }

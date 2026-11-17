@@ -16,6 +16,7 @@ import { formatDurationSeconds } from "@/lib/formatDuration";
 import type { MessageKey } from "@/lib/i18n/messages";
 import { readProfile } from "@/lib/playerProfile";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
+import { disarmCrashSnapshot, saveCrashSnapshot } from "@/lib/crashGuard";
 import { TAB_RESET_EVENT, type TabResetId } from "@/lib/tabReset";
 import {
   areaRanking,
@@ -242,6 +243,7 @@ export function TerritoryPanel({
       return;
     }
     const remainingLifeT = Math.floor(life.remainingMs / 1000);
+    saveCrashSnapshot();
     const res = claimHex({
       playerId,
       hexId: hex.id,
@@ -267,6 +269,7 @@ export function TerritoryPanel({
       );
       playGameSfx("tabSwitch");
       bump();
+      disarmCrashSnapshot();
       return;
     }
     life.adjustLifeSeconds(-res.costT);
@@ -296,6 +299,7 @@ export function TerritoryPanel({
     }
     playGameSfx("tabSwitch");
     bump();
+    disarmCrashSnapshot();
   }, [selectedId, state, playerId, life, t, locale, bump, showPopup]);
 
   /** TIM-105: retap selected buyable/raidable hex confirms claim if life allows. */

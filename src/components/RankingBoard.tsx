@@ -49,21 +49,15 @@ function RankingRowView({
   const { t } = useI18n();
   return (
     <li
-      className={`flex items-center justify-between gap-2 px-2.5 py-1.5 ${
+      className={`flex items-center justify-between gap-2 px-2.5 py-1.5 text-[color:var(--ink)] ${
         isYou
-          ? "bg-[color:var(--accent)] text-[color:var(--death-ink)]"
-          : "text-[color:var(--ink)]"
-      } ${sticky ? "shadow-[0_-4px_12px_rgba(0,0,0,0.25)]" : ""}`}
+          ? "bg-[color:var(--accent)]/10 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--accent)_42%,transparent)]"
+          : ""
+      } ${sticky ? "drop-shadow-[0_-4px_12px_rgba(0,0,0,0.25)]" : ""}`}
     >
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-1.5">
-          <span
-            className={`w-7 shrink-0 font-mono text-[11px] tabular-nums ${
-              isYou
-                ? "text-[color:var(--death-ink)]/80"
-                : "text-[color:var(--ink)]/70"
-            }`}
-          >
+          <span className="w-7 shrink-0 font-mono text-[11px] tabular-nums text-[color:var(--ink)]/70">
             #{row.rank}
           </span>
           <span className="truncate text-[13px] font-semibold">
@@ -75,41 +69,25 @@ function RankingRowView({
             <PlayerModMenu id={row.userId} name={row.displayName} />
           ) : null}
         </div>
-        <p
-          className={`mt-0.5 truncate pl-8 font-prestige text-[10px] ${
-            isYou
-              ? "text-[color:var(--death-ink)]/75"
-              : "text-[color:var(--ink)]/75"
-          }`}
-        >
+        <p className="mt-0.5 truncate pl-8 font-prestige text-[10px] text-[color:var(--ink)]/75">
           {title ? title : t("prestigeNoTitle")}
         </p>
       </div>
       <div className="flex shrink-0 flex-col items-end gap-0.5 font-mono text-[11px] tabular-nums">
         <span
           className={
-            isYou
-              ? "text-[color:var(--death-ink)]"
-              : row.rankChange > 0
-                ? "text-[color:var(--gain)]"
-                : row.rankChange < 0
-                  ? "text-[color:var(--danger)]"
-                  : "text-[color:var(--ink)]/70"
+            row.rankChange > 0
+              ? "text-[color:var(--gain)]"
+              : row.rankChange < 0
+                ? "text-[color:var(--danger)]"
+                : "text-[color:var(--ink)]/70"
           }
         >
           {changeLabel(row.rankChange)}
         </span>
         <span className="font-semibold">{valueLabel}</span>
         {secondaryLabel ? (
-          <span
-            className={
-              isYou
-                ? "text-[color:var(--death-ink)]/80"
-                : "text-[color:var(--ink)]/65"
-            }
-          >
-            {secondaryLabel}
-          </span>
+          <span className="text-[color:var(--ink)]/65">{secondaryLabel}</span>
         ) : null}
       </div>
     </li>
@@ -281,7 +259,7 @@ export function RankingBoard({
 
         {stickyYou ? (
           <div
-            className="border-t border-[color:var(--accent)]/50"
+            className="border-t border-[color:var(--line)]"
             data-testid="ranking-you-sticky"
           >
             <ol>

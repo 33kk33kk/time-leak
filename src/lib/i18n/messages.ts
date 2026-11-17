@@ -897,6 +897,9 @@ const ja = {
   firstQuestInvestHint: "銘柄を1つ買う",
   firstQuestLand: "最初の領地",
   firstQuestLandHint: "足場を1マス取る",
+  crashRecovered: "不明なエラーのため、直前のバックアップから戻した。",
+  snatchDisconnectToast:
+    "切断した。レート {before} → {after}（{signed}）",
 } as const;
 
 const en: Record<MessageKey, string> = {
@@ -1798,6 +1801,9 @@ const en: Record<MessageKey, string> = {
   firstQuestInvestHint: "Buy one ticker",
   firstQuestLand: "First land",
   firstQuestLandHint: "Claim one foothold",
+  crashRecovered: "Unknown error — restored the last backup snapshot.",
+  snatchDisconnectToast:
+    "Disconnected. Rating {before} → {after} ({signed})",
 };
 
 export const messages: Record<Locale, Record<MessageKey, string>> = {

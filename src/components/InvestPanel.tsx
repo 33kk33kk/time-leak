@@ -42,6 +42,7 @@ import {
   type TradeState,
 } from "@/lib/tradeAssets";
 import { assetMessageKey } from "@/lib/i18n/messages";
+import { disarmCrashSnapshot, saveCrashSnapshot } from "@/lib/crashGuard";
 import {
   ASSET_FLAVOR,
   GENRE_ACCENT,
@@ -517,6 +518,7 @@ export function InvestPanel({
     setBusy(true);
     setTradeError(null);
     setFlash(null);
+    saveCrashSnapshot();
 
     const applyLocalTrade = (): TradeResponse | null => {
       const tradeState: TradeState = {
@@ -589,10 +591,12 @@ export function InvestPanel({
           : errMsg
       );
       setBusy(false);
+      disarmCrashSnapshot();
       return;
     }
     if (!body) {
       setBusy(false);
+      disarmCrashSnapshot();
       return;
     }
 
@@ -646,6 +650,7 @@ export function InvestPanel({
     );
     setPending(null);
     setBusy(false);
+    disarmCrashSnapshot();
   }
 
   function requestTrade(side: "buy" | "sell") {

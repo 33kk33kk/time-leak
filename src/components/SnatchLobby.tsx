@@ -54,6 +54,15 @@ import {
   ratingWinPayoutMult,
   readSnatchRating,
 } from "@/lib/snatchRating";
+import {
+  disarmCrashSnapshot,
+  saveCrashSnapshot,
+} from "@/lib/crashGuard";
+import {
+  clearSnatchInFlight,
+  forfeitSnatchDisconnect,
+  markSnatchInFlight,
+} from "@/lib/snatchDisconnect";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
 import {
   rivalDisplayName,
@@ -402,6 +411,60 @@ export function SnatchLobby({
     return () => document.removeEventListener("visibilitychange", onVis);
   }, [refreshInsuranceCount]);
 
+  const handleConnectionLost = useCallback(() => {
+    const cur = phaseRef.current;
+    const toast = forfeitSnatchDisconnect({ persistToast: false });
+    if (toast) {
+      setRating(toast.ratingAfter);
+      const delta = toast.ratingAfter - toast.ratingBefore;
+      setFlash(
+        t("snatchDisconnectToast", {
+          before: toast.ratingBefore,
+          after: toast.ratingAfter,
+          signed: delta > 0 ? `+${delta}` : String(delta),
+        })
+      );
+    }
+    disarmCrashSnapshot();
+    if (
+      cur.kind !== "loading" &&
+      cur.kind !== "error" &&
+      "session" in cur
+    ) {
+      setPhase({ kind: "lobby", session: cur.session });
+    } else {
+      void loadSession();
+    }
+  }, [loadSession, t]);
+
+  useEffect(() => {
+    const onHide = () => {
+      const cur = phaseRef.current;
+      if (
+        cur.kind !== "searching" &&
+        cur.kind !== "waiting" &&
+        cur.kind !== "staking" &&
+        cur.kind !== "vsIntro" &&
+        cur.kind !== "arena"
+      ) {
+        return;
+      }
+      forfeitSnatchDisconnect({ persistToast: true });
+    };
+    const onOffline = () => {
+      const cur = phaseRef.current;
+      if (cur.kind === "vsIntro" || cur.kind === "arena") {
+        handleConnectionLost();
+      }
+    };
+    window.addEventListener("pagehide", onHide);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("pagehide", onHide);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, [handleConnectionLost]);
+
   // Soft-update mock eligibility from durable life without remounting lobby.
   useEffect(() => {
     if (!life.ready || !active) return;
@@ -527,6 +590,10 @@ export function SnatchLobby({
           0,
           Math.min(12, Math.floor((oppRating - 920) / 55) + (oppRating % 3))
         );
+        markSnatchInFlight({
+          oppRating,
+          ratingBefore: readSnatchRating().rating,
+        });
         setPhase({
           kind: "vsIntro",
           session: nextSession,
@@ -624,6 +691,7 @@ export function SnatchLobby({
     const insuranceArmed = armInsuranceIfWanted();
     armAbyssIfWanted();
 
+    saveCrashSnapshot();
     setFlash(null);
     setPhase({ kind: "searching", session: { ...session, stakeT: stake } });
     setBusy(true);
@@ -665,6 +733,7 @@ export function SnatchLobby({
     if (data) {
       enterFromMatch(data, session, insuranceArmed);
     } else {
+      disarmCrashSnapshot();
       setPhase({ kind: "lobby", session });
       setFlash(t("snatchMatchFailed"));
     }
@@ -710,6 +779,10 @@ export function SnatchLobby({
         0,
         Math.min(12, Math.floor((oppRating - 920) / 55) + (oppRating % 3))
       );
+      markSnatchInFlight({
+        oppRating,
+        ratingBefore: readSnatchRating().rating,
+      });
       setPhase({
         kind: "vsIntro",
         session: {
@@ -781,6 +854,8 @@ export function SnatchLobby({
       // previously cleared insuranceArmedRef before the kept update ran.
       const prev = phaseRef.current;
       if (prev.kind !== "arena") return;
+      clearSnatchInFlight();
+      disarmCrashSnapshot();
 
       const stakeA = prev.match.stakeAT ?? prev.match.stakeT;
       const stakeB = prev.match.stakeBT ?? prev.match.stakeT;
@@ -1056,6 +1131,7 @@ export function SnatchLobby({
                 stakeT={phase.match.stakeT}
                 insuranceArmed={phase.insuranceArmed}
                 youDisplayName={youDisplayName}
+                onConnectionLost={handleConnectionLost}
                 onSettled={onSettled}
               />
             </motion.div>

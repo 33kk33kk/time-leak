@@ -41,6 +41,7 @@ export type TimeSnatchArenaProps = {
   /** Player display name for self labels (rankings / Home profile). */
   youDisplayName?: string | null;
   className?: string;
+  onConnectionLost?: () => void;
   onSettled?: (info: {
     outcome: MatchOutcome | null;
     seat: PlayerSeat;
@@ -249,6 +250,7 @@ export function TimeSnatchArena({
   className = "",
   insuranceArmed = false,
   youDisplayName = null,
+  onConnectionLost,
   onSettled,
 }: TimeSnatchArenaProps) {
   const { t, locale } = useI18n();
@@ -944,8 +946,8 @@ export function TimeSnatchArena({
           setPhase("suspense");
           playSnatchSfx("heartbeat");
         }
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "commit failed");
+      } catch {
+        onConnectionLost?.();
       } finally {
         setBusy(false);
       }
@@ -966,6 +968,7 @@ export function TimeSnatchArena({
       runRevealCinema,
       bgm,
       t,
+      onConnectionLost,
     ]
   );
   onCommitRef.current = (opts) => {

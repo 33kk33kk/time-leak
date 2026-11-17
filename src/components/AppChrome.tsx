@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/components/I18nProvider";
 import { LifeChip } from "@/components/LifeChip";
 import { DeathOverlay } from "@/components/DeathOverlay";
@@ -13,6 +13,8 @@ import { haptic } from "@/lib/haptics";
 import { emitTabReset, tabFromHref } from "@/lib/tabReset";
 import { useBgmOptional } from "@/components/BgmProvider";
 import { FirstRunTutorial } from "@/components/FirstRunTutorial";
+import { takeCrashRecovered } from "@/lib/crashGuard";
+import { takeSnatchDisconnectToast } from "@/lib/snatchDisconnect";
 
 export function AppChrome({ children: _children }: { children: React.ReactNode }) {
   const { t } = useI18n();
@@ -20,7 +22,30 @@ export function AppChrome({ children: _children }: { children: React.ReactNode }
   const pathname = usePathname();
   const router = useRouter();
   const coldHomeDone = useRef(false);
+  const [launchNotice, setLaunchNotice] = useState<string | null>(null);
   void _children; // Routes are markers; screens stay mounted in MainTabs.
+
+  useEffect(() => {
+    const recovered = takeCrashRecovered();
+    const dc = takeSnatchDisconnectToast();
+    let text: string | null = null;
+    if (recovered) text = t("crashRecovered");
+    else if (dc) {
+      const delta = dc.ratingAfter - dc.ratingBefore;
+      text = t("snatchDisconnectToast", {
+        before: dc.ratingBefore,
+        after: dc.ratingAfter,
+        signed: delta > 0 ? `+${delta}` : String(delta),
+      });
+    }
+    if (!text) return;
+    const id = window.setTimeout(() => setLaunchNotice(text), 3200);
+    const hide = window.setTimeout(() => setLaunchNotice(null), 8200);
+    return () => {
+      window.clearTimeout(id);
+      window.clearTimeout(hide);
+    };
+  }, [t]);
 
   // Cold document start (layout remount): always land on Home — ignore last URL tab.
   // Client Link switches do not remount AppChrome, so in-session tab memory stays.
@@ -122,6 +147,15 @@ export function AppChrome({ children: _children }: { children: React.ReactNode }
           })}
         </div>
       </nav>
+
+      {launchNotice ? (
+        <p
+          role="status"
+          className="pointer-events-none absolute inset-x-3 bottom-[calc(var(--app-bottom-nav-h,3.25rem)+0.75rem)] z-[120] tl-toast px-3 py-2.5 text-center text-[12px] font-semibold text-[color:var(--ink)]"
+        >
+          {launchNotice}
+        </p>
+      ) : null}
 
       <FirstRunTutorial />
       <DeathOverlay />
