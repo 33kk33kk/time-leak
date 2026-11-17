@@ -1,12 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useI18n } from "@/components/I18nProvider";
 import { formatDurationSeconds } from "@/lib/formatDuration";
 import { LifeMark } from "@/components/LifeMark";
 import type { InventoryItemId } from "@/lib/inventory";
 import type { MessageKey } from "@/lib/i18n/messages";
+import {
+  loginWeekTrack,
+  pickLoginReward,
+  weekDayFromStreak,
+} from "@/lib/loginStreak";
+import { levelBand, readInternalLevel } from "@/lib/playerProfile";
 
 const ITEM_NAME: Record<InventoryItemId, MessageKey> = {
   loss_insurance_30: "itemLossInsurance",
@@ -15,6 +21,15 @@ const ITEM_NAME: Record<InventoryItemId, MessageKey> = {
   dividend_boost: "itemDivBoost",
   future_eye: "itemFutureEye",
   time_pact: "itemTimePact",
+};
+
+const ITEM_WHY: Record<InventoryItemId, MessageKey> = {
+  loss_insurance_30: "homeLoginWhyInsurance",
+  abyss_stake_90: "homeLoginWhyAbyss",
+  dividend_cap_extend: "homeLoginWhyCap",
+  dividend_boost: "homeLoginWhyBoost",
+  future_eye: "homeLoginWhyEye",
+  time_pact: "homeLoginWhyPact",
 };
 
 export type IdleClaimPrompt = {
@@ -89,6 +104,18 @@ export function HomeReturnPops({
   const hasClaimed =
     claimedDividendT != null && claimedDividendT > 0;
 
+  const week = useMemo(() => {
+    if (!loginReward) return null;
+    const band = levelBand(readInternalLevel());
+    const days = loginWeekTrack(loginReward.streak, band);
+    const tomorrow = pickLoginReward(loginReward.streak + 1, band);
+    return {
+      days,
+      todayDay: weekDayFromStreak(loginReward.streak),
+      tomorrow,
+    };
+  }, [loginReward]);
+
   if (
     !visible ||
     (!loginReward &&
@@ -112,32 +139,111 @@ export function HomeReturnPops({
       }`}
       data-home-return-pops
     >
-      <div className="pointer-events-auto flex w-full max-w-[390px] flex-col gap-2">
-        {loginReward ? (
+      {loginReward && week ? (
+        <div className="pointer-events-auto relative flex h-full w-full max-w-[390px] flex-col items-center justify-center">
           <div
-            role="status"
-            className="tl-modal px-3 py-2.5"
+            className="absolute inset-0 bg-black/55"
+            aria-hidden
+          />
+          <div
+            role="dialog"
+            aria-labelledby="login-reward-title"
+            data-login-reward
+            className="tl-reward relative z-[1] max-h-[min(82dvh,560px)] w-full overflow-y-auto px-3 py-3"
           >
-            <p className="text-[11px] font-bold tracking-wide text-[color:var(--accent)]">
+            <p
+              id="login-reward-title"
+              className="text-[11px] font-bold tracking-[0.18em] text-[color:var(--accent)]"
+            >
               {t("homeLoginRewardTitle")}
             </p>
             <p className="mt-1 text-[13px] font-semibold text-[color:var(--ink)]">
-              {t("homeLoginRewardBody", {
-                streak: loginReward.streak,
-                item: t(ITEM_NAME[loginReward.itemId]),
-                amount: loginReward.amount,
-              })}
+              {t("homeLoginRewardLead", { streak: loginReward.streak })}
             </p>
+            <p className="mt-0.5 text-[10px] text-[color:var(--ink)]/55">
+              {t("homeLoginWeekHint")}
+            </p>
+
+            <div className="mt-2.5 grid grid-cols-7 gap-1" aria-hidden>
+              {week.days.map((d) => (
+                <div
+                  key={d.day}
+                  data-today={d.isToday ? "1" : undefined}
+                  data-tomorrow={d.isTomorrow ? "1" : undefined}
+                  data-claimed={d.claimed ? "1" : undefined}
+                  className="tl-reward-cell flex min-h-10 flex-col items-center justify-center rounded-[4px] py-1 text-center"
+                >
+                  <span className="font-mono text-[11px] font-bold tabular-nums">
+                    {d.day}
+                  </span>
+                  <span className="text-[8px] font-bold leading-none">
+                    {d.isToday
+                      ? t("homeLoginToday")
+                      : d.isTomorrow
+                        ? t("homeLoginTomorrow")
+                        : d.claimed
+                          ? "✓"
+                          : ""}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <ul className="mt-2 flex flex-col gap-1">
+              {week.days.map((d) => (
+                <li
+                  key={d.day}
+                  data-today={d.isToday ? "1" : undefined}
+                  data-tomorrow={d.isTomorrow ? "1" : undefined}
+                  className={`tl-reward-day flex items-start gap-2 rounded-[6px] px-2 py-1.5 ${
+                    d.claimed && !d.isToday ? "opacity-55" : ""
+                  }`}
+                >
+                  <span className="mt-0.5 w-11 shrink-0 font-mono text-[10px] font-bold tabular-nums text-[color:var(--ink)]/70">
+                    {t("homeLoginDayN", { n: d.day })}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[12px] font-semibold text-[color:var(--ink)]">
+                      {t(ITEM_NAME[d.itemId])} ×{d.amount}
+                    </p>
+                    <p className="text-[10px] leading-snug text-[color:var(--ink)]/65">
+                      {t(ITEM_WHY[d.itemId])}
+                    </p>
+                  </div>
+                  {d.isToday ? (
+                    <span className="shrink-0 bg-[color:var(--accent)] px-1.5 py-0.5 text-[9px] font-bold text-[color:var(--death-ink)]">
+                      {t("homeLoginToday")}
+                    </span>
+                  ) : d.isTomorrow ? (
+                    <span className="shrink-0 border border-dashed border-[color:var(--accent)]/80 px-1.5 py-0.5 text-[9px] font-bold text-[color:var(--accent)]">
+                      {t("homeLoginTomorrow")}
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+
+            <p className="mt-2 text-center text-[12px] font-semibold text-[color:var(--accent)]">
+              {week.todayDay === 7
+                ? t("homeLoginTomorrowWrap", {
+                    item: t(ITEM_NAME[week.tomorrow.itemId]),
+                  })
+                : t("homeLoginTomorrowHint", {
+                    item: t(ITEM_NAME[week.tomorrow.itemId]),
+                  })}
+            </p>
+
             <button
               type="button"
               onClick={onDismissLogin}
-              className="mt-2 min-h-9 w-full bg-[color:var(--accent)] text-[12px] font-bold text-[color:var(--death-ink)]"
+              className="btn-primary mt-2.5 min-h-11 w-full text-sm"
             >
-              OK
+              {t("homeLoginRewardCollect")}
             </button>
           </div>
-        ) : null}
-
+        </div>
+      ) : (
+      <div className="pointer-events-auto flex w-full max-w-[390px] flex-col gap-2">
         {hasIdle && idleClaim ? (
           <div
             role="dialog"
@@ -247,7 +353,7 @@ export function HomeReturnPops({
         {hasClaimed ? (
           <div
             role="status"
-            className="tl-modal px-3 py-2.5"
+            className="tl-toast px-3 py-2.5"
           >
             <p className="text-[13px] font-semibold text-[color:var(--gain)]">
               {t("homeIdleClaimed", {
@@ -281,6 +387,7 @@ export function HomeReturnPops({
           </button>
         ) : null}
       </div>
+      )}
     </div>
   );
 

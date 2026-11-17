@@ -19,7 +19,7 @@ export type LoginStreakState = {
   streak: number;
   /** YYYY-MM-DD in local time of last successful claim. */
   lastClaimDay: string | null;
-  /** Pending reward from today's claim awaiting Home toast dismissal. */
+  /** Pending reward from today's claim awaiting Home calendar dismissal. */
   pendingToast: {
     streak: number;
     itemId: InventoryItemId;
@@ -74,12 +74,29 @@ export function readLoginStreak(): LoginStreakState {
   return readState();
 }
 
+export type LoginWeekDayIndex = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+export type LoginWeekDay = {
+  day: LoginWeekDayIndex;
+  itemId: InventoryItemId;
+  amount: number;
+  isToday: boolean;
+  isTomorrow: boolean;
+  claimed: boolean;
+};
+
+/** 1–7 slot inside the repeating week. */
+export function weekDayFromStreak(streak: number): LoginWeekDayIndex {
+  const n = Math.max(1, Math.floor(streak) || 1);
+  return (((n - 1) % 7) + 1) as LoginWeekDayIndex;
+}
+
 /** Pick item grant from hidden level band + streak day. */
 export function pickLoginReward(
   streak: number,
   band: LevelBand
 ): { itemId: InventoryItemId; amount: number } {
-  const day = ((streak - 1) % 7) + 1;
+  const day = weekDayFromStreak(streak);
   if (band === "high") {
     if (day >= 6) return { itemId: "dividend_boost", amount: 2 };
     if (day >= 4) return { itemId: "dividend_cap_extend", amount: 1 };
@@ -95,6 +112,26 @@ export function pickLoginReward(
   if (day >= 5) return { itemId: "dividend_cap_extend", amount: 1 };
   if (day === 3) return { itemId: "dividend_boost", amount: 1 };
   return { itemId: "loss_insurance_30", amount: 1 };
+}
+
+/** This week's 7 slots: claimed / today / tomorrow / upcoming. */
+export function loginWeekTrack(
+  streak: number,
+  band: LevelBand
+): LoginWeekDay[] {
+  const today = weekDayFromStreak(streak);
+  const days: LoginWeekDayIndex[] = [1, 2, 3, 4, 5, 6, 7];
+  return days.map((day) => {
+    const reward = pickLoginReward(day, band);
+    return {
+      day,
+      itemId: reward.itemId,
+      amount: reward.amount,
+      isToday: day === today,
+      isTomorrow: today < 7 && day === today + 1,
+      claimed: day <= today,
+    };
+  });
 }
 
 export type ClaimLoginResult =
