@@ -880,15 +880,17 @@ export function InvestPanel({
             transition={{ duration: 0.18, ease: PUSH_EASE }}
             className="absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain pb-2"
           >
-            <div className="relative mb-2 flex items-end justify-between gap-2">
-              <div>
-                <p className="eyebrow">{t("investMarket")}</p>
-                <p className="font-display text-3xl tracking-[0.05em] text-[color:var(--ink)]">
-                  {t("investTitle")}
-                </p>
-              </div>
-              <p className="max-w-[9.5rem] truncate text-right font-prestige text-[11px] leading-snug text-[color:var(--ink)]/80">
-                {t("investHeadline")}
+            <div className="relative mb-2">
+              <p className="font-display text-3xl tracking-[0.05em] text-[color:var(--ink)]">
+                {t("investTitle")}
+              </p>
+              <p className="mt-1 font-mono text-[11px] font-semibold tabular-nums text-[color:var(--accent)]">
+                {formatDurationSeconds(totalWealth, locale)}
+                <span className="ml-2 text-[color:var(--ink)]/60">
+                  {t("investHourlyIncome")}{" "}
+                  {formatDurationSeconds(hourlyIncome, locale, { signed: true })}
+                  /h
+                </span>
               </p>
             </div>
 
@@ -967,45 +969,6 @@ export function InvestPanel({
                       : buffNote}
               </p>
             ) : null}
-
-            <section
-              className="panel mb-2"
-              aria-label={t("investPortfolio")}
-            >
-              <div className="panel-head flex items-baseline justify-between gap-2">
-                <p className="eyebrow">{t("investPortfolio")}</p>
-                <p className="font-mono text-[11px] font-semibold tabular-nums text-[color:var(--accent)]">
-                  {t("homeAssetTotal")}{" "}
-                  {formatDurationSeconds(totalWealth, locale)}
-                </p>
-              </div>
-              <div className="grid grid-cols-4 gap-2 px-2 py-2">
-                {(
-                  [
-                    ["investCashLife", cashT, false],
-                    ["investMarkValue", markValue, false],
-                    ["investHourlyIncome", hourlyIncome, true],
-                    ["investUnrealized", unrealizedTotal, true],
-                  ] as const
-                ).map(([key, value, signed]) => (
-                  <div
-                    key={key}
-                    className="px-1 py-1"
-                  >
-                    <p className="truncate text-[11px] font-semibold text-[color:var(--ink)]/75">
-                      {t(key)}
-                    </p>
-                    <p
-                      className={`mt-0.5 truncate font-mono text-[10px] font-semibold tabular-nums ${
-                        signed ? pnlTone(value) : "text-[color:var(--ink)]"
-                      }`}
-                    >
-                      {formatDurationSeconds(value, locale, { signed })}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </section>
 
             <div className="chrome-glass sticky top-0 z-30 -mx-3 px-3 py-1.5 sm:-mx-4 sm:px-4">
               <div

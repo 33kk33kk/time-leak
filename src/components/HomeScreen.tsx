@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useI18n } from "@/components/I18nProvider";
@@ -9,10 +9,7 @@ import { useBgm } from "@/components/BgmProvider";
 import { RankingBoard, type RankingBoardKind } from "@/components/RankingBoard";
 import { HomeRetentionBlocks } from "@/components/HomeRetentionBlocks";
 import { LifeMark } from "@/components/LifeMark";
-import {
-  formatDurationSeconds,
-  formatPnlRate,
-} from "@/lib/formatDuration";
+import { formatDurationSeconds } from "@/lib/formatDuration";
 import type { Locale } from "@/lib/i18n/messages";
 import { mockLifeHeaders } from "@/lib/mockLifeHeader";
 import {
@@ -25,16 +22,13 @@ import {
   type RankingRow,
 } from "@/lib/mockMarket";
 import { safeFetch } from "@/lib/safeFetch";
-import { GENRE_ACCENT, estimateDividendT } from "@/lib/assetFlavor";
+import { estimateDividendT } from "@/lib/assetFlavor";
 import {
-  assetsInGenre,
   ensureStartedAt,
-  readRealizedPnlT,
   readSnatchStats,
   readStartedAt,
   readTradeConfirmEnabled,
   writeTradeConfirmEnabled,
-  type InvestGenre,
   type SnatchStats,
 } from "@/lib/playerStats";
 import { readSnatchRating } from "@/lib/snatchRating";
@@ -80,21 +74,6 @@ import {
 import { wipeLocalTimeLeakData } from "@/lib/wipeLocalData";
 import { SettingsReleaseBlock } from "@/components/SettingsReleaseBlock";
 
-function genreValueT(
-  genre: InvestGenre,
-  holdings: Record<AssetId, number>,
-  prices: MarketPriceRow[]
-): number {
-  let sum = 0;
-  for (const id of assetsInGenre(genre)) {
-    const amt = holdings[id] ?? 0;
-    if (!(amt > 0)) continue;
-    const price = prices.find((p) => p.assetId === id)?.priceInT ?? 0;
-    sum += amt * price;
-  }
-  return sum;
-}
-
 function hourlyIncomeT(
   holdings: Record<AssetId, number>,
   prices: MarketPriceRow[]
@@ -118,8 +97,6 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
   const { t, locale, setLocale } = useI18n();
   const life = useLife();
   const bgm = useBgm();
-  const [startedAt, setStartedAt] = useState<number | null>(null);
-  const [nowMs, setNowMs] = useState(() => Date.now());
   const [snatch, setSnatch] = useState<SnatchStats>({
     wins: 0,
     losses: 0,
@@ -131,7 +108,6 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
     lastPlayedAtMs: null,
     lastOppName: null,
   });
-  const [realizedPnl, setRealizedPnl] = useState(0);
   const [rankings, setRankings] = useState<RankingRow[]>([]);
   const [snatchRankings, setSnatchRankings] = useState<RankingRow[]>([]);
   const [snatchOutside, setSnatchOutside] = useState<RankingRow | null>(null);
@@ -210,25 +186,16 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
 
   useEffect(() => {
     if (!life.ready) return;
-    setStartedAt(ensureStartedAt(Date.now()));
+    ensureStartedAt(Date.now());
     setSnatch(readSnatchStats());
-    setRealizedPnl(readRealizedPnlT());
     setPrestige(readPrestigeSnapshot());
   }, [life.ready, life.flash, life.holdings]);
 
-  useEffect(() => {
-    if (!active) return;
-    setNowMs(Date.now());
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, [active]);
-
-  // Soft refresh achievements when returning to Home pane / document.
+  // Soft refresh when returning to Home pane / document.
   useEffect(() => {
     if (!active) return;
     setSnatch(readSnatchStats());
-    setRealizedPnl(readRealizedPnlT());
-    setStartedAt(readStartedAt() ?? ensureStartedAt());
+    ensureStartedAt(readStartedAt() ?? Date.now());
     setPrestige(readPrestigeSnapshot());
     setPlayFlex(readPlayFlex());
     const terr = ensureTerritoryState();
@@ -238,8 +205,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
     const onVis = () => {
       if (document.visibilityState === "visible") {
         setSnatch(readSnatchStats());
-        setRealizedPnl(readRealizedPnlT());
-        setStartedAt(readStartedAt() ?? ensureStartedAt());
+        ensureStartedAt(readStartedAt() ?? Date.now());
       }
     };
     document.addEventListener("visibilitychange", onVis);
@@ -311,51 +277,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once when life hydrates; not every tick
   }, [life.ready]);
 
-  const livedMs = useMemo(() => {
-    if (startedAt == null) return 0;
-    return Math.max(0, nowMs - startedAt);
-  }, [startedAt, nowMs]);
-
-  const stocksT = genreValueT("stocks", life.holdings, prices);
-  const cryptoT = genreValueT("crypto", life.holdings, prices);
-  const reT = genreValueT("real_estate", life.holdings, prices);
-  const cashT = life.remainingTimeT;
-  const totalT = cashT + stocksT + cryptoT + reT;
   const incomeT = hourlyIncomeT(life.holdings, prices);
-  const assetRows: {
-    key: "homeAssetCash" | "homeAssetStocks" | "homeAssetCrypto" | "homeAssetRealEstate";
-    value: number;
-    accent: string;
-    wash: string;
-  }[] = [
-    {
-      key: "homeAssetCash",
-      value: cashT,
-      accent: "var(--accent)",
-      wash: "rgba(62, 224, 138, 0.16)",
-    },
-    {
-      key: "homeAssetStocks",
-      value: stocksT,
-      accent: GENRE_ACCENT.stocks.accent,
-      wash: GENRE_ACCENT.stocks.wash,
-    },
-    {
-      key: "homeAssetCrypto",
-      value: cryptoT,
-      accent: GENRE_ACCENT.crypto.accent,
-      wash: GENRE_ACCENT.crypto.wash,
-    },
-    {
-      key: "homeAssetRealEstate",
-      value: reT,
-      accent: GENRE_ACCENT.real_estate.accent,
-      wash: GENRE_ACCENT.real_estate.wash,
-    },
-  ];
-
-  const decided = snatch.wins + snatch.losses;
-  const winRate = decided > 0 ? snatch.wins / decided : 0;
 
   const highlightId =
     rankingsMode === "mock" || rankingsMode == null
@@ -531,12 +453,23 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
       </Link>
 
       <section className="relative mt-3" data-home-rankings>
-        <p className="eyebrow">{t("homeRankingsTitle")}</p>
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="eyebrow">{t("homeRankingsTitle")}</p>
+          <p className="font-mono text-[10px] text-[color:var(--ink)]/50">
+            {t("homeRankingsOfficial")}
+          </p>
+        </div>
         <div className="mt-2">
         {rankingsLoading ? (
-          <p className="font-mono text-sm text-[color:var(--ink)]">
-            {t("investLoading")}
-          </p>
+          <div
+            className="tl-card space-y-2 px-3 py-3"
+            aria-busy="true"
+            aria-label={t("investLoading")}
+          >
+            {[0, 1, 2, 3, 4].map((i) => (
+              <div key={i} className="tl-skel h-8" />
+            ))}
+          </div>
         ) : rankingsError ? (
           <p className="text-sm text-[color:var(--danger)]" role="alert">
             {rankingsError}
@@ -575,100 +508,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
         }
       />
 
-      <HitGameHome
-        snatch={snatch}
-        playFlex={playFlex}
-        youName={profileReady ? profile.displayName : "自分"}
-        hourlyIncomeT={incomeT}
-        livedMs={livedMs}
-      >
-      <section className="panel relative mt-1">
-        <div className="flex items-center justify-between gap-2 px-3 py-2">
-          <p className="eyebrow">{t("homePortfolioBoard")}</p>
-          <p className="font-mono text-[12px] tabular-nums text-[color:var(--gain)]">
-            +{formatDurationSeconds(incomeT, locale)}
-            <span className="ml-1 text-[color:var(--ink)]/70">/h</span>
-          </p>
-        </div>
-        <ul className="grid grid-cols-2 gap-2 px-2 pb-2">
-          {assetRows.map((row) => (
-            <li
-              key={row.key}
-              className="flex items-baseline justify-between gap-1 rounded-[var(--radius-sm)] px-3 py-2.5"
-              style={{ background: row.wash }}
-            >
-              <span className="flex min-w-0 items-center gap-1 text-[11px] font-medium text-[color:var(--ink)]">
-                <span
-                  className="inline-block h-1.5 w-1.5 shrink-0"
-                  style={{ background: row.accent }}
-                  aria-hidden
-                />
-                <span className="truncate">{t(row.key)}</span>
-              </span>
-              <span className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-[color:var(--ink)]">
-                {formatDurationSeconds(row.value, locale)}
-              </span>
-            </li>
-          ))}
-        </ul>
-        <div className="flex items-baseline justify-between gap-2 px-3 py-2">
-          <span className="text-[12px] font-semibold text-[color:var(--ink)]">
-            {t("homeAssetTotal")}
-          </span>
-          <span className="font-mono text-sm font-semibold tabular-nums text-[color:var(--accent)]">
-            {formatDurationSeconds(totalT, locale)}
-          </span>
-        </div>
-      </section>
-
-      <section className="relative mt-4">
-        <p className="eyebrow">
-          {t("homeAchievementsTitle")}
-        </p>
-        <div className="mt-2 grid grid-cols-4 gap-2">
-          <div className="tl-card px-1.5 py-2.5 text-center">
-            <p className="text-[11px] font-semibold text-[color:var(--ink)]/80">
-              {t("homeSnatchWinnings")}
-            </p>
-            <p className="mt-0.5 font-mono text-[12px] tabular-nums text-[color:var(--ink)]">
-              {formatDurationSeconds(snatch.winningsT, locale, { signed: true })}
-            </p>
-          </div>
-          <div className="tl-card px-1.5 py-2.5 text-center">
-            <p className="text-[11px] font-semibold text-[color:var(--ink)]/80">
-              {t("homeSnatchWins")}
-            </p>
-            <p className="mt-0.5 font-mono text-[12px] tabular-nums text-[color:var(--ink)]">
-              {snatch.wins}
-            </p>
-          </div>
-          <div className="tl-card px-1.5 py-2.5 text-center">
-            <p className="text-[11px] font-semibold text-[color:var(--ink)]/80">
-              {t("homeSnatchWinRate")}
-            </p>
-            <p className="mt-0.5 font-mono text-[12px] tabular-nums text-[color:var(--ink)]">
-              {formatPnlRate(winRate)}
-            </p>
-          </div>
-          <div className="tl-card px-1.5 py-2.5 text-center">
-            <p className="text-[11px] font-semibold text-[color:var(--ink)]/80">
-              {t("homeInvestRealized")}
-            </p>
-            <p
-              className={`mt-0.5 font-mono text-[12px] tabular-nums ${
-                realizedPnl > 0
-                  ? "text-[color:var(--gain)]"
-                  : realizedPnl < 0
-                    ? "text-[color:var(--danger)]"
-                    : "text-[color:var(--ink)]"
-              }`}
-            >
-              {formatDurationSeconds(realizedPnl, locale, { signed: true })}
-            </p>
-          </div>
-        </div>
-      </section>
-      </HitGameHome>
+      <HitGameHome snatch={snatch} hourlyIncomeT={incomeT} />
 
       {settingsOpen ? (
         createPortal(

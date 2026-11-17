@@ -1234,63 +1234,47 @@ export function SnatchLobby({
               {t("snatchTitle")}
             </p>
           </div>
-          {(titleLabel || vipPrefOn || vipActive) && (
-            <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
-              {titleLabel ? (
-                <span className="font-prestige rounded-[var(--radius-sm)] bg-[color:var(--accent)]/10 px-2 py-0.5 text-[11px] font-semibold tracking-wide text-[color:var(--accent)]">
-                  {titleLabel}
-                </span>
-              ) : null}
-              {vipPrefOn || vipActive ? (
-                <span className="bg-[color:var(--steel)] px-2 py-0.5 text-[10px] font-bold tracking-wide text-[color:var(--bone)]">
-                  {t("prestigeVipBadge")}
-                </span>
-              ) : null}
-            </div>
-          )}
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+            {titleLabel ? (
+              <span className="font-prestige rounded-[var(--radius-sm)] bg-[color:var(--accent)]/10 px-2 py-0.5 text-[11px] font-semibold tracking-wide text-[color:var(--accent)]">
+                {titleLabel}
+              </span>
+            ) : null}
+            {vipPrefOn || vipActive ? (
+              <span className="bg-[color:var(--steel)] px-2 py-0.5 text-[10px] font-bold tracking-wide text-[color:var(--bone)]">
+                {t("prestigeVipBadge")}
+              </span>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => {
+                unlockGameAudio();
+                playGameSfx("uiSoft");
+                setHowToOpen(true);
+              }}
+              className="btn-steel min-h-9 shrink-0 px-3 text-[12px] font-bold text-[color:var(--ink)]"
+            >
+              {t("snatchHowToOpen")}
+            </button>
+          </div>
         </div>
-        <p className="mt-1 truncate font-prestige text-[13px] text-[color:var(--ink)]">
-          {t("snatchHeadline")}
-        </p>
         {loopStats.winStreak >= 1 ? (
           <p className="mt-1 text-[12px] font-semibold text-[color:var(--accent)]">
             {t("loopDailyStreakHint", { n: loopStats.winStreak })}
           </p>
-        ) : loopStats.lastOutcome === "lose" ? (
+        ) : loopStats.lastOutcome === "lose" && loopStats.lastOppName ? (
           <p className="mt-1 text-[12px] font-semibold text-[color:var(--danger)]">
-            {t("loopDailyRevengeHint")}
-            {loopStats.lastOppName ? ` · ${loopStats.lastOppName}` : ""}
+            {t("loopDailyRevengeHint")} · {loopStats.lastOppName}
           </p>
         ) : snatchMatchesPlayed(loopStats) === 0 ? (
           <p className="mt-1 text-[12px] font-semibold text-[color:var(--ink)]/75">
             {t("loopDailyHint")}
           </p>
-        ) : null}
-        {loopStats.lastOppName && loopStats.lastOutcome ? (
+        ) : loopStats.lastOppName && loopStats.lastOutcome === "win" ? (
           <p className="mt-1 text-[12px] font-semibold text-[color:var(--ink)]/80">
-            {loopStats.lastOutcome === "win"
-              ? t("hitLobbyHeatWin", { opp: loopStats.lastOppName })
-              : loopStats.lastOutcome === "lose"
-                ? t("hitLobbyHeatLose", { opp: loopStats.lastOppName })
-                : t("hitLobbyHeatDraw", { opp: loopStats.lastOppName })}
+            {t("hitLobbyHeatWin", { opp: loopStats.lastOppName })}
           </p>
         ) : null}
-        <div className="mt-1.5 flex items-center gap-2">
-          <p className="min-w-0 flex-1 truncate text-[12px] text-[color:var(--fog)]">
-            {t("snatchLead")}
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              unlockGameAudio();
-              playGameSfx("uiSoft");
-              setHowToOpen(true);
-            }}
-            className="btn-steel min-h-11 shrink-0 px-3 text-[12px] font-bold text-[color:var(--ink)]"
-          >
-            {t("snatchHowToOpen")}
-          </button>
-        </div>
       </header>
 
       <section className="stake-mark relative shrink-0 overflow-hidden px-3.5 py-3">

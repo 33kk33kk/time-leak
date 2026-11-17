@@ -56,3 +56,12 @@ export const springSoft = {
 };
 
 export const easeOut = { duration: 0.45, ease: [0.22, 1, 0.36, 1] as const };
+
+export function prefersReducedMotion(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  } catch {
+    return false;
+  }
+}

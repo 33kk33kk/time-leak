@@ -11,6 +11,7 @@ import {
 import { BANK_START } from "@/lib/timeSnatchRules";
 import {
   pickHighlightRound,
+  shareBestCard,
   sharePlainText,
   type BestSnatchEntry,
   type BestSnatchRound,
@@ -167,6 +168,20 @@ export function BestSnatchReplay({ entry, onClose }: BestSnatchReplayProps) {
     const result = await sharePlainText(text);
     setShareFlash(
       result === "fail" ? t("bestReplayShareFail") : t("bestReplayShared")
+    );
+  }
+
+  async function onShareCard() {
+    unlockGameAudio();
+    const result = await shareBestCard({
+      you: entry.youName,
+      opp: entry.oppName,
+      score: `${entry.winsYou}–${entry.winsOpp}`,
+      outcome: outcomeLabel,
+      stake: formatDurationSeconds(entry.stakeT, locale),
+    });
+    setShareFlash(
+      result === "fail" ? t("bestReplayShareFail") : t("bestShareCardSaved")
     );
   }
 
@@ -452,13 +467,22 @@ export function BestSnatchReplay({ entry, onClose }: BestSnatchReplayProps) {
             {t("bestReplayNext")}
           </button>
         </div>
-        <button
-          type="button"
-          onClick={() => void onShare()}
-          className="btn-steel mt-2 min-h-11 w-full text-[13px] font-semibold"
-        >
-          {t("bestReplayShare")}
-        </button>
+        <div className="mt-2 grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => void onShare()}
+            className="btn-steel min-h-11 text-[13px] font-semibold"
+          >
+            {t("bestReplayShare")}
+          </button>
+          <button
+            type="button"
+            onClick={() => void onShareCard()}
+            className="btn-primary min-h-11 text-[13px] font-semibold"
+          >
+            {t("bestShareCard")}
+          </button>
+        </div>
         {shareFlash ? (
           <p className="mt-1 text-center text-[12px] font-semibold text-[color:var(--gain)]">
             {shareFlash}

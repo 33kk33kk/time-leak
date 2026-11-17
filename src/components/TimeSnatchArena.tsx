@@ -22,7 +22,7 @@ import {
 } from "@/lib/timeSnatchRules";
 import { formatDurationSeconds } from "@/lib/formatDuration";
 import { lossInsuranceRefundT } from "@/lib/inventory";
-import { springSoft, stampIn } from "@/lib/motion";
+import { prefersReducedMotion, springSoft, stampIn } from "@/lib/motion";
 import { playSnatchSfx, unlockSnatchSfx } from "@/lib/snatchSfx";
 import {
   clearMatchRoundTape,
@@ -442,6 +442,9 @@ export function TimeSnatchArena({
     async (payload: RevealPayload) => {
       if (cinemaLock.current) return;
       cinemaLock.current = true;
+      const skipCinema = prefersReducedMotion();
+      const wait = (ms: number) => (skipCinema ? Promise.resolve() : sleep(ms));
+      const rumble = (n: number) => (skipCinema ? Promise.resolve() : shake(n));
       setReveal(payload);
       setDisplayYou(null);
       setOppOnes(null);
@@ -451,34 +454,34 @@ export function TimeSnatchArena({
 
       setPhase("locking");
       playSnatchSfx("lock");
-      await shake(4);
-      await sleep(160);
+      await rumble(4);
+      await wait(160);
 
       setPhase("suspense");
       for (let i = 0; i < 7; i++) {
         setSuspenseTick(i);
         playSnatchSfx(i % 2 === 0 ? "heartbeat" : "tick");
-        await sleep(150 + i * 28);
+        await wait(150 + i * 28);
       }
 
       setPhase("blackout");
       playSnatchSfx("whoosh");
-      await sleep(210);
+      await wait(210);
 
       setPhase("reveal");
       playSnatchSfx("slam");
-      await shake(8);
-      await sleep(240);
+      await rumble(8);
+      await wait(240);
 
       setPhase("slam");
-      await sleep(180);
+      await wait(180);
       setDisplayYou(seat === "a" ? payload.commitA : payload.commitB);
       playSnatchSfx("slam");
-      await shake(10);
+      await rumble(10);
       // Hold after your digits — halved empty wait; tens ため below stays.
-      await sleep(460);
+      await wait(460);
       playSnatchSfx("heartbeat");
-      await sleep(210);
+      await wait(210);
       const oppCommit =
         seat === "a" ? payload.commitB : payload.commitA;
       const ones = ((Math.floor(oppCommit) % 10) + 10) % 10;
@@ -486,19 +489,19 @@ export function TimeSnatchArena({
       // Ones first; tens gets a heavier ため (pause + heartbeat) before landing.
       setOppOnes(ones);
       playSnatchSfx("tick");
-      await shake(6);
+      await rumble(6);
       // Was a single 1100ms hold → now 1450 + heartbeat + 700 = 2150ms ため.
-      await sleep(1450);
+      await wait(1450);
       playSnatchSfx("heartbeat");
-      await sleep(700);
+      await wait(700);
       setOppTens(tens);
       playSnatchSfx("slam");
-      await shake(12);
-      await sleep(720);
+      await rumble(12);
+      await wait(720);
 
       setPhase("compare");
       playSnatchSfx("compare");
-      await sleep(780);
+      await wait(780);
 
       setPhase("verdict");
       setMatch(payload.after);
@@ -508,7 +511,7 @@ export function TimeSnatchArena({
       if (payload.result !== "tie") {
         setLifeHitSide(youWinRound ? "opp" : "you");
         setHandWinSide(youWinRound ? "you" : "opp");
-        await shake(youWinRound ? 14 : 18);
+        await rumble(youWinRound ? 14 : 18);
       } else {
         setHandWinSide(null);
       }
@@ -548,7 +551,7 @@ export function TimeSnatchArena({
       if (payload.result === "tie") playSnatchSfx("tie");
       else if (youWinRound) playSnatchSfx("winRound");
       else playSnatchSfx("loseRound");
-      await sleep(1180);
+      await wait(1180);
       setLifeHitSide(null);
       setHandWinSide(null);
 

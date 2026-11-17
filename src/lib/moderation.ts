@@ -120,3 +120,7 @@ export function submitReport(
   }
   return entry;
 }
+
+export function listReports(): ReportEntry[] {
+  return readReports();
+}

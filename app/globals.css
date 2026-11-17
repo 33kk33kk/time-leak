@@ -549,3 +549,40 @@ html[data-splash-morph="1"] [data-brand-landing] {
 [data-scene="snatch"] .eyebrow {
   color: var(--fog);
 }
+
+.tl-skel {
+  border-radius: var(--radius-sm);
+  background: linear-gradient(
+    90deg,
+    rgba(232, 243, 236, 0.06),
+    rgba(232, 243, 236, 0.14),
+    rgba(232, 243, 236, 0.06)
+  );
+  background-size: 200% 100%;
+  animation: tl-skel 1.2s ease-in-out infinite;
+}
+
+@keyframes tl-skel {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .tl-skel {
+    animation: none;
+    background: rgba(232, 243, 236, 0.08);
+  }
+}

@@ -7,6 +7,8 @@ import {
   BEST_SNATCH_MAX,
   listBestSnatch,
   setBestSnatchPublic,
+  shareBestCard,
+  verifyBestTape,
   type BestSnatchEntry,
 } from "@/lib/bestSnatch";
 import dynamic from "next/dynamic";
@@ -26,6 +28,7 @@ export type BestSnatchPanelProps = {
 export function BestSnatchPanel({ entries, onChange }: BestSnatchPanelProps) {
   const { t, locale } = useI18n();
   const [replay, setReplay] = useState<BestSnatchEntry | null>(null);
+  const [cardFlash, setCardFlash] = useState<string | null>(null);
 
   useEffect(() => {
     const onReset = (e: Event) => {
@@ -96,8 +99,11 @@ export function BestSnatchPanel({ entries, onChange }: BestSnatchPanelProps) {
                 {e.rounds.length > 0
                   ? ` · ${e.rounds.length}${t("bestReplayRoundsShort")}`
                   : ` · ${t("bestReplayEmptyTape")}`}
+                {" · "}
+                {verifyBestTape(e) ? t("tapeOk") : t("tapeBad")}
               </p>
               </button>
+              <div className="mt-1 flex items-center gap-3 px-1">
               <button
                 type="button"
                 onClick={(ev) => {
@@ -105,16 +111,52 @@ export function BestSnatchPanel({ entries, onChange }: BestSnatchPanelProps) {
                   setBestSnatchPublic(e.id, !e.isPublic);
                   onChange();
                 }}
-                className="mt-1 px-1 text-[11px] font-semibold text-[color:var(--ink)] underline-offset-2 hover:underline"
+                className="text-[11px] font-semibold text-[color:var(--ink)] underline-offset-2 hover:underline"
               >
                 {e.isPublic
                   ? t("homeBestSnatchPublic")
                   : t("homeBestSnatchPrivate")}
               </button>
+              <button
+                type="button"
+                onClick={(ev) => {
+                  ev.stopPropagation();
+                  const outcome =
+                    e.outcome === "win"
+                      ? t("snatchVictory")
+                      : e.outcome === "lose"
+                        ? t("snatchDefeat")
+                        : t("snatchDrawTitle");
+                  void shareBestCard({
+                    you: e.youName,
+                    opp: e.oppName,
+                    score: `${e.winsYou}–${e.winsOpp}`,
+                    outcome,
+                    stake: formatDurationSeconds(e.stakeT, locale),
+                  }).then((r) => {
+                    setCardFlash(
+                      r === "fail"
+                        ? t("bestReplayShareFail")
+                        : t("bestShareCardSaved")
+                    );
+                    window.setTimeout(() => setCardFlash(null), 2200);
+                  });
+                }}
+                className="text-[11px] font-semibold text-[color:var(--accent)] underline-offset-2 hover:underline"
+              >
+                {t("bestShareCard")}
+              </button>
+              </div>
             </li>
           ))}
         </ul>
       )}
+
+      {cardFlash ? (
+        <p className="mt-1.5 text-center text-[12px] font-semibold text-[color:var(--gain)]">
+          {cardFlash}
+        </p>
+      ) : null}
 
       {replay ? (
         <BestSnatchReplay entry={replay} onClose={() => setReplay(null)} />

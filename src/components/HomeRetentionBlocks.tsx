@@ -15,6 +15,7 @@ import {
   type IdleDividendState,
 } from "@/lib/idleDividends";
 import { playMockRewardedAd } from "@/lib/mockRewardedAd";
+import { takeComebackMail } from "@/lib/mockOps";
 import {
   emptyActiveBuffs,
   readActiveBuffs,
@@ -121,6 +122,7 @@ export function HomeRetentionBlocks({
     didColdIdleOffer = true;
     const before = readIdleDividendState();
     const gap = Date.now() - before.lastOnlineAtMs;
+    takeComebackMail(gap);
     const accrued = touchOnlinePresence(hourlyIncomeT);
     setIdle(accrued);
     if (gap >= COLD_RETURN_GAP_MS && accrued.accruedT >= 1) {

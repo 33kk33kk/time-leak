@@ -174,7 +174,6 @@ export function TerritoryPanel({
     ? state.hexes[selectedId] ?? null
     : null;
   const ranking = useMemo(() => areaRanking(state), [state, tick]);
-  const seasonLeader = ranking.find((row) => row.area > 0) ?? null;
   const hasLand = myFid ? factionHasFoothold(state, myFid) : false;
   const nextHexId = !myFid
     ? null
@@ -189,13 +188,6 @@ export function TerritoryPanel({
       : firstActionHexId(state, playerId, "raid")
         ? "loopNextRaid"
         : "loopNextExpand";
-  const seasonStoryKey: MessageKey = !myFid
-    ? "hitSeasonStoryJoin"
-    : !hasLand
-      ? "hitSeasonStoryFoothold"
-      : seasonLeader && myFid && seasonLeader.factionId === myFid
-        ? "hitSeasonStoryLead"
-        : "hitSeasonStoryHold";
 
   useEffect(() => {
     if (!active) return;
@@ -433,28 +425,22 @@ export function TerritoryPanel({
                 {t("loopNextJoin")}
               </button>
             </div>
-          ) : null}
-          <div className="flex shrink-0 items-center gap-2 px-0.5 pb-2">
-            <p className="min-w-0 flex-1 truncate text-[12px] font-semibold text-[color:var(--ink)]/80">
-              {t(seasonStoryKey)}
-            </p>
-            <button
-              type="button"
-              data-testid="territory-season-next"
-              className="btn-primary min-h-9 shrink-0 px-3 text-[12px]"
-              onClick={() => {
-                unlockGameAudio();
-                playGameSfx("tabSwitch");
-                if (!myFid) {
-                  setView("faction");
-                  return;
-                }
-                if (nextHexId) setSelectedId(nextHexId);
-              }}
-            >
-              {t(nextActionKey)}
-            </button>
-          </div>
+          ) : (
+            <div className="flex shrink-0 items-center justify-end px-0.5 pb-2">
+              <button
+                type="button"
+                data-testid="territory-season-next"
+                className="btn-primary min-h-9 shrink-0 px-3 text-[12px]"
+                onClick={() => {
+                  unlockGameAudio();
+                  playGameSfx("tabSwitch");
+                  if (nextHexId) setSelectedId(nextHexId);
+                }}
+              >
+                {t(nextActionKey)}
+              </button>
+            </div>
+          )}
           <div className="relative min-h-0 flex-1">
             {active ? (
               <HexMap

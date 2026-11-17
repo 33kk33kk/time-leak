@@ -10,6 +10,9 @@ import {
 import { haptic, readConsent, writeConsent } from "@/lib/haptics";
 import { sendHqReport } from "@/lib/hqReport";
 import { listMuted, unmutePlayer, MOD_EVENT } from "@/lib/moderation";
+import { MOCK_OPS_EVENT, unreadMailCount } from "@/lib/mockOps";
+import { SettingsOpsBlock } from "@/components/SettingsOpsBlock";
+import { MoreOpsPanel } from "@/components/MoreOpsPanel";
 
 export function SettingsReleaseBlock() {
   const { t } = useI18n();
@@ -19,12 +22,20 @@ export function SettingsReleaseBlock() {
   const [hqBody, setHqBody] = useState("");
   const [hqBusy, setHqBusy] = useState(false);
   const [mutes, setMutes] = useState(listMuted());
+  const [socialOpen, setSocialOpen] = useState(false);
+  const [unread, setUnread] = useState(0);
 
   useEffect(() => {
     setHapticsOn(readConsent().haptics);
     const sync = () => setMutes(listMuted());
+    const syncMail = () => setUnread(unreadMailCount());
+    syncMail();
     window.addEventListener(MOD_EVENT, sync);
-    return () => window.removeEventListener(MOD_EVENT, sync);
+    window.addEventListener(MOCK_OPS_EVENT, syncMail);
+    return () => {
+      window.removeEventListener(MOD_EVENT, sync);
+      window.removeEventListener(MOCK_OPS_EVENT, syncMail);
+    };
   }, []);
 
   function note(msg: string) {
@@ -173,6 +184,34 @@ export function SettingsReleaseBlock() {
             ))}
           </ul>
         )}
+      </div>
+
+      <SettingsOpsBlock />
+
+      <div className="tl-card overflow-hidden">
+        <button
+          type="button"
+          aria-expanded={socialOpen}
+          onClick={() => setSocialOpen((v) => !v)}
+          className="flex min-h-11 w-full items-center justify-between gap-2 px-3 py-2.5 text-left"
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="eyebrow">{t("opsSocialTitle")}</span>
+            {unread > 0 ? (
+              <span className="rounded-[var(--radius-sm)] bg-[color:var(--accent)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#052010]">
+                {unread}
+              </span>
+            ) : null}
+          </span>
+          <span className="text-[12px] font-semibold text-[color:var(--accent)]">
+            {socialOpen ? t("hitMoreHide") : t("hitMoreOpen")}
+          </span>
+        </button>
+        {socialOpen ? (
+          <div className="border-t border-[color:var(--line)] px-3 py-3">
+            <MoreOpsPanel />
+          </div>
+        ) : null}
       </div>
 
       {flash ? (

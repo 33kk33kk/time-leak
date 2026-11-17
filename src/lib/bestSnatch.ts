@@ -39,6 +39,8 @@ export type BestSnatchEntry = {
   baseVictory?: number;
   bankBonus?: number;
   isPublic: boolean;
+  /** FNV-1a of rounds — local anti-tamper check. */
+  tapeHash?: string;
 };
 
 const RIVAL_POOL = [
@@ -154,6 +156,7 @@ function normalizeEntry(raw: unknown): BestSnatchEntry | null {
         ? Math.max(0, Math.floor(o.bankBonus))
         : undefined,
     isPublic: Boolean(o.isPublic),
+    tapeHash: typeof o.tapeHash === "string" ? o.tapeHash : undefined,
   };
 }
 
@@ -228,6 +231,7 @@ export function saveBestSnatch(
     rounds: entry.rounds ?? [],
     youName: (entry.youName || "自分").trim().slice(0, 16),
     oppName: (entry.oppName || rivalDisplayName(entry.id ?? "x")).trim().slice(0, 16),
+    tapeHash: entry.tapeHash ?? tapeHash(entry.rounds ?? []),
   };
   let existing = readAll().filter((e) => e.id !== full.id);
   if (existing.length >= BEST_SNATCH_MAX) {
@@ -316,6 +320,88 @@ export type ShareableMatch = {
   stakeT: number;
   rounds: BestSnatchRound[];
 };
+
+export function tapeHash(rounds: BestSnatchRound[]): string {
+  const s = JSON.stringify(rounds);
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16);
+}
+
+export function verifyBestTape(entry: BestSnatchEntry): boolean {
+  if (!entry.tapeHash) return true;
+  return tapeHash(entry.rounds) === entry.tapeHash;
+}
+
+/** PNG share card (not video). Downloads when Web Share files are unavailable. */
+export async function shareBestCard(args: {
+  you: string;
+  opp: string;
+  score: string;
+  outcome: string;
+  stake: string;
+}): Promise<"shared" | "saved" | "fail"> {
+  if (typeof document === "undefined") return "fail";
+  const canvas = document.createElement("canvas");
+  canvas.width = 720;
+  canvas.height = 900;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return "fail";
+  ctx.fillStyle = "#07090b";
+  ctx.fillRect(0, 0, 720, 900);
+  ctx.fillStyle = "#3ee08a";
+  ctx.fillRect(0, 0, 720, 8);
+  ctx.fillStyle = "#3ee08a";
+  ctx.font = "700 28px sans-serif";
+  ctx.fillText("TIME SNATCH", 48, 80);
+  ctx.fillStyle = "#e8f3ec";
+  ctx.font = "700 42px sans-serif";
+  ctx.fillText(`${args.you}  vs  ${args.opp}`, 48, 160);
+  ctx.font = "600 64px sans-serif";
+  ctx.fillStyle = "#3ee08a";
+  ctx.fillText(args.score, 48, 260);
+  ctx.fillStyle = "#e8f3ec";
+  ctx.font = "600 28px sans-serif";
+  ctx.fillText(args.outcome, 48, 330);
+  ctx.font = "500 22px sans-serif";
+  ctx.fillStyle = "#c5d6cc";
+  ctx.fillText(args.stake, 48, 380);
+  ctx.fillStyle = "#148a4a";
+  ctx.font = "600 16px sans-serif";
+  ctx.fillText("TIME LEAK · local card", 48, 860);
+
+  const blob: Blob | null = await new Promise((res) =>
+    canvas.toBlob((b) => res(b), "image/png")
+  );
+  if (!blob) return "fail";
+  const file = new File([blob], "time-snatch-card.png", { type: "image/png" });
+  try {
+    const nav = navigator as Navigator & {
+      canShare?: (d: { files: File[] }) => boolean;
+      share?: (d: { files: File[]; title: string }) => Promise<void>;
+    };
+    if (nav.canShare?.({ files: [file] }) && nav.share) {
+      await nav.share({ files: [file], title: "TIME SNATCH" });
+      return "shared";
+    }
+  } catch {
+    /* fall through */
+  }
+  try {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "time-snatch-card.png";
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+    return "saved";
+  } catch {
+    return "fail";
+  }
+}
 
 export async function sharePlainText(
   text: string,
