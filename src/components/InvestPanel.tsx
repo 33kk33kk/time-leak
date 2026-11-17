@@ -45,7 +45,6 @@ import { assetMessageKey } from "@/lib/i18n/messages";
 import { disarmCrashSnapshot, saveCrashSnapshot } from "@/lib/crashGuard";
 import {
   ASSET_FLAVOR,
-  GENRE_ACCENT,
   estimateDividendT,
   INVEST_CHANGE_WINDOW_POINTS,
   seriesChangeRate,
@@ -1018,7 +1017,6 @@ export function InvestPanel({
               >
                 {tabs.map((tab) => {
                   const active = genre === tab.id;
-                  const accent = GENRE_ACCENT[tab.id];
                   return (
                     <button
                       key={tab.id}
@@ -1028,11 +1026,6 @@ export function InvestPanel({
                       data-active={active ? "1" : "0"}
                       onClick={() => setGenre(tab.id)}
                       className="tl-seg-item"
-                      style={
-                        active
-                          ? { color: accent.accent }
-                          : { color: "var(--ink)" }
-                      }
                     >
                       {tab.label}
                     </button>

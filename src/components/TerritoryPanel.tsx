@@ -383,7 +383,11 @@ export function TerritoryPanel({
         </p>
       </div>
 
-      <div className="tl-seg grid-cols-3 shrink-0">
+      <div
+        className="tl-seg grid-cols-3 shrink-0"
+        role="tablist"
+        aria-label={t("territoryTitle")}
+      >
         {(
           [
             ["map", "territoryTabMap"],
@@ -394,6 +398,8 @@ export function TerritoryPanel({
           <button
             key={id}
             type="button"
+            role="tab"
+            aria-selected={view === id}
             data-active={view === id ? "1" : "0"}
             onClick={() => {
               unlockGameAudio();
