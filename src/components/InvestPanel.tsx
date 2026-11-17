@@ -70,6 +70,7 @@ import {
   type InvestGenre,
 } from "@/lib/playerStats";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
+import { applyQuestLife, markDailyQuest } from "@/lib/dailyQuests";
 import {
   FUTURE_EYE_TIP_Z,
   applyFutureEyeLifePenalty,
@@ -216,6 +217,11 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
       document.removeEventListener("visibilitychange", sync);
     };
   }, []);
+
+  useEffect(() => {
+    if (!active) return;
+    applyQuestLife(markDailyQuest("invest"), life.adjustLifeSeconds);
+  }, [active, life.adjustLifeSeconds]);
 
   // Sync 未来の目 tip + 時を削る契約 countdown while Invest is active.
   useEffect(() => {

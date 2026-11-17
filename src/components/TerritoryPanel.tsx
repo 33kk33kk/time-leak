@@ -43,6 +43,7 @@ import {
   takeJoinPrompt,
 } from "@/lib/playLoop";
 import { markOnboardStep } from "@/lib/hitGame";
+import { applyQuestLife, markDailyQuest } from "@/lib/dailyQuests";
 import { wipeLocalTimeLeakData } from "@/lib/wipeLocalData";
 
 export type TerritoryPanelProps = {
@@ -129,6 +130,7 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
   useEffect(() => {
     if (!active) return;
     markOnboardStep("territory");
+    applyQuestLife(markDailyQuest("territory"), life.adjustLifeSeconds);
     maybeAdvanceSeason();
     const paid = collectIncome(getTerritoryPlayerId());
     if (paid > 0) {

@@ -32,6 +32,7 @@ import {
   snatchHabitCtaKey,
   snatchMatchesPlayed,
 } from "@/lib/playLoop";
+import { applyQuestLife, markDailyQuest } from "@/lib/dailyQuests";
 import {
   VIP_ENTRY_FEE_T,
   addWastedT,
@@ -886,6 +887,10 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
         locale === "en" ? "en" : "ja"
       );
       recordSnatchOutcome(outcome, netDelta, { oppName });
+      applyQuestLife(
+        markDailyQuest("snatch"),
+        lifeRef.current.adjustLifeSeconds
+      );
       grantPlayFlex("challenger");
       if (outcome === "win") grantPlayFlex("firstWin");
       if (outcome === "win" && chipDelta > 0) {

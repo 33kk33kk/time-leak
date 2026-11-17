@@ -11,6 +11,7 @@ import { SceneAtmosphere } from "@/components/SceneAtmosphere";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
 import { emitTabReset, tabFromHref } from "@/lib/tabReset";
 import { useBgmOptional } from "@/components/BgmProvider";
+import { FirstRunTutorial } from "@/components/FirstRunTutorial";
 
 export function AppChrome({ children: _children }: { children: React.ReactNode }) {
   const { t } = useI18n();
@@ -120,6 +121,7 @@ export function AppChrome({ children: _children }: { children: React.ReactNode }
         </div>
       </nav>
 
+      <FirstRunTutorial />
       <DeathOverlay />
     </div>
   );

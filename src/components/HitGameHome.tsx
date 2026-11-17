@@ -8,25 +8,51 @@ import {
   pickHighlightRound,
   sharePlainText,
 } from "@/lib/bestSnatch";
+import { lastSevenDayKeys, readDailyStamps, recordDailyStamp } from "@/lib/hitGame";
 import {
-  dismissOnboard,
-  lastSevenDayKeys,
-  markOnboardStep,
-  onboardComplete,
-  readDailyStamps,
-  readOnboard,
-  recordDailyStamp,
-  type OnboardState,
-} from "@/lib/hitGame";
+  DAILY_QUESTS_EVENT,
+  DAILY_QUEST_BONUS,
+  DAILY_QUEST_REWARDS,
+  applyQuestLife,
+  dailyQuestDoneCount,
+  readDailyQuests,
+  syncSnatchDailyQuest,
+  type DailyQuestReward,
+  type DailyQuestState,
+} from "@/lib/dailyQuests";
+import { useLife } from "@/components/LifeProvider";
+import type { InventoryItemId } from "@/lib/inventory";
+import type { Locale, MessageKey } from "@/lib/i18n/messages";
 import { formatDurationSeconds } from "@/lib/formatDuration";
-import {
-  isFirstSession,
-  snatchPlayedToday,
-  type PlayFlexState,
-} from "@/lib/playLoop";
+import { snatchPlayedToday, type PlayFlexState } from "@/lib/playLoop";
 import type { SnatchStats } from "@/lib/playerStats";
 import { emitTabReset } from "@/lib/tabReset";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
+
+const ITEM_NAME: Record<InventoryItemId, MessageKey> = {
+  loss_insurance_30: "itemLossInsurance",
+  abyss_stake_90: "itemAbyssStake",
+  dividend_cap_extend: "itemCapExtend",
+  dividend_boost: "itemDivBoost",
+  future_eye: "itemFutureEye",
+  time_pact: "itemTimePact",
+};
+
+function rewardLabel(
+  t: (key: MessageKey, vars?: Record<string, string | number>) => string,
+  locale: Locale,
+  reward: DailyQuestReward
+): string {
+  if (reward.kind === "life") {
+    return t("questRewardLife", {
+      amount: formatDurationSeconds(reward.seconds, locale, { signed: true }),
+    });
+  }
+  return t("questRewardItem", {
+    item: t(ITEM_NAME[reward.itemId]),
+    amount: reward.amount,
+  });
+}
 
 export type HitGameHomeProps = {
   snatch: SnatchStats;
@@ -42,31 +68,33 @@ export function HitGameHome({
   children,
 }: HitGameHomeProps) {
   const { t, locale } = useI18n();
+  const life = useLife();
   const [open, setOpen] = useState(false);
-  const [onboard, setOnboard] = useState<OnboardState>({
-    dismissed: true,
-    life: false,
-    territory: false,
-  });
   const [stamps, setStamps] = useState<string[]>([]);
-  const [lifeOpen, setLifeOpen] = useState(false);
   const [shareFlash, setShareFlash] = useState<string | null>(null);
+  const [quests, setQuests] = useState<DailyQuestState>(() =>
+    readDailyQuests()
+  );
 
   useEffect(() => {
-    setOnboard(readOnboard());
     if (snatchPlayedToday(snatch)) {
       setStamps(recordDailyStamp());
     } else {
       setStamps(readDailyStamps());
     }
-  }, [snatch]);
+    const reward = syncSnatchDailyQuest(snatch);
+    applyQuestLife(reward, life.adjustLifeSeconds);
+    setQuests(readDailyQuests());
+  }, [snatch, life.adjustLifeSeconds]);
 
-  const snatchDone = snatch.wins + snatch.losses + snatch.draws > 0;
-  const showOnboard =
-    isFirstSession() &&
-    !onboard.dismissed &&
-    !onboardComplete(onboard, snatch);
+  useEffect(() => {
+    const sync = () => setQuests(readDailyQuests());
+    window.addEventListener(DAILY_QUESTS_EVENT, sync);
+    return () => window.removeEventListener(DAILY_QUESTS_EVENT, sync);
+  }, []);
+
   const week = lastSevenDayKeys();
+  const questDone = dailyQuestDoneCount(quests);
   const best = open ? listBestSnatch()[0] ?? null : null;
 
   const flexSlots = useMemo(
@@ -138,8 +166,13 @@ export function HitGameHome({
         }}
         className="flex min-h-11 w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left"
       >
-        <span className="text-[13px] font-semibold text-[color:var(--ink)]">
-          {t("hitMore")}
+        <span className="min-w-0">
+          <span className="block text-[13px] font-semibold text-[color:var(--ink)]">
+            {t("hitMore")}
+          </span>
+          <span className="mt-0.5 block text-[11px] font-semibold text-[color:var(--ink)]/60">
+            {t("questTitle")} {t("questProgress", { n: questDone, total: 3 })}
+          </span>
         </span>
         <span className="text-[12px] font-semibold text-[color:var(--accent)]">
           {open ? t("hitMoreHide") : t("hitMoreOpen")}
@@ -148,116 +181,115 @@ export function HitGameHome({
 
       {open ? (
         <div className="space-y-3 border-t border-[color:var(--line)] px-3.5 py-3">
-          {showOnboard ? (
-            <div>
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="eyebrow text-[color:var(--accent)]">
-                    {t("hitOnboardTitle")}
-                  </p>
-                  <p className="mt-1 text-[13px] font-semibold text-[color:var(--ink)]">
-                    {t("hitOnboardLead")}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setOnboard(dismissOnboard())}
-                  className="shrink-0 text-[11px] font-semibold text-[color:var(--ink)]/70 underline-offset-2 hover:underline"
-                >
-                  {t("hitOnboardSkip")}
-                </button>
-              </div>
-              <ul className="mt-2 space-y-1.5">
-                {(
-                  [
-                    {
-                      id: "snatch" as const,
-                      done: snatchDone,
-                      title: t("hitOnboardSnatch"),
-                      hint: t("hitOnboardSnatchHint"),
-                      href: "/snatch",
-                      tab: "snatch" as const,
-                    },
-                    {
-                      id: "territory" as const,
-                      done: onboard.territory,
-                      title: t("hitOnboardMap"),
-                      hint: t("hitOnboardMapHint"),
-                      href: "/territory",
-                      tab: "territory" as const,
-                    },
-                    {
-                      id: "life" as const,
-                      done: onboard.life,
-                      title: t("hitOnboardLife"),
-                      hint: t("hitOnboardLifeHint"),
-                      href: null,
-                      tab: null,
-                    },
-                  ] as const
-                ).map((step) => (
+          <div data-daily-quests>
+            <p className="eyebrow text-[color:var(--accent)]">
+              {t("questTitle")}
+            </p>
+            <p className="mt-1 text-[13px] font-semibold text-[color:var(--ink)]">
+              {t("questLead")}
+            </p>
+            <ul className="mt-2 space-y-1.5">
+              {(
+                [
+                  {
+                    id: "snatch" as const,
+                    title: t("questSnatch"),
+                    hint: t("questSnatchHint"),
+                    href: "/snatch",
+                    tab: "snatch" as const,
+                  },
+                  {
+                    id: "invest" as const,
+                    title: t("questInvest"),
+                    hint: t("questInvestHint"),
+                    href: "/invest",
+                    tab: "invest" as const,
+                  },
+                  {
+                    id: "territory" as const,
+                    title: t("questTerritory"),
+                    hint: t("questTerritoryHint"),
+                    href: "/territory",
+                    tab: "territory" as const,
+                  },
+                ] as const
+              ).map((row) => {
+                const done = quests.done[row.id];
+                return (
                   <li
-                    key={step.id}
+                    key={row.id}
                     className="flex items-center gap-2 bg-[color:var(--bg-1)] px-2.5 py-2"
                   >
                     <span
                       className={`shrink-0 font-mono text-[12px] font-bold ${
-                        step.done
+                        done
                           ? "text-[color:var(--gain)]"
                           : "text-[color:var(--haze)]"
                       }`}
                     >
-                      {step.done ? "●" : "○"}
+                      {done ? "●" : "○"}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-[13px] font-semibold text-[color:var(--ink)]">
-                        {step.title}
+                        {row.title}
                       </span>
                       <span className="block text-[11px] text-[color:var(--ink)]/70">
-                        {step.hint}
+                        {row.hint}
+                      </span>
+                      <span className="mt-0.5 block text-[10px] font-semibold text-[color:var(--accent)]">
+                        {rewardLabel(t, locale, DAILY_QUEST_REWARDS[row.id])}
                       </span>
                     </span>
-                    {step.done ? (
+                    {done ? (
                       <span className="shrink-0 text-[11px] font-semibold text-[color:var(--gain)]">
-                        {t("hitOnboardDone")}
+                        {t("questDone")}
                       </span>
-                    ) : step.href && step.tab ? (
+                    ) : (
                       <Link
-                        href={step.href}
+                        href={row.href}
                         prefetch={false}
                         onClick={() => {
                           unlockGameAudio();
                           playGameSfx("tabSwitch");
-                          emitTabReset(step.tab);
+                          emitTabReset(row.tab);
                         }}
                         className="btn-primary shrink-0 min-h-10 px-3 text-[12px]"
                       >
-                        {t("hitOnboardGo")}
+                        {t("questGo")}
                       </Link>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          unlockGameAudio();
-                          playGameSfx("uiSoft");
-                          setLifeOpen(true);
-                          setOnboard(markOnboardStep("life"));
-                        }}
-                        className="btn-primary shrink-0 min-h-10 px-3 text-[12px]"
-                      >
-                        {t("hitOnboardGo")}
-                      </button>
                     )}
                   </li>
-                ))}
-              </ul>
-              {lifeOpen ? (
-                <p className="mt-2 text-[12px] leading-relaxed text-[color:var(--ink)]/80">
-                  {t("hitResourceLife")}
-                </p>
-              ) : null}
-            </div>
-          ) : null}
+                );
+              })}
+              <li className="flex items-center gap-2 bg-[color:var(--bg-1)] px-2.5 py-2">
+                <span
+                  className={`shrink-0 font-mono text-[12px] font-bold ${
+                    quests.bonusClaimed
+                      ? "text-[color:var(--gain)]"
+                      : "text-[color:var(--haze)]"
+                  }`}
+                >
+                  {quests.bonusClaimed ? "●" : "○"}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[13px] font-semibold text-[color:var(--ink)]">
+                    {t("questBonus")}
+                  </span>
+                  <span className="block text-[11px] text-[color:var(--ink)]/70">
+                    {t("questBonusHint")}
+                  </span>
+                  <span className="mt-0.5 block text-[10px] font-semibold text-[color:var(--accent)]">
+                    {rewardLabel(t, locale, DAILY_QUEST_BONUS)}
+                  </span>
+                </span>
+                {quests.bonusClaimed ? (
+                  <span className="shrink-0 text-[11px] font-semibold text-[color:var(--gain)]">
+                    {t("questDone")}
+                  </span>
+                ) : null}
+              </li>
+            </ul>
+          </div>
 
           <div>
             <p className="eyebrow text-[color:var(--accent)]">

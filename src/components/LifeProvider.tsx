@@ -65,9 +65,44 @@ type LifeContextValue = {
    * LifeChip should use `useLifeDisplayMs()` for tenths without thrashing trees.
    */
   displayMs: number;
+  /** Tutorial (and similar) freeze wall-clock drain without changing remaining. */
+  lifePaused: boolean;
+  pauseLife: () => void;
+  resumeLife: () => void;
 };
 
 const LifeContext = createContext<LifeContextValue | null>(null);
+
+const LIFE_PAUSE_KEY = "time-leak.lifePause.v1";
+
+function readStoredPauseAt(): number | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(LIFE_PAUSE_KEY);
+    if (!raw) return null;
+    const o = JSON.parse(raw) as { at?: number };
+    return typeof o.at === "number" && o.at > 0 ? o.at : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredPauseAt(at: number | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (at == null) window.localStorage.removeItem(LIFE_PAUSE_KEY);
+    else window.localStorage.setItem(LIFE_PAUSE_KEY, JSON.stringify({ at }));
+  } catch {
+    /* */
+  }
+}
+
+/** Shared freeze instant — display clock reads this without React. */
+let pauseAtMs: number | null = null;
+
+function clockNow(): number {
+  return pauseAtMs ?? Date.now();
+}
 
 /** Shared deadline for chip-local ticking without Provider setState. */
 const deadlineStore = {
@@ -101,6 +136,7 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
   const [flash, setFlash] = useState<LifeFlash>(null);
   /** Coarse remaining for tree consumers — 1Hz, not rAF. */
   const [coarseMs, setCoarseMs] = useState(INITIAL_LIFE_SECONDS * 1_000);
+  const [lifePaused, setLifePaused] = useState(false);
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const deadlineRef = useRef(deadlineEpochMs);
   deadlineRef.current = deadlineEpochMs;
@@ -153,7 +189,38 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
     [applyDeadline]
   );
 
+  const pauseLife = useCallback(() => {
+    if (pauseAtMs != null) {
+      setLifePaused(true);
+      return;
+    }
+    pauseAtMs = Date.now();
+    writeStoredPauseAt(pauseAtMs);
+    setLifePaused(true);
+    lastDisplayBucket = -1;
+    emitDisplayMs();
+    const left = Math.max(0, deadlineRef.current - pauseAtMs);
+    setCoarseMs(left);
+  }, []);
+
+  const resumeLife = useCallback(() => {
+    if (pauseAtMs == null) {
+      setLifePaused(false);
+      return;
+    }
+    const held = Date.now() - pauseAtMs;
+    pauseAtMs = null;
+    writeStoredPauseAt(null);
+    setLifePaused(false);
+    applyDeadline(deadlineRef.current + Math.max(0, held), true);
+    lastDisplayBucket = -1;
+    emitDisplayMs();
+  }, [applyDeadline]);
+
   const resetAfterDeath = useCallback(() => {
+    pauseAtMs = null;
+    writeStoredPauseAt(null);
+    setLifePaused(false);
     clearDeadline();
     clearHoldings();
     clearAllPlayerStats();
@@ -167,6 +234,16 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
     setError(null);
     setMode("mock");
   }, [applyDeadline, setHoldings]);
+
+  useEffect(() => {
+    const stored = readStoredPauseAt();
+    if (stored != null) {
+      pauseAtMs = stored;
+      setLifePaused(true);
+      lastDisplayBucket = -1;
+      emitDisplayMs();
+    }
+  }, []);
 
   // Hydrate from localStorage first; only bootstrap 24h on first visit.
   useEffect(() => {
@@ -274,6 +351,13 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
   // LifeChip uses useLifeDisplayMs() for tenths without Provider setState.
   useEffect(() => {
     const sync = () => {
+      if (pauseAtMs != null) {
+        const left = Math.max(0, deadlineRef.current - pauseAtMs);
+        setCoarseMs((prev) =>
+          Math.floor(prev / 1000) === Math.floor(left / 1000) ? prev : left
+        );
+        return;
+      }
       // 時を削る契約: pull deadline forward 1s/real-s → life drains at 2×.
       if (isTimePactActive() && deadlineRef.current > Date.now()) {
         applyDeadline(deadlineRef.current - 1_000, true);
@@ -310,6 +394,9 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
       setHoldings,
       resetAfterDeath,
       displayMs: coarseMs,
+      lifePaused,
+      pauseLife,
+      resumeLife,
     }),
     [
       ready,
@@ -324,6 +411,9 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
       syncFromServer,
       setHoldings,
       resetAfterDeath,
+      lifePaused,
+      pauseLife,
+      resumeLife,
     ]
   );
 
@@ -350,7 +440,7 @@ let displayTimer: number | null = null;
 let lastDisplayBucket = -1;
 
 function emitDisplayMs(): void {
-  const left = Math.max(0, deadlineStore.epochMs - Date.now());
+  const left = Math.max(0, deadlineStore.epochMs - clockNow());
   const bucket = Math.floor(left / DISPLAY_BUCKET_MS);
   if (bucket === lastDisplayBucket) return;
   lastDisplayBucket = bucket;
@@ -359,7 +449,7 @@ function emitDisplayMs(): void {
 
 function subscribeDisplayMs(listener: (ms: number) => void): () => void {
   displayListeners.add(listener);
-  listener(Math.max(0, deadlineStore.epochMs - Date.now()));
+  listener(Math.max(0, deadlineStore.epochMs - clockNow()));
   if (displayTimer == null) {
     lastDisplayBucket = -1;
     emitDisplayMs();
@@ -377,7 +467,7 @@ function subscribeDisplayMs(listener: (ms: number) => void): () => void {
 export function useLifeDisplayMs(enabled = true): number {
   const life = useLife();
   const [ms, setMs] = useState(() =>
-    Math.max(0, deadlineStore.epochMs - Date.now())
+    Math.max(0, deadlineStore.epochMs - clockNow())
   );
 
   useEffect(() => {

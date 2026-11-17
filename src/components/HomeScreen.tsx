@@ -548,12 +548,9 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
         }
       />
 
-      <HitGameHome
-        snatch={snatch}
-        playFlex={playFlex}
-        youName={profileReady ? profile.displayName : "自分"}
-      >
-      <section className="relative mt-3">
+      <section className="relative mt-3" data-home-rankings>
+        <p className="eyebrow">{t("homeRankingsTitle")}</p>
+        <div className="mt-2">
         {rankingsLoading ? (
           <p className="font-mono text-sm text-[color:var(--ink)]">
             {t("investLoading")}
@@ -577,12 +574,18 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                 ? t(getPrestigeItem(prestige.titleId)!.nameKey)
                 : null
             }
-            viewportRows={10}
+            viewportRows={5}
           />
         )}
+        </div>
       </section>
 
-      <section className="panel relative mt-4">
+      <HitGameHome
+        snatch={snatch}
+        playFlex={playFlex}
+        youName={profileReady ? profile.displayName : "自分"}
+      >
+      <section className="panel relative mt-1">
         <div className="flex items-center justify-between gap-2 px-3 py-2">
           <p className="eyebrow">{t("homePortfolioBoard")}</p>
           <p className="font-mono text-[12px] tabular-nums text-[color:var(--gain)]">
