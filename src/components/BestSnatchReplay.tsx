@@ -31,8 +31,9 @@ type Step =
 type RevealBeat = "hide" | "you" | "ones" | "full";
 
 /**
- * Full-screen ghost replay, portaled into `.phone-frame` so TIME chrome
- * cannot stack over it. Never mutates life.
+ * Opaque full-phone-frame takeover. Portaled into `.phone-frame` with
+ * `data-replay-open` so Home / TIME chrome are hidden, not stacked under.
+ * Never mutates life.
  */
 export function BestSnatchReplay({ entry, onClose }: BestSnatchReplayProps) {
   const { t, locale } = useI18n();
@@ -59,7 +60,13 @@ export function BestSnatchReplay({ entry, onClose }: BestSnatchReplayProps) {
   const atEnd = stepIdx >= steps.length - 1;
 
   useEffect(() => {
-    setPortalEl(document.querySelector(".phone-frame"));
+    const frame = document.querySelector(".phone-frame");
+    if (!(frame instanceof HTMLElement)) return;
+    frame.setAttribute("data-replay-open", "1");
+    setPortalEl(frame);
+    return () => {
+      frame.removeAttribute("data-replay-open");
+    };
   }, []);
 
   useEffect(() => {
@@ -182,36 +189,28 @@ export function BestSnatchReplay({ entry, onClose }: BestSnatchReplayProps) {
 
   const node = (
     <div
-      className="absolute inset-0 z-[90] flex flex-col bg-[color:var(--bg)]"
+      className="fixed inset-0 z-[120] flex flex-col overflow-hidden"
       role="dialog"
       aria-modal="true"
       data-testid="best-snatch-replay"
+      data-best-snatch-replay
       aria-label={t("homeBestSnatchReplay")}
+      style={{ background: "#0e1218", isolation: "isolate" }}
     >
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            "radial-gradient(ellipse 90% 50% at 50% -8%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 58%)",
-        }}
-      />
-
       <header
         className="relative z-10 flex shrink-0 items-center justify-between gap-2 px-3 py-2.5"
-        style={{ paddingTop: "max(0.65rem, env(safe-area-inset-top))" }}
+        style={{
+          paddingTop: "max(0.65rem, env(safe-area-inset-top))",
+          background: "#0e1218",
+        }}
       >
-        <div className="min-w-0">
-          <p className="eyebrow text-[color:var(--accent)]">
-            {t("bestReplayBadge")}
-          </p>
-          <p className="truncate text-[15px] font-semibold text-[color:var(--ink)]">
-            {entry.youName}
-            <span className="mx-1.5 font-mono text-[12px] text-[color:var(--ink)]/55">
-              vs
-            </span>
-            {entry.oppName}
-          </p>
-        </div>
+        <p className="min-w-0 truncate text-[15px] font-semibold text-[color:var(--ink)]">
+          {entry.youName}
+          <span className="mx-1.5 font-mono text-[12px] text-[color:var(--ink)]/55">
+            vs
+          </span>
+          {entry.oppName}
+        </p>
         <button
           type="button"
           onClick={() => {
@@ -225,7 +224,10 @@ export function BestSnatchReplay({ entry, onClose }: BestSnatchReplayProps) {
         </button>
       </header>
 
-      <div className="relative z-10 flex min-h-0 flex-1 flex-col px-3 pb-3">
+      <div
+        className="relative z-10 flex min-h-0 flex-1 flex-col px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+        style={{ background: "#0e1218" }}
+      >
         <p className="font-mono text-[12px] tabular-nums text-[color:var(--ink)]/80">
           {t("bestReplayStake", {
             stake: formatDurationSeconds(entry.stakeT, locale),
@@ -466,7 +468,7 @@ export function BestSnatchReplay({ entry, onClose }: BestSnatchReplayProps) {
     </div>
   );
 
-  if (!portalEl) return node;
+  if (!portalEl) return null;
   return createPortal(node, portalEl);
 }
 

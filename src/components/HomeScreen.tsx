@@ -66,6 +66,11 @@ import {
   visiblePlayFlex,
   type PlayFlexState,
 } from "@/lib/playLoop";
+import { HitGameHome } from "@/components/HitGameHome";
+import {
+  readRemindEnabled,
+  writeRemindEnabled,
+} from "@/lib/hitGame";
 import {
   ensureTerritoryState,
   getTerritoryPlayerId,
@@ -137,6 +142,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
   const [rankingsLoading, setRankingsLoading] = useState(false);
   const [tradeConfirm, setTradeConfirm] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [remindOn, setRemindOn] = useState(true);
   const [insuranceCount, setInsuranceCount] = useState(0);
   // SSR-safe default — hydrate from localStorage after mount (avoids 自分 vs saved name mismatch).
   const [profile, setProfile] = useState<PlayerProfile>(() =>
@@ -171,6 +177,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
       setProfileReady(true);
     };
     setTradeConfirm(readTradeConfirmEnabled());
+    setRemindOn(readRemindEnabled());
     setPrestige(readPrestigeSnapshot());
     setInsuranceCount(getInventoryCount("loss_insurance_30"));
     hydrateProfile();
@@ -512,6 +519,12 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
           {t("navSnatch")}
         </span>
       </Link>
+
+      <HitGameHome
+        snatch={snatch}
+        playFlex={playFlex}
+        youName={profileReady ? profile.displayName : "自分"}
+      />
 
       <HomeRetentionBlocks
         active={active}
@@ -892,6 +905,10 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                 </div>
               </div>
 
+              <p className="px-0.5 text-[12px] leading-relaxed text-[color:var(--ink)]/75">
+                {t("hitAudioSafe")}
+              </p>
+
               {/* 4. Trade confirm (secondary) */}
               <div className="grid grid-cols-[4.5rem_1fr] items-center gap-2">
                 <p className="eyebrow">
@@ -922,6 +939,38 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                   ))}
                 </div>
               </div>
+
+              <div className="grid grid-cols-[4.5rem_1fr] items-center gap-2">
+                <p className="eyebrow">{t("hitRemindTitle")}</p>
+                <div
+                  className="tl-seg grid-cols-2 text-[12px] font-semibold"
+                  role="group"
+                  aria-label={t("hitRemindTitle")}
+                >
+                  {(
+                    [
+                      [true, "hitRemindOn"],
+                      [false, "hitRemindOff"],
+                    ] as const
+                  ).map(([on, key]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => {
+                        setRemindOn(on);
+                        writeRemindEnabled(on);
+                      }}
+                      data-active={remindOn === on ? "1" : "0"}
+                      className="tl-seg-item min-h-9 flex-1 px-2"
+                    >
+                      {t(key)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p className="text-[11px] leading-relaxed text-[color:var(--ink)]/70">
+                {t("hitRemindHint")}
+              </p>
 
               {/* 5. Demo inventory — hidden in production */}
               {process.env.NODE_ENV === "development" ? (
@@ -971,6 +1020,37 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                 </p>
                 <p className="mt-3 font-mono text-[11px] tabular-nums text-[color:var(--ink)]/55">
                   {t("aboutVersion", { v: "0.1.0" })}
+                </p>
+              </div>
+
+              <div className="tl-card px-3 py-3">
+                <p className="eyebrow">{t("hitLegalTitle")}</p>
+                <p className="mt-2 text-[12px] leading-relaxed text-[color:var(--ink)]/85">
+                  {t("hitLegalBody")}
+                </p>
+              </div>
+              <div className="tl-card px-3 py-3">
+                <p className="eyebrow">{t("hitPrivacyTitle")}</p>
+                <p className="mt-2 text-[12px] leading-relaxed text-[color:var(--ink)]/85">
+                  {t("hitPrivacyBody")}
+                </p>
+              </div>
+              <div className="tl-card px-3 py-3">
+                <p className="eyebrow">{t("hitResourceTitle")}</p>
+                <p className="mt-2 text-[12px] leading-relaxed text-[color:var(--ink)]/85">
+                  {t("hitResourceLife")}
+                </p>
+                <p className="mt-1.5 text-[12px] leading-relaxed text-[color:var(--ink)]/80">
+                  {t("hitResourceSnatch")}
+                </p>
+                <p className="mt-1.5 text-[12px] leading-relaxed text-[color:var(--ink)]/80">
+                  {t("hitResourceMap")}
+                </p>
+              </div>
+              <div className="tl-card px-3 py-3">
+                <p className="eyebrow">{t("hitCreditsTitle")}</p>
+                <p className="mt-2 text-[12px] leading-relaxed text-[color:var(--ink)]/80">
+                  {t("hitCreditsBody")}
                 </p>
               </div>
             </div>

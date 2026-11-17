@@ -1162,6 +1162,15 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
             {t("loopDailyHint")}
           </p>
         ) : null}
+        {loopStats.lastOppName && loopStats.lastOutcome ? (
+          <p className="mt-1 text-[12px] font-semibold text-[color:var(--ink)]/80">
+            {loopStats.lastOutcome === "win"
+              ? t("hitLobbyHeatWin", { opp: loopStats.lastOppName })
+              : loopStats.lastOutcome === "lose"
+                ? t("hitLobbyHeatLose", { opp: loopStats.lastOppName })
+                : t("hitLobbyHeatDraw", { opp: loopStats.lastOppName })}
+          </p>
+        ) : null}
         <div className="mt-1.5 flex items-center gap-2">
           <p className="min-w-0 flex-1 truncate text-[12px] text-[color:var(--fog)]">
             {t("snatchLead")}

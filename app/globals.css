@@ -149,6 +149,12 @@ html[data-splash-morph="1"] [data-brand-landing] {
   isolation: isolate;
 }
 
+/* Best Snatch replay: hide Home + TIME chrome so nothing leaks through. */
+.phone-frame[data-replay-open="1"] > :not([data-best-snatch-replay]) {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
 .snatch-fit {
   box-sizing: border-box;
   display: flex;

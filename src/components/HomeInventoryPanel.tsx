@@ -279,7 +279,9 @@ export function HomeInventoryPanel({
             {t("homeInventoryTitle")}
           </span>
           <span className="mt-0.5 block text-[11px] text-[color:var(--ink)]/80">
-            {t("homeInventoryEntryHint", { count: totalOwned })}
+            {totalOwned === 0
+              ? t("hitInvEmpty")
+              : t("homeInventoryEntryHint", { count: totalOwned })}
             {activeBuffCount > 0 ? (
               <span className="ml-2 font-semibold text-[color:var(--accent)]">
                 {t("homeInventoryBuffActive", { n: activeBuffCount })}

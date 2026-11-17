@@ -42,6 +42,7 @@ import {
   takeFootholdPrompt,
   takeJoinPrompt,
 } from "@/lib/playLoop";
+import { markOnboardStep } from "@/lib/hitGame";
 
 export type TerritoryPanelProps = {
   active: boolean;
@@ -121,6 +122,7 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
 
   useEffect(() => {
     if (!active) return;
+    markOnboardStep("territory");
     maybeAdvanceSeason();
     const paid = collectIncome(getTerritoryPlayerId());
     if (paid > 0) {
@@ -168,6 +170,13 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
       : firstActionHexId(state, playerId, "raid")
         ? "loopNextRaid"
         : "loopNextExpand";
+  const seasonStoryKey: MessageKey = !myFid
+    ? "hitSeasonStoryJoin"
+    : !hasLand
+      ? "hitSeasonStoryFoothold"
+      : seasonLeader && myFid && seasonLeader.factionId === myFid
+        ? "hitSeasonStoryLead"
+        : "hitSeasonStoryHold";
 
   useEffect(() => {
     if (!active) return;
@@ -384,6 +393,9 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
                     n: seasonLeader.area,
                   })
                 : t("loopSeasonOpen")}
+            </p>
+            <p className="mt-1 text-[12px] leading-relaxed text-[color:var(--ink)]/80">
+              {t(seasonStoryKey)}
             </p>
             {ranking.filter((row) => row.area > 0).length > 0 ? (
               <ol className="mt-2 flex flex-col gap-1">

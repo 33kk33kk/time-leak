@@ -10,9 +10,11 @@ import { MainTabs } from "@/components/MainTabs";
 import { SceneAtmosphere } from "@/components/SceneAtmosphere";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
 import { emitTabReset, tabFromHref } from "@/lib/tabReset";
+import { useBgmOptional } from "@/components/BgmProvider";
 
 export function AppChrome({ children: _children }: { children: React.ReactNode }) {
   const { t } = useI18n();
+  const bgm = useBgmOptional();
   const pathname = usePathname();
   const router = useRouter();
   const coldHomeDone = useRef(false);
@@ -67,7 +69,12 @@ export function AppChrome({ children: _children }: { children: React.ReactNode }
               className="absolute -bottom-0.5 left-0 h-[2px] w-8 rounded-full bg-[color:var(--accent)] transition group-active:w-6"
             />
           </Link>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-1.5">
+            {bgm && bgm.muted && bgm.sfxMuted ? (
+              <span className="shrink-0 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wide text-[color:var(--haze)]">
+                {t("hitMuteHud")}
+              </span>
+            ) : null}
             <LifeChip compact />
           </div>
         </div>

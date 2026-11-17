@@ -58,6 +58,14 @@ export function DeathOverlay() {
         >
           {isFirstSession() ? t("deathFirstSession") : t("deathBody")}
         </motion.p>
+        <motion.p
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.24, duration: 0.4 }}
+          className="mt-3 text-[13px] font-semibold leading-relaxed opacity-85"
+        >
+          {t("hitDeathSafety")}
+        </motion.p>
         <motion.button
           type="button"
           initial={{ opacity: 0, y: 10 }}
