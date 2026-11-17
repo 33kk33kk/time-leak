@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useI18n } from "@/components/I18nProvider";
 import { LifeClockText, useLife } from "@/components/LifeProvider";
@@ -154,6 +155,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
   const [nameDraft, setNameDraft] = useState("");
   const [nameFlash, setNameFlash] = useState<string | null>(null);
   const [wipeArmed, setWipeArmed] = useState(false);
+  const [settingsPortal, setSettingsPortal] = useState<Element | null>(null);
   const [prestige, setPrestige] = useState<PrestigeSnapshot>(() => ({
     owned: [],
     titleId: null,
@@ -184,6 +186,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
     setPrestige(readPrestigeSnapshot());
     setInsuranceCount(getInventoryCount("loss_insurance_30"));
     hydrateProfile();
+    setSettingsPortal(document.querySelector(".phone-frame"));
     window.addEventListener("time-leak:profile", hydrateProfile);
     window.addEventListener("storage", hydrateProfile);
     return () => {
@@ -678,8 +681,9 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
       </HitGameHome>
 
       {settingsOpen ? (
+        createPortal(
         <div
-          className="fixed inset-0 z-[70] flex items-end justify-center"
+          className="fixed inset-0 z-[70] flex min-h-0 flex-col items-end justify-end pt-[calc(env(safe-area-inset-top)+2.75rem)] pb-[calc(var(--app-bottom-nav-h,3.25rem)+0.35rem)]"
           role="dialog"
           aria-modal="true"
           aria-label={t("homeSettingsTitle")}
@@ -690,7 +694,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
             className="absolute inset-0 bg-black/55"
             onClick={() => setSettingsOpen(false)}
           />
-          <div className="tl-sheet relative z-[1] flex max-h-[min(72dvh,620px)] w-full max-w-[390px] flex-col">
+          <div className="tl-sheet relative z-[1] flex max-h-full min-h-0 w-full max-w-[390px] flex-col">
             <div className="flex shrink-0 items-center justify-between gap-2 px-4 py-3">
               <p className="font-display text-xl tracking-[0.06em] text-[color:var(--ink)]">
                 {t("homeSettingsTitle")}
@@ -704,7 +708,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
               </button>
             </div>
 
-            <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-3 py-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+            <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-3 py-2.5 pb-12">
               {/* 1. Name */}
               <div>
                 <p className="eyebrow text-[color:var(--accent)]">
@@ -927,10 +931,6 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                 </div>
               </div>
 
-              <p className="px-0.5 text-[12px] leading-relaxed text-[color:var(--ink)]/75">
-                {t("hitAudioSafe")}
-              </p>
-
               {/* 4. Trade confirm (secondary) */}
               <div className="grid grid-cols-[4.5rem_1fr] items-center gap-2">
                 <p className="eyebrow">
@@ -1069,51 +1069,19 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
               ) : null}
 
               <div className="tl-card px-3 py-3">
-                <p className="eyebrow">{t("aboutTitle")}</p>
-                <p className="mt-2 text-[12px] leading-relaxed text-[color:var(--ink)]/85">
-                  {t("currencyDisclaimer")}
-                </p>
-                <p className="mt-1.5 text-[12px] leading-relaxed text-[color:var(--ink)]/75">
-                  {t("currencyAdOptional")}
+                <p className="eyebrow">{t("hitLegalTitle")}</p>
+                <p className="mt-2 whitespace-pre-line text-[12px] leading-relaxed text-[color:var(--ink)]/85">
+                  {t("hitLegalAll")}
                 </p>
                 <p className="mt-3 font-mono text-[11px] tabular-nums text-[color:var(--ink)]/55">
                   {t("aboutVersion", { v: "0.1.0" })}
                 </p>
               </div>
-
-              <div className="tl-card px-3 py-3">
-                <p className="eyebrow">{t("hitLegalTitle")}</p>
-                <p className="mt-2 text-[12px] leading-relaxed text-[color:var(--ink)]/85">
-                  {t("hitLegalBody")}
-                </p>
-              </div>
-              <div className="tl-card px-3 py-3">
-                <p className="eyebrow">{t("hitPrivacyTitle")}</p>
-                <p className="mt-2 text-[12px] leading-relaxed text-[color:var(--ink)]/85">
-                  {t("hitPrivacyBody")}
-                </p>
-              </div>
-              <div className="tl-card px-3 py-3">
-                <p className="eyebrow">{t("hitResourceTitle")}</p>
-                <p className="mt-2 text-[12px] leading-relaxed text-[color:var(--ink)]/85">
-                  {t("hitResourceLife")}
-                </p>
-                <p className="mt-1.5 text-[12px] leading-relaxed text-[color:var(--ink)]/80">
-                  {t("hitResourceSnatch")}
-                </p>
-                <p className="mt-1.5 text-[12px] leading-relaxed text-[color:var(--ink)]/80">
-                  {t("hitResourceMap")}
-                </p>
-              </div>
-              <div className="tl-card px-3 py-3">
-                <p className="eyebrow">{t("hitCreditsTitle")}</p>
-                <p className="mt-2 text-[12px] leading-relaxed text-[color:var(--ink)]/80">
-                  {t("hitCreditsBody")}
-                </p>
-              </div>
             </div>
           </div>
-        </div>
+        </div>,
+        settingsPortal ?? document.body
+      )
       ) : null}
     </div>
   );

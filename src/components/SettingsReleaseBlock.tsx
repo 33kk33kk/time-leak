@@ -10,16 +10,6 @@ import {
 import { haptic, readConsent, writeConsent } from "@/lib/haptics";
 import { sendHqReport } from "@/lib/hqReport";
 import { listMuted, unmutePlayer, MOD_EVENT } from "@/lib/moderation";
-import type { MessageKey } from "@/lib/i18n/messages";
-
-type DocId = "tos" | "privacy" | "age" | "store";
-
-const DOCS: Record<DocId, { title: MessageKey; body: MessageKey }> = {
-  tos: { title: "tosTitle", body: "tosBody" },
-  privacy: { title: "privacyDocTitle", body: "privacyDocBody" },
-  age: { title: "ageDocTitle", body: "ageDocBody" },
-  store: { title: "storeCopyTitle", body: "storeCopyBody" },
-};
 
 export function SettingsReleaseBlock() {
   const { t } = useI18n();
@@ -28,7 +18,6 @@ export function SettingsReleaseBlock() {
   const [flash, setFlash] = useState<string | null>(null);
   const [hqBody, setHqBody] = useState("");
   const [hqBusy, setHqBusy] = useState(false);
-  const [doc, setDoc] = useState<DocId | null>(null);
   const [mutes, setMutes] = useState(listMuted());
 
   useEffect(() => {
@@ -123,27 +112,6 @@ export function SettingsReleaseBlock() {
         />
       </div>
 
-      <div className="tl-card space-y-1 px-3 py-3">
-        {(
-          [
-            ["tos", "homeSettingsLegalLinkTos"],
-            ["privacy", "homeSettingsLegalLinkPrivacy"],
-            ["age", "homeSettingsLegalLinkAge"],
-            ["store", "storeCopyTitle"],
-          ] as const
-        ).map(([id, key]) => (
-          <button
-            key={id}
-            type="button"
-            className="flex min-h-10 w-full items-center justify-between text-left text-[13px] font-semibold text-[color:var(--accent)] underline-offset-2 hover:underline"
-            onClick={() => setDoc(id)}
-          >
-            {t(key)}
-            <span aria-hidden>→</span>
-          </button>
-        ))}
-      </div>
-
       <div className="tl-card px-3 py-3">
         <p className="eyebrow">{t("hqTitle")}</p>
         <p className="mt-1.5 text-[12px] leading-relaxed text-[color:var(--ink)]/80">
@@ -214,22 +182,6 @@ export function SettingsReleaseBlock() {
         >
           {flash}
         </p>
-      ) : null}
-
-      {doc ? (
-        <div className="tl-card px-3 py-3">
-          <p className="eyebrow">{t(DOCS[doc].title)}</p>
-          <p className="mt-2 text-[12px] leading-relaxed text-[color:var(--ink)]/85">
-            {t(DOCS[doc].body)}
-          </p>
-          <button
-            type="button"
-            className="btn-steel mt-2 min-h-10 w-full text-[12px]"
-            onClick={() => setDoc(null)}
-          >
-            {t("homeSettingsLegalClose")}
-          </button>
-        </div>
       ) : null}
     </>
   );

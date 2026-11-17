@@ -804,6 +804,8 @@ const ja = {
   hitAudioSafe: "音なしでも、数字と勝敗は画面で全部わかる。",
   hitMuteHud: "無音",
   hitLegalTitle: "利用上の注意",
+  hitLegalAll:
+    "本アプリはゲームです。寿命・通貨・ランキングはゲーム内の数字で、現実の金銭・健康・寿命ではありません。\n\n対象は13歳以上。チート、嫌がらせ、なりすましを禁じます。本ビルドはローカル試遊で、リアルタイム対戦サーバーはありません。\n\n進行はこの端末に置きます。設定の「データ」からJSONを書き出さない限り、外へは出ません。\n\n店・蘇生パック・広告2倍はデモです。いま本物の課金は発生しません。広告の視聴は任意です。音なしでも、数字と勝敗は画面で全部わかります。\n\n寿命は右上のチップとホームの時計。ゼロでTIME UP。Snatchは数字の読み合い。派閥タブの黄色いマスが最初の足場です。\n\nTIME LEAK · ローカル試遊。BGM/SFXは自作・権利フリー。",
   hitLegalBody:
     "本アプリはゲームです。寿命はゲーム内リソースであり、現実の金銭・健康・寿命ではありません。課金や広告は任意です。",
   hitPrivacyTitle: "データの扱い",
@@ -1699,6 +1701,8 @@ const en: Record<MessageKey, string> = {
   hitAudioSafe: "Mute is fine — digits and outcomes are all on screen.",
   hitMuteHud: "MUTE",
   hitLegalTitle: "Notice",
+  hitLegalAll:
+    "TIME LEAK is a game. Life, currency, and ranks are in-game numbers — not real money, health, or lifespan.\n\n13+. No cheating, harassment, or staff spoofing. This build is a local preview with no realtime servers.\n\nProgress stays on this device. Nothing leaves unless you export JSON from Settings → Data.\n\nThe shop, revive pack, and 2× ad claim are demos. No real charge. Ads are optional. Mute is fine — digits and outcomes stay on screen.\n\nLife is the top-right chip and the Home clock. Zero is TIME UP. Snatch is a number read. Yellow faction tiles are first footholds.\n\nTIME LEAK · local preview. BGM/SFX are original, royalty-free.",
   hitLegalBody:
     "This is a game. Life is an in-game resource, not real money, health, or lifespan. Purchases and ads are optional.",
   hitPrivacyTitle: "Data",
