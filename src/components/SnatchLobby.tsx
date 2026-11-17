@@ -71,6 +71,11 @@ import {
 } from "@/lib/bestSnatch";
 import { springSoft } from "@/lib/motion";
 import { LifeMark } from "@/components/LifeMark";
+import { SnatchMatchHistory } from "@/components/SnatchMatchHistory";
+import {
+  listSnatchMatchHistory,
+  type SnatchMatchHistoryEntry,
+} from "@/lib/snatchMatchHistory";
 
 const SnatchHowToSheet = dynamic(
   () =>
@@ -236,6 +241,9 @@ export function SnatchLobby({
   const [insuranceDetailOpen, setInsuranceDetailOpen] = useState(false);
   const [abyssDetailOpen, setAbyssDetailOpen] = useState(false);
   const [howToOpen, setHowToOpen] = useState(false);
+  const [matchHistory, setMatchHistory] = useState<SnatchMatchHistoryEntry[]>(
+    []
+  );
   const insuranceWantedRef = useRef(false);
   const abyssWantedRef = useRef(false);
   /** Armed for the current match after consume-at-lock-in. */
@@ -256,7 +264,8 @@ export function SnatchLobby({
 
   useEffect(() => {
     setRating(readSnatchRating().rating);
-  }, [life.flash]);
+    setMatchHistory(listSnatchMatchHistory());
+  }, [life.flash, rating, phase.kind]);
 
   useEffect(() => {
     const syncName = () => setYouDisplayName(readProfile().displayName);
@@ -1810,6 +1819,8 @@ export function SnatchLobby({
             })}
           </p>
         ) : null}
+
+        <SnatchMatchHistory entries={matchHistory} />
 
         {process.env.NODE_ENV === "development" ? (
         <button

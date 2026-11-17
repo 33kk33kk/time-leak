@@ -9,6 +9,7 @@ type SparklineProps = {
   className?: string;
   /** Stroke color — defaults to accent via currentColor. */
   stroke?: string;
+  ariaLabel?: string;
 };
 
 /**
@@ -20,6 +21,7 @@ function SparklineInner({
   height = 40,
   className = "",
   stroke = "currentColor",
+  ariaLabel = "price history",
 }: SparklineProps) {
   if (values.length < 2) {
     return (
@@ -67,7 +69,7 @@ function SparklineInner({
       preserveAspectRatio="none"
       className={className}
       role="img"
-      aria-label="price history"
+      aria-label={ariaLabel}
     >
       <polyline
         fill="none"

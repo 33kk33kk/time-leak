@@ -3,6 +3,8 @@
  * Client localStorage for mock; never zero-sum between players (house pays).
  */
 
+import { appendSnatchMatchHistory } from "@/lib/snatchMatchHistory";
+
 export const SNATCH_RATING_KEY = "time-leak.snatchRating.v1";
 export const SNATCH_RATING_DEFAULT = 1000;
 export const SNATCH_RATING_K = 32;
@@ -87,6 +89,11 @@ export function applySnatchRatingResult(
     draws: cur.draws + (outcome === "draw" ? 1 : 0),
   };
   writeSnatchRating(next);
+  appendSnatchMatchHistory({
+    outcome,
+    ratingBefore: cur.rating,
+    ratingAfter: rating,
+  });
   return next;
 }
 
