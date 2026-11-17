@@ -69,6 +69,7 @@ import {
 import { HitGameHome } from "@/components/HitGameHome";
 import {
   readRemindEnabled,
+  shouldShowDailyNudge,
   writeRemindEnabled,
 } from "@/lib/hitGame";
 import {
@@ -374,6 +375,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
     habitHintKey === "loopDailyStreakHint"
       ? t(habitHintKey, { n: snatch.winStreak })
       : t(habitHintKey);
+  const dailyNudge = shouldShowDailyNudge(snatch);
 
   return (
     <div className="relative overflow-x-hidden px-4 pb-6 pt-4">
@@ -504,13 +506,14 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
         className="tl-card mt-3 flex min-h-14 items-center gap-3 px-3.5 py-3 text-left transition active:scale-[0.99]"
       >
         <span className="min-w-0 flex-1">
-          <span className="eyebrow block">{t("loopHomeNext")}</span>
-          <span className="mt-0.5 block font-display text-xl tracking-[0.04em] text-[color:var(--ink)]">
+          <span className="block font-display text-xl tracking-[0.04em] text-[color:var(--ink)]">
             {habitCta}
           </span>
           <span className="mt-0.5 block text-[12px] font-semibold text-[color:var(--ink)]/75">
-            {habitHint}
-            {snatch.lastOutcome === "lose" && snatch.lastOppName
+            {dailyNudge ? t("hitRemindBanner") : habitHint}
+            {!dailyNudge &&
+            snatch.lastOutcome === "lose" &&
+            snatch.lastOppName
               ? ` · ${snatch.lastOppName}`
               : ""}
           </span>
@@ -519,12 +522,6 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
           {t("navSnatch")}
         </span>
       </Link>
-
-      <HitGameHome
-        snatch={snatch}
-        playFlex={playFlex}
-        youName={profileReady ? profile.displayName : "自分"}
-      />
 
       <HomeRetentionBlocks
         active={active}
@@ -537,6 +534,12 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
           snatchOutside?.rank ??
           null
         }
+      />
+
+      <HitGameHome
+        snatch={snatch}
+        playFlex={playFlex}
+        youName={profileReady ? profile.displayName : "自分"}
       />
 
       <section className="relative mt-3">

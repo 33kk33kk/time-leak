@@ -714,6 +714,9 @@ const ja = {
   loopFootholdPrompt: "最初の領地は黄色いマスだ。",
   loopJoinPrompt: "まず派閥に入ると、黄色い足場が買える。",
 
+  hitMore: "もっと見る",
+  hitMoreOpen: "開く",
+  hitMoreHide: "閉じる",
   hitOnboardTitle: "最初の30分",
   hitOnboardLead: "これだけやれば、今日のループがわかる。",
   hitOnboardSnatch: "最初の一戦",
@@ -1478,6 +1481,9 @@ const en: Record<MessageKey, string> = {
   loopFootholdPrompt: "Your first land is a yellow tile.",
   loopJoinPrompt: "Join a faction first, then buy a yellow foothold.",
 
+  hitMore: "More",
+  hitMoreOpen: "Open",
+  hitMoreHide: "Close",
   hitOnboardTitle: "First 30 minutes",
   hitOnboardLead: "Do these and today's loop clicks.",
   hitOnboardSnatch: "First match",
