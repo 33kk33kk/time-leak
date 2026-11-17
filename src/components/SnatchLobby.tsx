@@ -16,6 +16,7 @@ import type {
   SnatchSessionResponse,
 } from "@/lib/snatchApi";
 import type { PlayerSeat } from "@/lib/timeSnatchChannel";
+import { INITIAL_LIFE_SECONDS } from "@/lib/lifePersistence";
 import {
   SNATCH_STAKE_LIFE_RATIO,
   SNATCH_STAKE_LIFE_RATIO_ABYSS,
@@ -85,8 +86,26 @@ export type SnatchLobbyProps = {
   warmed?: boolean;
 };
 
+function localLobbySession(
+  remainingTimeT: number,
+  isDead: boolean,
+  stakeT: number,
+  vipEntry: boolean,
+  note = ""
+): SnatchSessionResponse {
+  const remaining = Math.floor(remainingTimeT);
+  const need = stakeT + (vipEntry ? VIP_ENTRY_FEE_T : 0);
+  return {
+    mode: "mock",
+    remainingTimeT: remaining,
+    isDead,
+    canAffordStake: !isDead && remaining >= need,
+    stakeT,
+    note,
+  };
+}
+
 type Phase =
-  | { kind: "loading" }
   | { kind: "error"; message: string }
   | {
       kind: "lobby";
@@ -184,7 +203,21 @@ export function SnatchLobby({
   const lifeRef = useRef(life);
   lifeRef.current = life;
   const [rating, setRating] = useState(1000);
-  const [phase, setPhase] = useState<Phase>({ kind: "loading" });
+  const [phase, setPhase] = useState<Phase>(() => {
+    const stake = autoStakeFromLife(
+      INITIAL_LIFE_SECONDS,
+      SNATCH_STAKE_LIFE_RATIO
+    );
+    return {
+      kind: "lobby",
+      session: localLobbySession(
+        INITIAL_LIFE_SECONDS,
+        false,
+        stake,
+        false
+      ),
+    };
+  });
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const ratingRef = useRef(rating);
@@ -319,7 +352,10 @@ export function SnatchLobby({
   }, [refreshAbyssCount]);
 
   const loadSession = useCallback(async () => {
-    setPhase({ kind: "loading" });
+    const cur = phaseRef.current;
+    if (cur.kind !== "error" && cur.kind !== "lobby" && "session" in cur) {
+      setPhase({ kind: "lobby", session: cur.session });
+    }
     refreshInsuranceCount();
     refreshAbyssCount();
     insuranceArmedRef.current = false;
@@ -356,27 +392,29 @@ export function SnatchLobby({
       });
       if (!res.ok) {
         // Soft-fallback to local mock lobby so Try Live survives restarts.
-        enterLobby({
-          mode: "mock",
-          remainingTimeT: Math.floor(snap.remainingTimeT),
-          isDead: snap.isDead,
-          canAffordStake: !snap.isDead && snap.remainingTimeT >= entryNeed,
-          stakeT: chosen,
-          note: "Offline mock lobby — server unreachable.",
-        });
+        enterLobby(
+          localLobbySession(
+            snap.remainingTimeT,
+            snap.isDead,
+            chosen,
+            prestige.hasVipPass && prestige.vipPref,
+            "Offline mock lobby — server unreachable."
+          )
+        );
         return;
       }
       const session = (await res.json()) as SnatchSessionResponse;
       enterLobby(session);
     } catch {
-      enterLobby({
-        mode: "mock",
-        remainingTimeT: Math.floor(snap.remainingTimeT),
-        isDead: snap.isDead,
-        canAffordStake: !snap.isDead && snap.remainingTimeT >= entryNeed,
-        stakeT: chosen,
-        note: "Offline mock lobby — server unreachable.",
-      });
+      enterLobby(
+        localLobbySession(
+          snap.remainingTimeT,
+          snap.isDead,
+          chosen,
+          prestige.hasVipPass && prestige.vipPref,
+          "Offline mock lobby — server unreachable."
+        )
+      );
     }
   }, [accessToken, refreshInsuranceCount, refreshAbyssCount]);
 
@@ -426,11 +464,7 @@ export function SnatchLobby({
       );
     }
     disarmCrashSnapshot();
-    if (
-      cur.kind !== "loading" &&
-      cur.kind !== "error" &&
-      "session" in cur
-    ) {
+    if (cur.kind !== "error" && "session" in cur) {
       setPhase({ kind: "lobby", session: cur.session });
     } else {
       void loadSession();
@@ -1025,14 +1059,6 @@ export function SnatchLobby({
     phase.kind === "arena";
   if (!active && !inMatch && !warmed) {
     return null;
-  }
-
-  if (!life.ready || phase.kind === "loading") {
-    return (
-      <p className="flex h-full min-h-0 items-center font-mono text-sm tracking-wide text-[color:var(--fog)]">
-        {t("snatchChecking")}
-      </p>
-    );
   }
 
   if (phase.kind === "error") {
