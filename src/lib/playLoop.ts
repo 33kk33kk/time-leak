@@ -8,7 +8,15 @@ import {
   hexActionHint,
   type TerritoryState,
 } from "@/lib/territory";
-import type { SnatchStats } from "@/lib/playerStats";
+import { readStartedAt, type SnatchStats } from "@/lib/playerStats";
+
+export const FIRST_SESSION_MS = 30 * 60 * 1000;
+
+export function isFirstSession(nowMs: number = Date.now()): boolean {
+  const start = readStartedAt();
+  if (start == null) return true;
+  return nowMs - start < FIRST_SESSION_MS;
+}
 
 export const PLAY_FLEX_KEY = "time-leak.playFlex.v1";
 const FOOTHOLD_PROMPT_KEY = "time-leak.footholdPrompted.session";

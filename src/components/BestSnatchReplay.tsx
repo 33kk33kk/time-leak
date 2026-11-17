@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 import {
@@ -8,7 +9,12 @@ import {
   formatDurationSeconds,
 } from "@/lib/formatDuration";
 import { BANK_START } from "@/lib/timeSnatchRules";
-import type { BestSnatchEntry, BestSnatchRound } from "@/lib/bestSnatch";
+import {
+  pickHighlightRound,
+  sharePlainText,
+  type BestSnatchEntry,
+  type BestSnatchRound,
+} from "@/lib/bestSnatch";
 import { springSoft, stampIn } from "@/lib/motion";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
 
@@ -22,14 +28,17 @@ type Step =
   | { kind: "turn"; index: number; round: BestSnatchRound }
   | { kind: "final" };
 
+type RevealBeat = "hide" | "you" | "ones" | "full";
+
 /**
- * Ghost Best Snatch replay — chronological turn timeline (scrubbable).
- * Never mutates life / economy.
+ * Full-screen ghost replay, portaled into `.phone-frame` so TIME chrome
+ * cannot stack over it. Never mutates life.
  */
 export function BestSnatchReplay({ entry, onClose }: BestSnatchReplayProps) {
   const { t, locale } = useI18n();
   const rounds = entry.rounds ?? [];
   const hasTimeline = rounds.length > 0;
+  const [portalEl, setPortalEl] = useState<Element | null>(null);
 
   const steps = useMemo<Step[]>(() => {
     const list: Step[] = [{ kind: "meta" }];
@@ -41,9 +50,63 @@ export function BestSnatchReplay({ entry, onClose }: BestSnatchReplayProps) {
   }, [rounds]);
 
   const [stepIdx, setStepIdx] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [beat, setBeat] = useState<RevealBeat>("full");
+  const [shareFlash, setShareFlash] = useState<string | null>(null);
+
   const step = steps[Math.min(stepIdx, steps.length - 1)]!;
   const atStart = stepIdx <= 0;
   const atEnd = stepIdx >= steps.length - 1;
+
+  useEffect(() => {
+    setPortalEl(document.querySelector(".phone-frame"));
+  }, []);
+
+  useEffect(() => {
+    setStepIdx(0);
+    setPlaying(false);
+    setBeat("full");
+    setShareFlash(null);
+  }, [entry.id]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  useEffect(() => {
+    if (step.kind !== "turn") {
+      setBeat("full");
+      return;
+    }
+    setBeat("hide");
+    const a = window.setTimeout(() => setBeat("you"), 280);
+    const b = window.setTimeout(() => setBeat("ones"), 640);
+    const c = window.setTimeout(() => {
+      setBeat("full");
+      playGameSfx("uiSoft");
+    }, 1100);
+    return () => {
+      window.clearTimeout(a);
+      window.clearTimeout(b);
+      window.clearTimeout(c);
+    };
+  }, [stepIdx, step.kind]);
+
+  useEffect(() => {
+    if (!playing || atEnd) {
+      if (playing && atEnd) setPlaying(false);
+      return;
+    }
+    const wait = step.kind === "turn" ? 1800 : 1100;
+    const id = window.setTimeout(() => {
+      setStepIdx((n) => Math.min(steps.length - 1, n + 1));
+    }, wait);
+    return () => window.clearTimeout(id);
+  }, [playing, atEnd, step.kind, stepIdx, steps.length]);
 
   const outcomeLabel =
     entry.outcome === "win"
@@ -57,6 +120,7 @@ export function BestSnatchReplay({ entry, onClose }: BestSnatchReplayProps) {
     if (clamped === stepIdx) return;
     unlockGameAudio();
     playGameSfx("uiSoft");
+    setPlaying(false);
     setStepIdx(clamped);
   };
 
@@ -72,29 +136,77 @@ export function BestSnatchReplay({ entry, onClose }: BestSnatchReplayProps) {
     return t("bestReplayTurnTie");
   };
 
-  return (
+  const scoreNow = (() => {
+    if (step.kind === "turn") {
+      return { you: step.round.winsYouAfter, opp: step.round.winsOppAfter };
+    }
+    return { you: entry.winsYou, opp: entry.winsOpp };
+  })();
+
+  const highlight = pickHighlightRound(rounds);
+
+  async function onShare() {
+    unlockGameAudio();
+    const text = t("bestShareBody", {
+      you: entry.youName,
+      opp: entry.oppName,
+      score: `${entry.winsYou}–${entry.winsOpp}`,
+      outcome: outcomeLabel,
+      stake: formatDurationSeconds(entry.stakeT, locale),
+      n: highlight?.round ?? rounds.length,
+      handYou: highlight ? String(highlight.commitYou) : "—",
+      handOpp: highlight ? String(highlight.commitOpp) : "—",
+    });
+    const result = await sharePlainText(text);
+    setShareFlash(
+      result === "fail" ? t("bestReplayShareFail") : t("bestReplayShared")
+    );
+  }
+
+  const youHand =
+    step.kind === "turn"
+      ? beat === "hide"
+        ? "?"
+        : String(step.round.commitYou)
+      : null;
+  const oppHand =
+    step.kind === "turn"
+      ? beat === "hide" || beat === "you"
+        ? "?"
+        : beat === "ones"
+          ? String(step.round.commitOpp % 10)
+          : String(step.round.commitOpp)
+      : null;
+  const hitYou = step.kind === "turn" && beat === "full" && step.round.result === "win";
+  const hitOpp = step.kind === "turn" && beat === "full" && step.round.result === "lose";
+
+  const node = (
     <div
-      className="absolute inset-0 z-[80] flex flex-col bg-[color:var(--bg)]"
+      className="absolute inset-0 z-[90] flex flex-col bg-[color:var(--bg)]"
       role="dialog"
       aria-modal="true"
+      data-testid="best-snatch-replay"
       aria-label={t("homeBestSnatchReplay")}
     >
       <div
-        className="pointer-events-none absolute inset-0 opacity-70"
+        className="pointer-events-none absolute inset-0"
         style={{
           background:
-            "radial-gradient(ellipse 90% 55% at 50% -10%, color-mix(in srgb, var(--accent) 28%, transparent), transparent 60%), linear-gradient(180deg, color-mix(in srgb, var(--surface-strong) 90%, #0a0c10), var(--bg))",
+            "radial-gradient(ellipse 90% 50% at 50% -8%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 58%)",
         }}
       />
 
-      <header className="relative z-10 flex items-center justify-between gap-2 border-b border-[color:var(--line)] px-3 py-2.5">
+      <header
+        className="relative z-10 flex shrink-0 items-center justify-between gap-2 px-3 py-2.5"
+        style={{ paddingTop: "max(0.65rem, env(safe-area-inset-top))" }}
+      >
         <div className="min-w-0">
-          <p className="text-[10px] uppercase tracking-[0.18em] text-[color:var(--accent)]">
+          <p className="eyebrow text-[color:var(--accent)]">
             {t("bestReplayBadge")}
           </p>
-          <p className="truncate text-[13px] font-semibold text-[color:var(--ink)]">
+          <p className="truncate text-[15px] font-semibold text-[color:var(--ink)]">
             {entry.youName}
-            <span className="mx-1.5 font-mono text-[11px] text-[color:var(--ink)]/55">
+            <span className="mx-1.5 font-mono text-[12px] text-[color:var(--ink)]/55">
               vs
             </span>
             {entry.oppName}
@@ -107,27 +219,25 @@ export function BestSnatchReplay({ entry, onClose }: BestSnatchReplayProps) {
             playGameSfx("uiSoft");
             onClose();
           }}
-          className="min-h-9 shrink-0 border border-[color:var(--line)] px-3 text-[12px] font-semibold text-[color:var(--ink)]"
+          className="btn-steel min-h-11 shrink-0 px-3 text-[13px] font-semibold"
         >
           {t("bestReplayClose")}
         </button>
       </header>
 
-      <div className="relative z-10 flex flex-1 flex-col overflow-hidden px-3 pb-3 pt-2">
-        <p className="font-mono text-[10px] tabular-nums text-[color:var(--ink)]/70">
+      <div className="relative z-10 flex min-h-0 flex-1 flex-col px-3 pb-3">
+        <p className="font-mono text-[12px] tabular-nums text-[color:var(--ink)]/80">
           {t("bestReplayStake", {
             stake: formatDurationSeconds(entry.stakeT, locale),
           })}
           {" · "}
+          {scoreNow.you}–{scoreNow.opp}
+          {" · "}
           {hasTimeline
-            ? t("bestReplayStep", {
-                n: stepIdx + 1,
-                max: steps.length,
-              })
+            ? t("bestReplayStep", { n: stepIdx + 1, max: steps.length })
             : t("bestReplayNoTimeline")}
         </p>
 
-        {/* Timeline scrubber */}
         <div className="mt-2 flex gap-1 overflow-x-auto pb-1">
           {steps.map((s, i) => {
             const active = i === stepIdx;
@@ -136,16 +246,16 @@ export function BestSnatchReplay({ entry, onClose }: BestSnatchReplayProps) {
                 ? t("bestReplayMetaShort")
                 : s.kind === "final"
                   ? t("bestReplayFinalShort")
-                  : `R${s.index + 1}`;
+                  : `T${s.index + 1}`;
             return (
               <button
                 key={`${s.kind}-${i}`}
                 type="button"
                 onClick={() => go(i)}
-                className={`min-h-8 shrink-0 border px-2 font-mono text-[11px] font-bold transition ${
+                className={`min-h-11 shrink-0 px-2.5 font-mono text-[12px] font-bold ${
                   active
-                    ? "border-[color:var(--accent)] bg-[color:var(--accent)]/15 text-[color:var(--accent)]"
-                    : "border-[color:var(--line)] text-[color:var(--ink)]/75"
+                    ? "bg-[color:var(--accent)]/20 text-[color:var(--accent)]"
+                    : "bg-[color:var(--surface)] text-[color:var(--ink)]/75"
                 }`}
               >
                 {label}
@@ -158,126 +268,123 @@ export function BestSnatchReplay({ entry, onClose }: BestSnatchReplayProps) {
           <AnimatePresence mode="wait">
             <motion.div
               key={`${step.kind}-${stepIdx}`}
-              initial={{ opacity: 0, y: 10 }}
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
+              exit={{ opacity: 0, y: -6 }}
               transition={springSoft}
-              className="border border-[color:var(--line)] bg-[color:var(--surface)] px-3 py-3"
+              className="tl-card px-3 py-3"
             >
               {step.kind === "meta" ? (
                 <div>
                   <motion.p
                     {...stampIn}
                     transition={springSoft}
-                    className="text-[18px] font-bold tracking-wide text-[color:var(--ink)]"
+                    className="font-display text-2xl tracking-[0.04em] text-[color:var(--ink)]"
                   >
                     {outcomeLabel}
                   </motion.p>
-                  <p className="mt-1 font-mono text-[12px] text-[color:var(--accent)]">
+                  <p className="mt-1 font-mono text-[15px] text-[color:var(--accent)]">
                     {formatDeltaSeconds(entry.deltaT, locale)}
                   </p>
-                  <dl className="mt-3 space-y-1.5 text-[13px] text-[color:var(--ink)]">
-                    <div className="flex justify-between gap-3">
-                      <dt className="text-[color:var(--ink)]/70">
-                        {t("bestReplayVs")}
-                      </dt>
-                      <dd className="font-semibold">
-                        {entry.youName} · {entry.oppName}
-                      </dd>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <dt className="text-[color:var(--ink)]/70">
-                        {t("bestReplayStakeLabel")}
-                      </dt>
-                      <dd className="font-mono">
-                        {formatDurationSeconds(entry.stakeT, locale)}
-                      </dd>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <dt className="text-[color:var(--ink)]/70">
-                        {t("bestReplayFinalScore")}
-                      </dt>
-                      <dd className="font-mono">
-                        {entry.winsYou}–{entry.winsOpp}
-                      </dd>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <dt className="text-[color:var(--ink)]/70">
-                        {t("bestReplayTurns")}
-                      </dt>
-                      <dd className="font-mono">
-                        {hasTimeline
-                          ? rounds.length
-                          : t("bestReplayEmptyTape")}
-                      </dd>
-                    </div>
-                  </dl>
-                  {!hasTimeline ? (
-                    <p className="mt-3 border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 px-2.5 py-2 text-[12px] leading-snug text-[color:var(--ink)]">
-                      {t("bestReplayNoTimelineHint")}
-                    </p>
-                  ) : (
-                    <p className="mt-3 text-[12px] leading-snug text-[color:var(--ink)]/80">
-                      {t("bestReplayTimelineHint")}
-                    </p>
-                  )}
+                  <p className="mt-3 text-[13px] font-semibold text-[color:var(--ink)]">
+                    {entry.youName} {entry.winsYou}–{entry.winsOpp} {entry.oppName}
+                  </p>
+                  <p className="mt-1 font-mono text-[12px] text-[color:var(--ink)]/75">
+                    {t("bestReplayStakeLabel")}{" "}
+                    {formatDurationSeconds(entry.stakeT, locale)}
+                    {" · "}
+                    {hasTimeline
+                      ? t("bestReplayRound", {
+                          n: rounds.length,
+                          max: rounds.length,
+                        })
+                      : t("bestReplayEmptyTape")}
+                  </p>
+                  <p className="mt-3 text-[12px] leading-relaxed text-[color:var(--ink)]/80">
+                    {hasTimeline
+                      ? t("bestReplayTimelineHint")
+                      : t("bestReplayNoTimelineHint")}
+                  </p>
                 </div>
               ) : null}
 
               {step.kind === "turn" ? (
                 <div>
-                  <p className="text-[10px] uppercase tracking-[0.16em] text-[color:var(--accent)]">
+                  <p className="eyebrow text-[color:var(--accent)]">
                     {t("bestReplayRound", {
                       n: step.index + 1,
                       max: rounds.length,
                     })}
                   </p>
                   <p
-                    className={`mt-1 text-[20px] font-bold tracking-wide ${turnTone(step.round.result)}`}
+                    className={`mt-1 text-[20px] font-bold tracking-wide ${
+                      beat === "full" ? turnTone(step.round.result) : "text-[color:var(--ink)]"
+                    }`}
                   >
-                    {turnLabel(step.round.result)}
+                    {beat === "full" ? turnLabel(step.round.result) : "VS"}
                   </p>
 
-                  <div className="mt-3 grid grid-cols-2 gap-2">
-                    <div className="border border-[color:var(--line)] bg-[color:var(--surface-strong)] px-2.5 py-2">
-                      <p className="truncate text-[11px] text-[color:var(--ink)]/70">
+                  <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                    <motion.div
+                      animate={
+                        hitYou
+                          ? {
+                              boxShadow: [
+                                "0 0 0 rgba(251,191,36,0)",
+                                "0 0 28px rgba(251,191,36,0.65)",
+                                "0 0 12px rgba(196,30,58,0.35)",
+                              ],
+                            }
+                          : {}
+                      }
+                      className={`tl-card px-2.5 py-3 text-center ${
+                        hitYou ? "bg-[color:var(--accent)]/25" : ""
+                      }`}
+                    >
+                      <p className="truncate text-[11px] font-semibold text-[color:var(--ink)]/75">
                         {entry.youName}
                       </p>
-                      <p className="mt-0.5 font-mono text-[22px] font-bold tabular-nums text-[color:var(--ink)]">
-                        {step.round.commitYou}
+                      <p className="mt-1 font-display text-5xl tabular-nums text-[color:var(--ink)]">
+                        {youHand}
                       </p>
-                      <p className="mt-1 font-mono text-[10px] text-[color:var(--ink)]/65">
-                        {t("bestReplayRunningScore")}{" "}
-                        {step.round.winsYouAfter}–
-                        {step.round.winsOppAfter}
-                      </p>
-                      <p className="font-mono text-[10px] text-[color:var(--ink)]/65">
-                        {t("bestReplayBankLeft")} {step.round.bankYouAfter}
-                        <span className="text-[color:var(--ink)]/40">
-                          /{BANK_START}
-                        </span>
-                      </p>
-                    </div>
-                    <div className="border border-[color:var(--line)] bg-[color:var(--surface-strong)] px-2.5 py-2">
-                      <p className="truncate text-[11px] text-[color:var(--ink)]/70">
+                    </motion.div>
+                    <p className="font-display text-lg text-[color:var(--haze)]">
+                      VS
+                    </p>
+                    <motion.div
+                      animate={
+                        hitOpp
+                          ? {
+                              boxShadow: [
+                                "0 0 0 rgba(251,191,36,0)",
+                                "0 0 28px rgba(251,191,36,0.65)",
+                                "0 0 12px rgba(243,240,234,0.2)",
+                              ],
+                            }
+                          : {}
+                      }
+                      className={`tl-card px-2.5 py-3 text-center ${
+                        hitOpp ? "bg-[color:var(--accent)]/20" : ""
+                      }`}
+                    >
+                      <p className="truncate text-[11px] font-semibold text-[color:var(--ink)]/75">
                         {entry.oppName}
                       </p>
-                      <p className="mt-0.5 font-mono text-[22px] font-bold tabular-nums text-[color:var(--ink)]">
-                        {step.round.commitOpp}
+                      <p className="mt-1 font-display text-5xl tabular-nums text-[color:var(--ink)]">
+                        {oppHand}
                       </p>
-                      <p className="mt-1 font-mono text-[10px] text-[color:var(--ink)]/65">
-                        {t("bestReplayRunningScore")}{" "}
-                        {step.round.winsOppAfter}–
-                        {step.round.winsYouAfter}
-                      </p>
-                      <p className="font-mono text-[10px] text-[color:var(--ink)]/65">
-                        {t("bestReplayBankLeft")} {step.round.bankOppAfter}
-                        <span className="text-[color:var(--ink)]/40">
-                          /{BANK_START}
-                        </span>
-                      </p>
-                    </div>
+                    </motion.div>
                   </div>
+
+                  {beat === "full" ? (
+                    <p className="mt-3 text-center font-mono text-[12px] text-[color:var(--ink)]/75">
+                      {t("bestReplayRunningScore")} {step.round.winsYouAfter}–
+                      {step.round.winsOppAfter}
+                      {" · "}
+                      {t("bestReplayBankLeft")} {step.round.bankYouAfter}/
+                      {BANK_START}
+                    </p>
+                  ) : null}
                 </div>
               ) : null}
 
@@ -286,49 +393,20 @@ export function BestSnatchReplay({ entry, onClose }: BestSnatchReplayProps) {
                   <motion.p
                     {...stampIn}
                     transition={springSoft}
-                    className="text-[20px] font-bold tracking-wide text-[color:var(--ink)]"
+                    className="font-display text-2xl tracking-[0.04em] text-[color:var(--ink)]"
                   >
                     {t("bestReplayResult")}
                   </motion.p>
-                  <p className="mt-1 text-[15px] font-semibold text-[color:var(--accent)]">
+                  <p className="mt-1 text-[16px] font-semibold text-[color:var(--accent)]">
                     {outcomeLabel}
                   </p>
-                  <p className="mt-1 font-mono text-[18px] tabular-nums text-[color:var(--ink)]">
+                  <p className="mt-1 font-mono text-xl tabular-nums text-[color:var(--ink)]">
                     {formatDeltaSeconds(entry.deltaT, locale)}
                   </p>
-                  <dl className="mt-3 space-y-1.5 text-[13px] text-[color:var(--ink)]">
-                    <div className="flex justify-between gap-3">
-                      <dt className="text-[color:var(--ink)]/70">
-                        {entry.youName}
-                      </dt>
-                      <dd className="font-mono">
-                        {entry.winsYou}W · bank {entry.bankYou}
-                      </dd>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <dt className="text-[color:var(--ink)]/70">
-                        {entry.oppName}
-                      </dt>
-                      <dd className="font-mono">
-                        {entry.winsOpp}W · bank {entry.bankOpp}
-                      </dd>
-                    </div>
-                    {entry.outcome === "win" &&
-                    (entry.baseVictory != null || entry.bankBonus != null) ? (
-                      <div className="flex justify-between gap-3">
-                        <dt className="text-[color:var(--ink)]/70">
-                          {t("bestReplayPayoutGhost")}
-                        </dt>
-                        <dd className="font-mono text-[color:var(--gain)]">
-                          {formatDurationSeconds(
-                            (entry.baseVictory ?? 0) + (entry.bankBonus ?? 0),
-                            locale
-                          )}
-                        </dd>
-                      </div>
-                    ) : null}
-                  </dl>
-                  <p className="mt-3 text-[12px] leading-snug text-[color:var(--ink)]/75">
+                  <p className="mt-3 text-[14px] font-semibold text-[color:var(--ink)]">
+                    {entry.youName} {entry.winsYou}–{entry.winsOpp} {entry.oppName}
+                  </p>
+                  <p className="mt-3 text-[12px] leading-relaxed text-[color:var(--ink)]/75">
                     {t("bestReplayGhostNote")}
                   </p>
                 </div>
@@ -337,27 +415,59 @@ export function BestSnatchReplay({ entry, onClose }: BestSnatchReplayProps) {
           </AnimatePresence>
         </div>
 
-        <div className="mt-2 flex gap-2">
+        <div className="mt-2 grid grid-cols-3 gap-2">
           <button
             type="button"
             disabled={atStart}
             onClick={() => go(stepIdx - 1)}
-            className="min-h-11 flex-1 border border-[color:var(--line)] text-[13px] font-semibold text-[color:var(--ink)] disabled:opacity-35"
+            className="btn-steel min-h-11 text-[13px] font-semibold disabled:opacity-35"
           >
             {t("bestReplayPrev")}
           </button>
           <button
             type="button"
+            disabled={!hasTimeline || (atEnd && !playing)}
+            onClick={() => {
+              unlockGameAudio();
+              playGameSfx("uiSoft");
+              if (atEnd) {
+                setStepIdx(0);
+                setPlaying(true);
+                return;
+              }
+              setPlaying((p) => !p);
+            }}
+            className="btn-primary min-h-11 text-[13px] font-bold disabled:opacity-35"
+          >
+            {playing ? t("bestReplayPause") : t("bestReplayPlay")}
+          </button>
+          <button
+            type="button"
             disabled={atEnd}
             onClick={() => go(stepIdx + 1)}
-            className="min-h-11 flex-1 border border-[color:var(--accent)] text-[13px] font-bold text-[color:var(--accent)] disabled:opacity-35"
+            className="btn-steel min-h-11 text-[13px] font-semibold disabled:opacity-35"
           >
             {t("bestReplayNext")}
           </button>
         </div>
+        <button
+          type="button"
+          onClick={() => void onShare()}
+          className="btn-steel mt-2 min-h-11 w-full text-[13px] font-semibold"
+        >
+          {t("bestReplayShare")}
+        </button>
+        {shareFlash ? (
+          <p className="mt-1 text-center text-[12px] font-semibold text-[color:var(--gain)]">
+            {shareFlash}
+          </p>
+        ) : null}
       </div>
     </div>
   );
+
+  if (!portalEl) return node;
+  return createPortal(node, portalEl);
 }
 
 export default BestSnatchReplay;

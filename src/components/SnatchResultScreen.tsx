@@ -18,7 +18,9 @@ import {
   BEST_SNATCH_MAX,
   bestSnatchSlotsFull,
   listBestSnatch,
+  pickHighlightRound,
   saveBestSnatch,
+  sharePlainText,
   type BestSnatchEntry,
   type BestSnatchRound,
 } from "@/lib/bestSnatch";
@@ -557,10 +559,42 @@ export function SnatchResultScreen({
         <button
           type="button"
           onClick={() => {
+            const highlight = pickHighlightRound(rounds);
+            const outcomeLabel =
+              outcome === "win"
+                ? t("snatchOutcomeWinTitle")
+                : outcome === "lose"
+                  ? t("snatchOutcomeLoseTitle")
+                  : t("snatchOutcomeDrawTitle");
+            const text = t("bestShareBody", {
+              you: youName,
+              opp: oppName,
+              score: `${winsYou}–${winsOpp}`,
+              outcome: outcomeLabel,
+              stake: formatDurationSeconds(stakeT, locale),
+              n: highlight?.round ?? rounds.length,
+              handYou: highlight ? String(highlight.commitYou) : "—",
+              handOpp: highlight ? String(highlight.commitOpp) : "—",
+            });
+            void sharePlainText(text).then((result) => {
+              setFlash(
+                result === "fail"
+                  ? t("bestReplayShareFail")
+                  : t("bestReplayShared")
+              );
+            });
+          }}
+          className="btn-steel mt-3 min-h-11 w-full text-[13px] font-semibold"
+        >
+          {t("bestReplayShare")}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
             finalizeLife();
             onContinue();
           }}
-          className="btn-primary mt-3 min-h-12 w-full"
+          className="btn-primary mt-2 min-h-12 w-full"
         >
           {(() => {
             const st = readSnatchStats();

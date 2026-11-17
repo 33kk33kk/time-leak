@@ -497,7 +497,8 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
         className="tl-card mt-3 flex min-h-14 items-center gap-3 px-3.5 py-3 text-left transition active:scale-[0.99]"
       >
         <span className="min-w-0 flex-1">
-          <span className="block font-display text-xl tracking-[0.04em] text-[color:var(--ink)]">
+          <span className="eyebrow block">{t("loopHomeNext")}</span>
+          <span className="mt-0.5 block font-display text-xl tracking-[0.04em] text-[color:var(--ink)]">
             {habitCta}
           </span>
           <span className="mt-0.5 block text-[12px] font-semibold text-[color:var(--ink)]/75">

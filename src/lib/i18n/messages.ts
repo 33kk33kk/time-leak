@@ -147,6 +147,15 @@ const ja = {
   bestReplayPayoutGhost: "獲得（表示のみ）",
   bestReplayPrev: "前へ",
   bestReplayNext: "次へ",
+  bestReplayPlay: "再生",
+  bestReplayShare: "この試合を送る",
+  bestReplayShared: "コピーした。友だちに貼れる。",
+  bestReplayShareFail: "送れなかった。",
+  bestShareBody:
+    "TIME SNATCH\n{you} vs {opp}\n{score} {outcome}\n賭け {stake}\nハイライト T{n}  {handYou}–{handOpp}",
+  loopHomeNext: "次の一手",
+  deathFirstSession:
+    "最初の終わりだ。もう一度はじめると、今日の一戦からやり直せる。",
   itemLossInsurance: "敗北30%保証",
   itemLossInsuranceShort: "30%保証",
   itemLossInsuranceBlurb: "Snatch敗北時、賭け寿命の30%を返還。",
@@ -849,6 +858,15 @@ const en: Record<MessageKey, string> = {
   bestReplayPayoutGhost: "Payout (display only)",
   bestReplayPrev: "Prev",
   bestReplayNext: "Next",
+  bestReplayPlay: "Play",
+  bestReplayShare: "Send this match",
+  bestReplayShared: "Copied. Paste it to a friend.",
+  bestReplayShareFail: "Could not share.",
+  bestShareBody:
+    "TIME SNATCH\n{you} vs {opp}\n{score} {outcome}\nStake {stake}\nHighlight T{n}  {handYou}–{handOpp}",
+  loopHomeNext: "Next move",
+  deathFirstSession:
+    "That's the first ending. Start again and today's match is waiting.",
   itemLossInsurance: "30% loss cover",
   itemLossInsuranceShort: "30% cover",
   itemLossInsuranceBlurb: "On Snatch loss, refund 30% of stake life.",

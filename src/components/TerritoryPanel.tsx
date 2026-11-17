@@ -385,6 +385,34 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
                   })
                 : t("loopSeasonOpen")}
             </p>
+            {ranking.filter((row) => row.area > 0).length > 0 ? (
+              <ol className="mt-2 flex flex-col gap-1">
+                {ranking
+                  .filter((row) => row.area > 0)
+                  .slice(0, 3)
+                  .map((row, i) => (
+                    <li
+                      key={row.factionId}
+                      className="flex items-center justify-between gap-2 text-[12px] font-semibold text-[color:var(--ink)]"
+                    >
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span className="tabular-nums text-[color:var(--haze)]">
+                          #{i + 1}
+                        </span>
+                        <span
+                          className="inline-block h-2 w-2 shrink-0"
+                          style={{ background: row.color }}
+                          aria-hidden
+                        />
+                        <span className="truncate">{row.name}</span>
+                      </span>
+                      <span className="shrink-0 tabular-nums">
+                        {t("territorySheetAreaValue", { n: row.area })}
+                      </span>
+                    </li>
+                  ))}
+              </ol>
+            ) : null}
             <button
               type="button"
               data-testid="territory-season-next"

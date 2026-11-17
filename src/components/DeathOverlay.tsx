@@ -9,6 +9,7 @@ import {
   isSnatchDeathDeferred,
   subscribeSnatchDeathDefer,
 } from "@/lib/snatchDeathDefer";
+import { isFirstSession } from "@/lib/playLoop";
 
 export function DeathOverlay() {
   const { t } = useI18n();
@@ -55,7 +56,7 @@ export function DeathOverlay() {
           transition={{ delay: 0.18, duration: 0.45 }}
           className="mt-5 font-prestige text-base font-medium opacity-90 sm:text-xl"
         >
-          {t("deathBody")}
+          {isFirstSession() ? t("deathFirstSession") : t("deathBody")}
         </motion.p>
         <motion.button
           type="button"

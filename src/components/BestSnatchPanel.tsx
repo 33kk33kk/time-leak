@@ -52,10 +52,16 @@ export function BestSnatchPanel({ entries, onChange }: BestSnatchPanelProps) {
       ) : (
         <ul className="mt-1.5 space-y-1.5">
           {entries.map((e) => (
-            <li
-              key={e.id}
-              className="tl-card px-2.5 py-2"
-            >
+            <li key={e.id}>
+              <button
+                type="button"
+                onClick={() => {
+                  unlockGameAudio();
+                  playGameSfx("uiSoft");
+                  setReplay(e);
+                }}
+                className="tl-card flex w-full flex-col px-3 py-2.5 text-left transition active:scale-[0.99]"
+              >
               <div className="flex items-center justify-between gap-2">
                 <p className="min-w-0 truncate text-[13px] font-semibold text-[color:var(--ink)]">
                   {e.youName}
@@ -64,17 +70,9 @@ export function BestSnatchPanel({ entries, onChange }: BestSnatchPanelProps) {
                   </span>
                   {e.oppName}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    unlockGameAudio();
-                    playGameSfx("uiSoft");
-                    setReplay(e);
-                  }}
-                  className="btn-steel min-h-11 shrink-0 px-3 text-[12px]"
-                >
+                <span className="btn-primary min-h-11 shrink-0 px-3 text-[12px]">
                   {t("homeBestSnatchReplay")}
-                </button>
+                </span>
               </div>
               <p className="mt-0.5 text-[12px] font-semibold text-[color:var(--ink)]">
                 {e.outcome === "win"
@@ -93,13 +91,15 @@ export function BestSnatchPanel({ entries, onChange }: BestSnatchPanelProps) {
                   ? ` · ${e.rounds.length}${t("bestReplayRoundsShort")}`
                   : ` · ${t("bestReplayEmptyTape")}`}
               </p>
+              </button>
               <button
                 type="button"
-                onClick={() => {
+                onClick={(ev) => {
+                  ev.stopPropagation();
                   setBestSnatchPublic(e.id, !e.isPublic);
                   onChange();
                 }}
-                className="mt-1 text-[10px] font-semibold text-[color:var(--ink)] underline-offset-2 hover:underline"
+                className="mt-1 px-1 text-[11px] font-semibold text-[color:var(--ink)] underline-offset-2 hover:underline"
               >
                 {e.isPublic
                   ? t("homeBestSnatchPublic")

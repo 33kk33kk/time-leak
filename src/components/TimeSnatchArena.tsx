@@ -453,33 +453,33 @@ export function TimeSnatchArena({
       setPhase("locking");
       playSnatchSfx("lock");
       await shake(4);
-      await sleep(320);
+      await sleep(160);
 
       setPhase("suspense");
       for (let i = 0; i < 7; i++) {
         setSuspenseTick(i);
         playSnatchSfx(i % 2 === 0 ? "heartbeat" : "tick");
-        await sleep(300 + i * 55);
+        await sleep(150 + i * 28);
       }
 
       setPhase("blackout");
       playSnatchSfx("whoosh");
-      await sleep(420);
+      await sleep(210);
 
       setPhase("reveal");
       playSnatchSfx("slam");
       await shake(8);
-      await sleep(480);
+      await sleep(240);
 
       setPhase("slam");
       await sleep(180);
       setDisplayYou(seat === "a" ? payload.commitA : payload.commitB);
       playSnatchSfx("slam");
       await shake(10);
-      // Longer tension — your hand is locked, opp still unknown.
-      await sleep(920);
+      // Hold after your digits — halved empty wait; tens ため below stays.
+      await sleep(460);
       playSnatchSfx("heartbeat");
-      await sleep(420);
+      await sleep(210);
       const oppCommit =
         seat === "a" ? payload.commitB : payload.commitA;
       const ones = ((Math.floor(oppCommit) % 10) + 10) % 10;

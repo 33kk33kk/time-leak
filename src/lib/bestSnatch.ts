@@ -289,6 +289,55 @@ export function readMatchRoundTape(matchId: string): BestSnatchRound[] {
   }
 }
 
+/** Biggest swing turn — used as the share highlight. */
+export function pickHighlightRound(
+  rounds: BestSnatchRound[]
+): BestSnatchRound | null {
+  if (!rounds.length) return null;
+  let best = rounds[0]!;
+  let bestScore = -1;
+  for (const r of rounds) {
+    const swing =
+      Math.abs(r.commitYou - r.commitOpp) + (r.result === "win" ? 3 : 0);
+    if (swing > bestScore) {
+      best = r;
+      bestScore = swing;
+    }
+  }
+  return best;
+}
+
+export type ShareableMatch = {
+  youName: string;
+  oppName: string;
+  outcome: "win" | "lose" | "draw";
+  winsYou: number;
+  winsOpp: number;
+  stakeT: number;
+  rounds: BestSnatchRound[];
+};
+
+export async function sharePlainText(
+  text: string,
+  title = "TIME SNATCH"
+): Promise<"shared" | "copied" | "fail"> {
+  try {
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      await navigator.share({ title, text });
+      return "shared";
+    }
+  } catch (err) {
+    const name = (err as { name?: string } | null)?.name;
+    if (name === "AbortError") return "fail";
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    return "copied";
+  } catch {
+    return "fail";
+  }
+}
+
 export function clearMatchRoundTape(matchId: string): void {
   if (typeof window === "undefined" || !matchId) return;
   try {
