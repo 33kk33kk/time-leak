@@ -258,6 +258,18 @@ html[data-splash-morph="1"] [data-brand-landing] {
     box-shadow: none;
   }
 
+  /* Same fill as .btn-primary; black button ink (not --ink on green). */
+  .tl-rank-you {
+    background: linear-gradient(180deg, #4ae89a 0%, var(--accent-deep) 100%);
+    color: #052010;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.22),
+      0 8px 18px rgba(20, 138, 74, 0.28);
+  }
+  .tl-rank-you * {
+    color: #052010;
+  }
+
   .btn-ghost {
     min-height: 2.75rem;
     padding: 0.625rem 1rem;
