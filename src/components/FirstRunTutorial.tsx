@@ -115,6 +115,14 @@ export function FirstRunTutorial() {
     pauseLife();
   }, [show, pauseLife]);
 
+  useEffect(() => {
+    if (show) document.documentElement.dataset.tutorialActive = "1";
+    else delete document.documentElement.dataset.tutorialActive;
+    return () => {
+      delete document.documentElement.dataset.tutorialActive;
+    };
+  }, [show]);
+
   function finish(kind: "skip" | "done") {
     unlockGameAudio();
     playGameSfx("uiSoft");
@@ -148,7 +156,7 @@ export function FirstRunTutorial() {
       className="pointer-events-auto fixed inset-0 z-[115] flex flex-col justify-end px-3 pb-[calc(var(--app-bottom-nav-h,3.25rem)+0.4rem)] pt-3"
       data-first-tutorial
     >
-      <div className="absolute inset-0 bg-black/45" />
+      <div className="absolute inset-0 bg-black/72" />
       <div className="tl-reward pointer-events-auto relative z-[1] w-full px-3 py-3">
         <div className="flex items-start justify-between gap-2">
           <p className="text-[11px] font-bold tracking-[0.16em] text-[color:var(--accent)]">

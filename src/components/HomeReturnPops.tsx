@@ -79,6 +79,7 @@ export function HomeReturnPops({
   /** Mid cold-start morph: LaunchSplash sets data-splash-return-pops at ~2/3 fade. */
   const [aboveSplash, setAboveSplash] = useState(false);
   const [splashActive, setSplashActive] = useState(false);
+  const [tutorialActive, setTutorialActive] = useState(false);
   /** Portal out of LaunchSplash opacity layer so mid-morph pops aren't faded to 0. */
   const [portalEl, setPortalEl] = useState<Element | null>(null);
 
@@ -89,12 +90,19 @@ export function HomeReturnPops({
         document.documentElement.dataset.splashReturnPops === "1"
       );
       setSplashActive(document.documentElement.dataset.splashActive === "1");
+      setTutorialActive(
+        document.documentElement.dataset.tutorialActive === "1"
+      );
     };
     sync();
     const obs = new MutationObserver(sync);
     obs.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["data-splash-return-pops", "data-splash-active"],
+      attributeFilter: [
+        "data-splash-return-pops",
+        "data-splash-active",
+        "data-tutorial-active",
+      ],
     });
     return () => obs.disconnect();
   }, []);
@@ -128,6 +136,9 @@ export function HomeReturnPops({
 
   // Hide until ~2/3 morph (or splash finished) — avoid pops over the hold logo.
   if (splashActive && !aboveSplash) {
+    return null;
+  }
+  if (tutorialActive) {
     return null;
   }
 
