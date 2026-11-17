@@ -7,16 +7,16 @@ export const CONSENT_KEY = "time-leak.consent.v1";
 export type ConsentState = {
   age13: boolean;
   audioAsked: boolean;
-  /** Sound on at first-run choice. */
   audioOn: boolean;
   haptics: boolean;
 };
 
+/** Sound on, haptics on — change only in Settings. */
 const EMPTY: ConsentState = {
   age13: false,
-  audioAsked: false,
+  audioAsked: true,
   audioOn: true,
-  haptics: false,
+  haptics: true,
 };
 
 function readRaw(): ConsentState {
@@ -27,9 +27,9 @@ function readRaw(): ConsentState {
     const o = JSON.parse(raw) as Partial<ConsentState>;
     return {
       age13: o.age13 === true,
-      audioAsked: o.audioAsked === true,
+      audioAsked: true,
       audioOn: o.audioOn !== false,
-      haptics: o.haptics === true,
+      haptics: o.haptics !== false,
     };
   } catch {
     return EMPTY;

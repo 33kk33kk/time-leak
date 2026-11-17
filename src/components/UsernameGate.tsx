@@ -3,7 +3,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
-import { useBgmOptional } from "@/components/BgmProvider";
 import {
   DISPLAY_NAME_MAX,
   DISPLAY_NAME_MIN,
@@ -11,23 +10,19 @@ import {
   setDisplayName,
 } from "@/lib/playerProfile";
 import { springSoft, stampIn } from "@/lib/motion";
-import { playGameSfx, unlockGameAudio, writeSfxMuted } from "@/lib/gameAudio";
-import { haptic, readConsent, writeConsent } from "@/lib/haptics";
-
-type Phase = "boot" | "name" | "audio" | "ok";
+import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
+import { readConsent, writeConsent } from "@/lib/haptics";
 
 /**
- * First-launch gate: name + age, then audio/haptics. Skip-safe for returners
- * who already stored consent.
+ * First-launch gate: display name + 13+ age. Audio/haptics use defaults
+ * and live only in Settings.
  */
 export function UsernameGate({ children }: { children: ReactNode }) {
   const { t } = useI18n();
-  const bgm = useBgmOptional();
-  const [phase, setPhase] = useState<Phase>("boot");
+  const [ready, setReady] = useState(false);
+  const [needsGate, setNeedsGate] = useState(false);
   const [draft, setDraft] = useState("");
   const [age13, setAge13] = useState(false);
-  const [audioOn, setAudioOn] = useState(true);
-  const [hapticsOn, setHapticsOn] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [nameSet, setNameSet] = useState(false);
 
@@ -37,14 +32,11 @@ export function UsernameGate({ children }: { children: ReactNode }) {
     setDraft(p.nameSet ? p.displayName : "");
     setNameSet(p.nameSet);
     setAge13(c.age13);
-    setAudioOn(c.audioOn);
-    setHapticsOn(c.haptics);
-    if (!p.nameSet || !c.age13) setPhase("name");
-    else if (!c.audioAsked) setPhase("audio");
-    else setPhase("ok");
+    setNeedsGate(!p.nameSet || !c.age13);
+    setReady(true);
   }, []);
 
-  function submitName() {
+  function submit() {
     if (!age13) {
       setError(t("ageGateNeed"));
       return;
@@ -66,36 +58,12 @@ export function UsernameGate({ children }: { children: ReactNode }) {
     }
     writeConsent({ age13: true });
     setError(null);
-    haptic(12);
-    const c = readConsent();
-    if (!c.audioAsked) setPhase("audio");
-    else setPhase("ok");
+    unlockGameAudio();
+    playGameSfx("bestSave");
+    setNeedsGate(false);
   }
 
-  function submitAudio() {
-    writeConsent({
-      audioAsked: true,
-      audioOn,
-      haptics: hapticsOn,
-    });
-    writeSfxMuted(!audioOn);
-    if (bgm) {
-      bgm.setMuted(!audioOn);
-      bgm.setSfxMuted(!audioOn);
-      if (audioOn) {
-        bgm.unlock();
-        bgm.enableSound();
-      }
-    }
-    if (audioOn) {
-      unlockGameAudio();
-      playGameSfx("bestSave");
-    }
-    if (hapticsOn) haptic(18);
-    setPhase("ok");
-  }
-
-  if (phase === "boot") {
+  if (!ready) {
     return (
       <div className="flex h-full min-h-0 flex-1 items-center justify-center bg-[color:var(--bg-0)]">
         <span className="font-mono text-[11px] tracking-[0.2em] text-[color:var(--ink)]/70">
@@ -105,7 +73,7 @@ export function UsernameGate({ children }: { children: ReactNode }) {
     );
   }
 
-  if (phase === "ok") {
+  if (!needsGate) {
     return (
       <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
         {children}
@@ -127,133 +95,79 @@ export function UsernameGate({ children }: { children: ReactNode }) {
           >
             {t("brand")}
           </p>
+          <p className="mt-3 text-[15px] font-semibold leading-snug text-[color:var(--ink)]">
+            {t("usernameGateHeadline")}
+          </p>
+          <p className="mt-2 text-[13px] leading-relaxed text-[color:var(--ink)]/85">
+            {t("usernameGateLead")}
+          </p>
 
-          {phase === "name" ? (
+          {!nameSet ? (
             <>
-              <p className="mt-3 text-[15px] font-semibold leading-snug text-[color:var(--ink)]">
-                {t("usernameGateHeadline")}
-              </p>
-              <p className="mt-2 text-[13px] leading-relaxed text-[color:var(--ink)]/85">
-                {t("usernameGateLead")}
-              </p>
-              {!nameSet ? (
-                <>
-                  <label className="mt-6 block">
-                    <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--accent)]">
-                      {t("homeSettingsName")}
-                    </span>
-                    <input
-                      autoFocus
-                      value={draft}
-                      maxLength={DISPLAY_NAME_MAX}
-                      onChange={(e) => {
-                        setDraft(e.target.value);
-                        setError(null);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") submitName();
-                      }}
-                      placeholder={t("usernameGatePlaceholder")}
-                      className="tl-input mt-2 block min-h-12 w-full font-mono text-base"
-                    />
-                  </label>
-                  <p className="mt-1.5 text-[11px] text-[color:var(--ink)]/75">
-                    {t("usernameGateHint", {
-                      min: DISPLAY_NAME_MIN,
-                      max: DISPLAY_NAME_MAX,
-                    })}
-                  </p>
-                </>
-              ) : null}
-              <label className="mt-5 flex items-start gap-2 text-[13px] leading-snug text-[color:var(--ink)]">
+              <label className="mt-6 block">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--accent)]">
+                  {t("homeSettingsName")}
+                </span>
                 <input
-                  type="checkbox"
-                  checked={age13}
+                  autoFocus
+                  value={draft}
+                  maxLength={DISPLAY_NAME_MAX}
                   onChange={(e) => {
-                    setAge13(e.target.checked);
+                    setDraft(e.target.value);
                     setError(null);
                   }}
-                  className="mt-0.5 h-4 w-4 accent-[color:var(--accent)]"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") submit();
+                  }}
+                  placeholder={t("usernameGatePlaceholder")}
+                  className="tl-input mt-2 block min-h-12 w-full font-mono text-base"
                 />
-                <span>
-                  <span className="block font-semibold">{t("ageGateTitle")}</span>
-                  <span className="mt-0.5 block text-[12px] text-[color:var(--ink)]/80">
-                    {t("ageGateBody")}
-                  </span>
-                  <span className="mt-1 block font-bold text-[color:var(--accent)]">
-                    {t("ageGateAgree")}
-                  </span>
-                </span>
               </label>
-              {error ? (
-                <p
-                  className="mt-2 text-[12px] font-semibold text-[color:var(--danger)]"
-                  role="alert"
-                >
-                  {error}
-                </p>
-              ) : null}
-              <button
-                type="button"
-                onClick={submitName}
-                className="btn-primary mt-5 min-h-12 w-full text-[14px] font-bold"
-              >
-                {t("usernameGateSubmit")}
-              </button>
-            </>
-          ) : (
-            <>
-              <p className="mt-3 text-[15px] font-semibold leading-snug text-[color:var(--ink)]">
-                {t("consentAudioTitle")}
+              <p className="mt-1.5 text-[11px] text-[color:var(--ink)]/75">
+                {t("usernameGateHint", {
+                  min: DISPLAY_NAME_MIN,
+                  max: DISPLAY_NAME_MAX,
+                })}
               </p>
-              <p className="mt-2 text-[13px] leading-relaxed text-[color:var(--ink)]/85">
-                {t("consentAudioBody")}
-              </p>
-              <div className="tl-seg mt-5 grid-cols-2 text-[12px] font-semibold">
-                {(
-                  [
-                    [true, "consentAudioOn"],
-                    [false, "consentAudioOff"],
-                  ] as const
-                ).map(([on, key]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    data-active={audioOn === on ? "1" : "0"}
-                    className="tl-seg-item min-h-11 flex-1"
-                    onClick={() => setAudioOn(on)}
-                  >
-                    {t(key)}
-                  </button>
-                ))}
-              </div>
-              <div className="tl-seg mt-2 grid-cols-2 text-[12px] font-semibold">
-                {(
-                  [
-                    [true, "consentHapticsOn"],
-                    [false, "consentHapticsOff"],
-                  ] as const
-                ).map(([on, key]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    data-active={hapticsOn === on ? "1" : "0"}
-                    className="tl-seg-item min-h-11 flex-1"
-                    onClick={() => setHapticsOn(on)}
-                  >
-                    {t(key)}
-                  </button>
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={submitAudio}
-                className="btn-primary mt-5 min-h-12 w-full text-[14px] font-bold"
-              >
-                {t("consentContinue")}
-              </button>
             </>
-          )}
+          ) : null}
+
+          <label className="mt-5 flex items-start gap-2 text-[13px] leading-snug text-[color:var(--ink)]">
+            <input
+              type="checkbox"
+              checked={age13}
+              onChange={(e) => {
+                setAge13(e.target.checked);
+                setError(null);
+              }}
+              className="mt-0.5 h-4 w-4 accent-[color:var(--accent)]"
+            />
+            <span>
+              <span className="block font-semibold">{t("ageGateTitle")}</span>
+              <span className="mt-0.5 block text-[12px] text-[color:var(--ink)]/80">
+                {t("ageGateBody")}
+              </span>
+              <span className="mt-1 block font-bold text-[color:var(--accent)]">
+                {t("ageGateAgree")}
+              </span>
+            </span>
+          </label>
+          {error ? (
+            <p
+              className="mt-2 text-[12px] font-semibold text-[color:var(--danger)]"
+              role="alert"
+            >
+              {error}
+            </p>
+          ) : null}
+
+          <button
+            type="button"
+            onClick={submit}
+            className="btn-primary mt-5 min-h-12 w-full text-[14px] font-bold"
+          >
+            {t("usernameGateSubmit")}
+          </button>
         </motion.div>
       </div>
     </div>
