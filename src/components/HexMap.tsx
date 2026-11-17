@@ -46,7 +46,10 @@ const OWN_STROKE = "#f3f0ea";
 const ENEMY_STROKE = "rgba(232, 237, 244, 0.22)";
 
 const MIN_USER_SCALE = 0.85;
-const MAX_USER_SCALE = 3.2;
+/** Start a bit closer than contain-fit. */
+const DEFAULT_USER_SCALE = 1.22;
+/** Pinch/buttons can go well past fit so a region fills the phone. */
+const MAX_USER_SCALE = 14;
 /** Finger/mouse slop before a gesture counts as pan (not tap). */
 const TAP_SLOP_PX = 10;
 
@@ -139,7 +142,7 @@ function HexMapInner({
   const txRef = useRef(0);
   const tyRef = useRef(0);
   const fitScaleRef = useRef(1);
-  const userScaleRef = useRef(1);
+  const userScaleRef = useRef(DEFAULT_USER_SCALE);
   const scaleRef = useRef(1);
 
   const applyTransform = useCallback(() => {
@@ -216,10 +219,11 @@ function HexMapInner({
       const h = el.clientHeight || 1;
       const s = Math.min(w / contentW, h / contentH) * 1.02;
       fitScaleRef.current = s;
-      txRef.current = (w - contentW * s) / 2;
-      tyRef.current = (h - contentH * s) / 2;
-      userScaleRef.current = 1;
-      scaleRef.current = s;
+      userScaleRef.current = DEFAULT_USER_SCALE;
+      const scale = s * DEFAULT_USER_SCALE;
+      scaleRef.current = scale;
+      txRef.current = (w - contentW * scale) / 2;
+      tyRef.current = (h - contentH * scale) / 2;
       lastFocalRef.current = { x: w / 2, y: h / 2 };
       applyTransform();
     };
