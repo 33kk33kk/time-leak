@@ -11,6 +11,7 @@ export type TradeConfirmModalProps = {
   assetLabel: string;
   priceLabel: string;
   deltaLabel: string;
+  taxLabel?: string | null;
   remainingAfterLabel: string;
   busy?: boolean;
   onConfirm: () => void;
@@ -24,6 +25,7 @@ export function TradeConfirmModal({
   assetLabel,
   priceLabel,
   deltaLabel,
+  taxLabel = null,
   remainingAfterLabel,
   busy = false,
   onConfirm,
@@ -86,6 +88,11 @@ export function TradeConfirmModal({
         <p className="mt-2 font-mono text-[12px] tabular-nums text-[color:var(--muted)]">
           {t("investConfirmDelta", { delta: deltaLabel })}
         </p>
+        {taxLabel ? (
+          <p className="mt-1 font-mono text-[12px] tabular-nums text-[color:var(--danger)]">
+            {taxLabel}
+          </p>
+        ) : null}
 
         <div className="tl-card mt-3 bg-[color:var(--accent)]/10 px-3 py-2.5">
           <p className="text-[11px] font-semibold text-[color:var(--ink)]/75">

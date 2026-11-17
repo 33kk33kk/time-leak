@@ -71,6 +71,7 @@ import {
 } from "@/lib/playerStats";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
 import { applyQuestLife, markDailyQuest } from "@/lib/dailyQuests";
+import { peekInvestProfitTax, takeInvestProfitTax } from "@/lib/investTax";
 import {
   FUTURE_EYE_TIP_Z,
   applyFutureEyeLifePenalty,
@@ -87,6 +88,8 @@ export type InvestPanelProps = {
   accessToken?: string;
   /** False while Invest pane is keep-alive-hidden — pause mock ticks. */
   active?: boolean;
+  /** Idle-premounted: keep the tree so the first click is not a cold paint. */
+  warmed?: boolean;
 };
 
 type LoadState =
@@ -103,6 +106,8 @@ type PendingTrade = {
   side: "buy" | "sell";
   amount: number;
   costOrProceeds: number;
+  taxT?: number;
+  taxPct?: number;
 };
 
 type HistoryMap = Record<AssetId, number[]>;
@@ -171,7 +176,11 @@ function uncertaintyLabelKey(
 
 const PUSH_EASE = [0.32, 0.72, 0, 1] as const;
 
-export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
+export function InvestPanel({
+  accessToken,
+  active = true,
+  warmed = false,
+}: InvestPanelProps) {
   const { t, locale } = useI18n();
   const life = useLife();
   const pathname = usePathname();
@@ -190,6 +199,8 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
   lifeTForQtyRef.current = life.remainingTimeT;
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
+  const [taxToast, setTaxToast] = useState<string | null>(null);
+  const taxToastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [tradeError, setTradeError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingTrade | null>(null);
   const [confirmEnabled, setConfirmEnabled] = useState(true);
@@ -204,6 +215,12 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const dividendRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (taxToastTimer.current) clearTimeout(taxToastTimer.current);
+    };
+  }, []);
 
   const genreAssets = useMemo(() => assetsInGenre(genre), [genre]);
 
@@ -267,6 +284,7 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
       setPending(null);
       setTradeError(null);
       setFlash(null);
+      setTaxToast(null);
     };
     window.addEventListener("time-leak:tab-reset", onReset);
     return () => window.removeEventListener("time-leak:tab-reset", onReset);
@@ -578,6 +596,8 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
     }
 
     const heldBefore = life.holdings[assetId] ?? 0;
+    let taxT = 0;
+    let taxPct = 0;
     if (side === "buy") {
       const nextBasis = applyBuyCostBasis(
         costBasis,
@@ -600,12 +620,26 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
       setCostBasis(basis);
       const nextRealized = readRealizedPnlT() + realizedT;
       writeRealizedPnlT(nextRealized);
+      const billed = takeInvestProfitTax(realizedT);
+      taxT = billed.taxT;
+      taxPct = Math.round(billed.topRate * 100);
     }
 
-    life.adjustLifeSeconds(body.deltaT);
+    const netDelta = body.deltaT - taxT;
+    life.adjustLifeSeconds(netDelta);
     life.setHoldings(holdingsFromRows(body.holdings));
+    if (taxT > 0) {
+      if (taxToastTimer.current) clearTimeout(taxToastTimer.current);
+      setTaxToast(
+        t("investTaxToast", {
+          amount: formatDurationSeconds(taxT, locale),
+          pct: String(taxPct),
+        })
+      );
+      taxToastTimer.current = setTimeout(() => setTaxToast(null), 2800);
+    }
     setFlash(
-      `${side === "buy" ? t("investFlashBuy") : t("investFlashSell")} ${amount} ${t(assetMessageKey(assetId))} · ${formatDeltaSeconds(body.deltaT, locale)}`
+      `${side === "buy" ? t("investFlashBuy") : t("investFlashSell")} ${amount} ${t(assetMessageKey(assetId))} · ${formatDeltaSeconds(netDelta, locale)}`
     );
     setPending(null);
     setBusy(false);
@@ -647,11 +681,22 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
     }
     setTradeError(null);
 
+    let taxT = 0;
+    let taxPct = 0;
+    if (side === "sell") {
+      const realizedT = Math.floor(
+        (priceRow.priceInT - (costBasis[selected] ?? 0)) * amount
+      );
+      const peek = peekInvestProfitTax(realizedT);
+      taxT = peek.taxT;
+      taxPct = Math.round(peek.topRate * 100);
+    }
+
     if (!confirmEnabled) {
       void executeTrade(selected, side, amount);
       return;
     }
-    setPending({ side, amount, costOrProceeds });
+    setPending({ side, amount, costOrProceeds, taxT, taxPct });
   }
 
   function applyQty(next: number, opts?: { followMaxBuy?: boolean }) {
@@ -713,7 +758,7 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
     setTradeError(null);
   }
 
-  if (!active) {
+  if (!active && !warmed) {
     return null;
   }
 
@@ -807,6 +852,16 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
       className="relative min-h-0 flex-1 overflow-hidden overflow-x-hidden"
       data-invest-view={selected == null ? "list" : "detail"}
     >
+      {taxToast ? (
+        <div className="pointer-events-none absolute inset-x-0 top-2 z-40 flex justify-center px-2">
+          <p
+            role="status"
+            className="tl-toast px-3 py-2 text-center text-[12px] font-semibold text-[color:var(--ink)]"
+          >
+            {taxToast}
+          </p>
+        </div>
+      ) : null}
       <AnimatePresence initial={false}>
         {selected == null ? (
           <motion.div
@@ -1337,16 +1392,24 @@ export function InvestPanel({ accessToken, active = true }: InvestPanelProps) {
           deltaLabel={formatDeltaSeconds(
             pending.side === "buy"
               ? -pending.costOrProceeds
-              : pending.costOrProceeds,
+              : pending.costOrProceeds - (pending.taxT ?? 0),
             locale
           )}
+          taxLabel={
+            pending.side === "sell" && (pending.taxT ?? 0) > 0
+              ? t("investConfirmTax", {
+                  amount: formatDurationSeconds(pending.taxT ?? 0, locale),
+                  pct: String(pending.taxPct ?? 0),
+                })
+              : null
+          }
           remainingAfterLabel={formatCountdownClock(
             Math.max(
               0,
               (life.remainingTimeT +
                 (pending.side === "buy"
                   ? -pending.costOrProceeds
-                  : pending.costOrProceeds)) *
+                  : pending.costOrProceeds - (pending.taxT ?? 0))) *
                 1_000
             )
           )}

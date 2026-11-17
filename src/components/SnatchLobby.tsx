@@ -71,6 +71,8 @@ export type SnatchLobbyProps = {
   accessToken?: string;
   /** False while Snatch pane is keep-alive-hidden. */
   active?: boolean;
+  /** Idle-premounted: keep the lobby tree for an instant first tab click. */
+  warmed?: boolean;
 };
 
 type Phase =
@@ -162,7 +164,11 @@ function authHeaders(
   return headers;
 }
 
-export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
+export function SnatchLobby({
+  accessToken,
+  active = true,
+  warmed = false,
+}: SnatchLobbyProps) {
   const { t, locale } = useI18n();
   const life = useLife();
   const lifeRef = useRef(life);
@@ -940,7 +946,7 @@ export function SnatchLobby({ accessToken, active = true }: SnatchLobbyProps) {
     phase.kind === "staking" ||
     phase.kind === "vsIntro" ||
     phase.kind === "arena";
-  if (!active && !inMatch) {
+  if (!active && !inMatch && !warmed) {
     return null;
   }
 

@@ -9,6 +9,7 @@ import {
   type AssetId,
   type AssetKind,
 } from "@/lib/tradeAssets";
+import { clearInvestTax } from "@/lib/investTax";
 
 export const PLAYER_START_KEY = "time-leak.startedAtEpochMs";
 export const PLAYER_COST_BASIS_KEY = "time-leak.costBasis";
@@ -389,6 +390,7 @@ export function clearAllPlayerStats(): void {
   clearRealizedPnlT();
   clearSnatchStats();
   clearLastDividendAt();
+  clearInvestTax();
 }
 
 /** Default ON — full-screen confirm before buy/sell. */

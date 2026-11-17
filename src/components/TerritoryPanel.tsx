@@ -48,6 +48,8 @@ import { wipeLocalTimeLeakData } from "@/lib/wipeLocalData";
 
 export type TerritoryPanelProps = {
   active: boolean;
+  /** Idle-premounted: keep the map tree for an instant first tab click. */
+  warmed?: boolean;
 };
 
 type SubView = "map" | "faction" | "season";
@@ -63,7 +65,10 @@ function useTerritoryStore(): TerritoryState {
   return ensureTerritoryState();
 }
 
-export function TerritoryPanel({ active }: TerritoryPanelProps) {
+export function TerritoryPanel({
+  active,
+  warmed = false,
+}: TerritoryPanelProps) {
   const { t, locale } = useI18n();
   const life = useLife();
   const state = useTerritoryStore();
@@ -347,7 +352,7 @@ export function TerritoryPanel({ active }: TerritoryPanelProps) {
   const canClaim =
     selectedAction === "buy" || selectedAction === "raid";
 
-  if (!active) {
+  if (!active && !warmed) {
     return null;
   }
 

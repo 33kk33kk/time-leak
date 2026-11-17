@@ -1,13 +1,27 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { HomeScreen } from "@/components/HomeScreen";
-import { InvestPanel } from "@/components/InvestPanel";
-import { SnatchLobby } from "@/components/SnatchLobby";
-import { TerritoryPanel } from "@/components/TerritoryPanel";
 
 export type MainTabId = "home" | "snatch" | "invest" | "territory";
+
+const SnatchLobby = dynamic(
+  () =>
+    import("@/components/SnatchLobby").then((m) => m.SnatchLobby),
+  { ssr: false }
+);
+const InvestPanel = dynamic(
+  () =>
+    import("@/components/InvestPanel").then((m) => m.InvestPanel),
+  { ssr: false }
+);
+const TerritoryPanel = dynamic(
+  () =>
+    import("@/components/TerritoryPanel").then((m) => m.TerritoryPanel),
+  { ssr: false }
+);
 
 export function tabFromPath(pathname: string): MainTabId {
   if (pathname.startsWith("/snatch")) return "snatch";
@@ -16,40 +30,127 @@ export function tabFromPath(pathname: string): MainTabId {
   return "home";
 }
 
-function paneClass(active: boolean, scroll: "auto" | "hidden"): string {
-  // Keep all panes mounted. Inactive panes skip paint via content-visibility
-  // (cheaper than opacity crossfade / layout thrash) while preserving scroll.
+type WarmPhase = "cold" | "warming" | "warm";
+
+function paneClass(
+  active: boolean,
+  scroll: "auto" | "hidden",
+  phase: WarmPhase
+): string {
   if (active) {
     return scroll === "auto"
       ? "flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain pb-3"
       : "flex min-h-0 flex-1 flex-col overflow-hidden overflow-x-hidden";
+  }
+  // First idle paint: keep the pane in layout (opacity 0) so the tree commits
+  // before the click. After that, skip paint with content-visibility.
+  if (phase === "warming") {
+    return "pointer-events-none absolute inset-0 overflow-hidden opacity-0";
   }
   return scroll === "auto"
     ? "pointer-events-none absolute inset-0 overflow-x-hidden overflow-y-auto [content-visibility:hidden] [contain-intrinsic-size:auto_844px]"
     : "pointer-events-none absolute inset-0 overflow-hidden overflow-x-hidden [content-visibility:hidden] [contain-intrinsic-size:auto_844px]";
 }
 
+function scheduleIdle(cb: () => void, timeout = 2400): () => void {
+  const w = window as Window & {
+    requestIdleCallback?: (
+      fn: IdleRequestCallback,
+      opts?: { timeout: number }
+    ) => number;
+    cancelIdleCallback?: (id: number) => void;
+  };
+  if (typeof w.requestIdleCallback === "function") {
+    const id = w.requestIdleCallback(() => cb(), { timeout });
+    return () => w.cancelIdleCallback?.(id);
+  }
+  const id = window.setTimeout(cb, 160);
+  return () => window.clearTimeout(id);
+}
+
+function finishWarm(setPhase: (p: WarmPhase) => void): () => void {
+  let cancelled = false;
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      if (!cancelled) setPhase("warm");
+    });
+  });
+  return () => {
+    cancelled = true;
+  };
+}
+
 /**
- * Eager keep-alive for Home / Snatch / Invest.
- * All three mount once on first paint so Home→* never cold-mounts a tab;
- * switches only toggle visibility + content-visibility (no remount, no
- * suspense boundary, no atmosphere hard-cut).
+ * Home paints first. Snatch / Invest / Territory mount on idle (or on click)
+ * so the first tab switch is a visibility toggle, not a cold mount.
  */
 export function MainTabs() {
   const pathname = usePathname();
   const tab = tabFromPath(pathname);
-  const [sawInvest, setSawInvest] = useState(false);
-  const [sawTerritory, setSawTerritory] = useState(false);
+  const [snatchPhase, setSnatchPhase] = useState<WarmPhase>(
+    tab === "snatch" ? "warm" : "cold"
+  );
+  const [investPhase, setInvestPhase] = useState<WarmPhase>(
+    tab === "invest" ? "warm" : "cold"
+  );
+  const [territoryPhase, setTerritoryPhase] = useState<WarmPhase>(
+    tab === "territory" ? "warm" : "cold"
+  );
 
   useEffect(() => {
-    if (tab === "invest") setSawInvest(true);
-    if (tab === "territory") setSawTerritory(true);
+    if (tab === "snatch") setSnatchPhase((p) => (p === "cold" ? "warm" : p));
+    if (tab === "invest") setInvestPhase((p) => (p === "cold" ? "warm" : p));
+    if (tab === "territory")
+      setTerritoryPhase((p) => (p === "cold" ? "warm" : p));
   }, [tab]);
+
+  useEffect(() => {
+    const cancels: Array<() => void> = [];
+    const start = window.setTimeout(() => {
+      cancels.push(
+        scheduleIdle(() => {
+          void import("@/components/SnatchLobby");
+          void import("@/components/InvestPanel");
+          void import("@/components/TerritoryPanel");
+          setSnatchPhase((p) => (p === "cold" ? "warming" : p));
+          const investId = window.setTimeout(() => {
+            setInvestPhase((p) => (p === "cold" ? "warming" : p));
+          }, 90);
+          const terrId = window.setTimeout(() => {
+            setTerritoryPhase((p) => (p === "cold" ? "warming" : p));
+          }, 200);
+          cancels.push(() => {
+            window.clearTimeout(investId);
+            window.clearTimeout(terrId);
+          });
+        })
+      );
+    }, 420);
+    cancels.push(() => window.clearTimeout(start));
+    return () => cancels.forEach((c) => c());
+  }, []);
+
+  useEffect(() => {
+    if (snatchPhase !== "warming") return;
+    return finishWarm(setSnatchPhase);
+  }, [snatchPhase]);
+  useEffect(() => {
+    if (investPhase !== "warming") return;
+    return finishWarm(setInvestPhase);
+  }, [investPhase]);
+  useEffect(() => {
+    if (territoryPhase !== "warming") return;
+    return finishWarm(setTerritoryPhase);
+  }, [territoryPhase]);
+
+  const showSnatch = snatchPhase !== "cold" || tab === "snatch";
+  const showInvest = investPhase !== "cold" || tab === "invest";
+  const showTerritory = territoryPhase !== "cold" || tab === "territory";
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden overflow-x-hidden">
       <div
-        className={paneClass(tab === "home", "auto")}
+        className={paneClass(tab === "home", "auto", "warm")}
         aria-hidden={tab !== "home"}
         inert={tab !== "home" ? true : undefined}
         data-main-tab="home"
@@ -59,7 +160,7 @@ export function MainTabs() {
       </div>
 
       <div
-        className={paneClass(tab === "snatch", "hidden")}
+        className={paneClass(tab === "snatch", "hidden", snatchPhase)}
         aria-hidden={tab !== "snatch"}
         inert={tab !== "snatch" ? true : undefined}
         data-main-tab="snatch"
@@ -67,33 +168,45 @@ export function MainTabs() {
         data-tab-active={tab === "snatch" ? "1" : "0"}
       >
         <div className="snatch-fit px-3 pt-2 sm:px-4">
-          <SnatchLobby active={tab === "snatch"} />
+          {showSnatch ? (
+            <SnatchLobby
+              active={tab === "snatch"}
+              warmed={snatchPhase !== "cold"}
+            />
+          ) : null}
         </div>
       </div>
 
       <div
-        className={paneClass(tab === "invest", "hidden")}
+        className={paneClass(tab === "invest", "hidden", investPhase)}
         aria-hidden={tab !== "invest"}
         inert={tab !== "invest" ? true : undefined}
         data-main-tab="invest"
         data-tab-active={tab === "invest" ? "1" : "0"}
       >
-        {/* overflow-hidden host — list scrolls inside InvestPanel; detail fits viewport. */}
         <div className="relative flex min-h-0 flex-1 flex-col px-3 pb-2 pt-2 sm:px-4">
-          {sawInvest ? <InvestPanel active={tab === "invest"} /> : null}
+          {showInvest ? (
+            <InvestPanel
+              active={tab === "invest"}
+              warmed={investPhase !== "cold"}
+            />
+          ) : null}
         </div>
       </div>
 
       <div
-        className={paneClass(tab === "territory", "hidden")}
+        className={paneClass(tab === "territory", "hidden", territoryPhase)}
         aria-hidden={tab !== "territory"}
         inert={tab !== "territory" ? true : undefined}
         data-main-tab="territory"
         data-tab-active={tab === "territory" ? "1" : "0"}
       >
         <div className="relative flex min-h-0 flex-1 flex-col px-3 pb-2 pt-2 sm:px-4">
-          {sawTerritory ? (
-            <TerritoryPanel active={tab === "territory"} />
+          {showTerritory ? (
+            <TerritoryPanel
+              active={tab === "territory"}
+              warmed={territoryPhase !== "cold"}
+            />
           ) : null}
         </div>
       </div>
