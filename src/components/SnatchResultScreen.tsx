@@ -49,7 +49,7 @@ export type SnatchResultScreenProps = {
   youName?: string;
   oppName?: string;
   insuranceRefundT?: number;
-  /** Elo before/after this match — small auto toast modal when both set. */
+  /** Elo before/after this match — shown inline, never over CTAs. */
   ratingBefore?: number;
   ratingAfter?: number;
   /** Mid-match life-death forfeit messaging. */
@@ -176,7 +176,6 @@ export function SnatchResultScreen({
   const [floatTotal, setFloatTotal] = useState(false);
   const [replaceOpen, setReplaceOpen] = useState(false);
   const [slots, setSlots] = useState<BestSnatchEntry[]>([]);
-  const [ratingToast, setRatingToast] = useState(false);
   const finalizedRef = useRef(false);
   const startedRef = useRef(false);
   const creditedRef = useRef(false);
@@ -190,13 +189,9 @@ export function SnatchResultScreen({
     Number.isFinite(ratingBefore) &&
     Number.isFinite(ratingAfter) &&
     !preview;
-
-  useEffect(() => {
-    if (!showRatingChange) return;
-    setRatingToast(true);
-    const id = window.setTimeout(() => setRatingToast(false), 4200);
-    return () => window.clearTimeout(id);
-  }, [showRatingChange, ratingBefore, ratingAfter]);
+  const ratingDelta = showRatingChange
+    ? ratingAfter! - ratingBefore!
+    : 0;
 
   const totalPayout = baseVictory + bankBonus;
   const totalLabel = `+${formatDurationSeconds(totalPayout, locale)}`;
@@ -431,12 +426,18 @@ export function SnatchResultScreen({
       ? chipTarget ?? { x: center.x, y: 56 }
       : mergePoint;
 
+  const rematchLabel = (() => {
+    const st = readSnatchStats();
+    const key = snatchRematchCtaKey(st);
+    return key === "loopDailyStreak" ? t(key, { n: st.winStreak }) : t(key);
+  })();
+
   return (
-    <div className="relative flex h-full min-h-0 flex-col justify-center overflow-hidden px-1">
+    <div className="relative flex h-full min-h-0 flex-col overflow-hidden px-1">
       <motion.div
         {...stampIn}
         transition={springSoft}
-        className="flex flex-col"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
       >
         {preview ? (
           <p className="mb-2 border border-cyan-400/50 bg-cyan-400/10 px-2 py-1 text-[11px] font-bold tracking-wide text-cyan-200">
@@ -553,56 +554,50 @@ export function SnatchResultScreen({
           </p>
         ) : null}
 
-        <button
-          type="button"
-          onClick={onSaveBest}
-          className="mt-4 min-h-11 w-full border border-[color:var(--accent)] text-[13px] font-bold text-[color:var(--accent)]"
-        >
-          {t("homeBestSnatchSave")}
-        </button>
-        {flash ? (
-          <p className="mt-1 text-center text-[12px] text-[color:var(--gain)]">
-            {flash}
-          </p>
-        ) : null}
-
         {outcome === "win" && visiblePlayFlex()?.id === "first_win" && readSnatchStats().wins === 1 ? (
           <p className="mt-3 text-center text-[13px] font-semibold text-[color:var(--accent)]">
             {t("loopFlexToastWin")}
           </p>
         ) : null}
+      </motion.div>
+
+      <div className="shrink-0 space-y-2 pb-1 pt-2">
+        {showRatingChange ? (
+          <div className="px-0.5" role="status" aria-live="polite">
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="text-[11px] font-bold tracking-[0.12em] text-[color:var(--accent)]">
+                {t("snatchRatingChangeTitle")}
+              </p>
+              <p
+                className={`font-display text-2xl tabular-nums leading-none ${
+                  ratingDelta > 0
+                    ? "text-[color:var(--gain)]"
+                    : ratingDelta < 0
+                      ? "text-[color:var(--danger)]"
+                      : "text-[color:var(--ink)]"
+                }`}
+              >
+                {t("snatchRatingChangeDelta", {
+                  signed:
+                    ratingDelta > 0 ? `+${ratingDelta}` : String(ratingDelta),
+                })}
+              </p>
+            </div>
+            <p className="mt-0.5 font-mono text-[12px] tabular-nums text-[color:var(--ink)]/80">
+              {ratingBefore} → {ratingAfter}
+            </p>
+          </div>
+        ) : null}
 
         <button
           type="button"
           onClick={() => {
-            const highlight = pickHighlightRound(rounds);
-            const outcomeLabel =
-              outcome === "win"
-                ? t("snatchOutcomeWinTitle")
-                : outcome === "lose"
-                  ? t("snatchOutcomeLoseTitle")
-                  : t("snatchOutcomeDrawTitle");
-            const text = t("bestShareBody", {
-              you: youName,
-              opp: oppName,
-              score: `${winsYou}–${winsOpp}`,
-              outcome: outcomeLabel,
-              stake: formatDurationSeconds(stakeT, locale),
-              n: highlight?.round ?? rounds.length,
-              handYou: highlight ? String(highlight.commitYou) : "—",
-              handOpp: highlight ? String(highlight.commitOpp) : "—",
-            });
-            void sharePlainText(text).then((result) => {
-              setFlash(
-                result === "fail"
-                  ? t("bestReplayShareFail")
-                  : t("bestReplayShared")
-              );
-            });
+            finalizeLife();
+            onReturnLobby();
           }}
-          className="btn-steel mt-3 min-h-11 w-full text-[13px] font-semibold"
+          className="btn-primary min-h-12 w-full"
         >
-          {t("bestReplayShare")}
+          {t("snatchReturnLobby")}
         </button>
         <button
           type="button"
@@ -610,26 +605,56 @@ export function SnatchResultScreen({
             finalizeLife();
             onContinue();
           }}
-          className="btn-primary mt-2 min-h-12 w-full"
+          className="btn-primary min-h-12 w-full"
         >
-          {(() => {
-            const st = readSnatchStats();
-            const key = snatchRematchCtaKey(st);
-            return key === "loopDailyStreak"
-              ? t(key, { n: st.winStreak })
-              : t(key);
-          })()}
+          {rematchLabel}
         </button>
-        <button
-          type="button"
-          onClick={() => {
-            finalizeLife();
-            onReturnLobby();
-          }}
-          className="mt-2 min-h-11 w-full border border-[color:var(--line)] text-[13px] font-semibold text-[color:var(--ink)] transition active:border-[color:var(--accent)] active:text-[color:var(--accent)]"
-        >
-          {t("snatchReturnLobby")}
-        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const highlight = pickHighlightRound(rounds);
+              const outcomeLabel =
+                outcome === "win"
+                  ? t("snatchOutcomeWinTitle")
+                  : outcome === "lose"
+                    ? t("snatchOutcomeLoseTitle")
+                    : t("snatchOutcomeDrawTitle");
+              const text = t("bestShareBody", {
+                you: youName,
+                opp: oppName,
+                score: `${winsYou}–${winsOpp}`,
+                outcome: outcomeLabel,
+                stake: formatDurationSeconds(stakeT, locale),
+                n: highlight?.round ?? rounds.length,
+                handYou: highlight ? String(highlight.commitYou) : "—",
+                handOpp: highlight ? String(highlight.commitOpp) : "—",
+              });
+              void sharePlainText(text).then((result) => {
+                setFlash(
+                  result === "fail"
+                    ? t("bestReplayShareFail")
+                    : t("bestReplayShared")
+                );
+              });
+            }}
+            className="btn-steel min-h-10 w-full text-[12px] font-semibold"
+          >
+            {t("bestReplayShare")}
+          </button>
+          <button
+            type="button"
+            onClick={onSaveBest}
+            className="btn-steel min-h-10 w-full text-[12px] font-semibold"
+          >
+            {t("homeBestSnatchSave")}
+          </button>
+        </div>
+        {flash ? (
+          <p className="text-center text-[12px] text-[color:var(--gain)]">
+            {flash}
+          </p>
+        ) : null}
         <button
           type="button"
           onClick={() => {
@@ -637,11 +662,11 @@ export function SnatchResultScreen({
             playGameSfx("uiSoft");
             setHowToOpen(true);
           }}
-          className="mt-2 min-h-10 w-full text-[12px] font-bold tracking-wide text-[color:var(--accent)]"
+          className="min-h-9 w-full text-[12px] font-bold tracking-wide text-[color:var(--accent)]"
         >
           {t("snatchHowToOpen")}
         </button>
-      </motion.div>
+      </div>
 
       <SnatchHowToSheet open={howToOpen} onClose={() => setHowToOpen(false)} />
 
@@ -765,50 +790,6 @@ export function SnatchResultScreen({
                 {totalLabel}
               </motion.p>
             ) : null}
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
-
-      {/* Rating-change modal — large delta first, then before→after */}
-      <AnimatePresence>
-        {ratingToast && showRatingChange ? (
-          <motion.div
-            key="rating-toast"
-            initial={{ opacity: 0, y: 16, scale: 0.92 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 10, scale: 0.96 }}
-            transition={springSoft}
-            className="pointer-events-none absolute inset-x-3 bottom-[4.75rem] z-[95] flex justify-center"
-            role="status"
-            aria-live="polite"
-          >
-            <div className="w-full max-w-[300px] border border-[color:var(--accent)]/55 bg-[color:var(--surface-strong)] px-4 py-4 shadow-[0_14px_36px_rgba(0,0,0,0.5)]">
-              <p className="text-[11px] font-bold tracking-[0.14em] text-[color:var(--accent)]">
-                {t("snatchRatingChangeTitle")}
-              </p>
-              <p
-                className={`mt-2 font-display text-4xl tabular-nums leading-none ${
-                  (ratingAfter! - ratingBefore!) > 0
-                    ? "text-[color:var(--gain)]"
-                    : (ratingAfter! - ratingBefore!) < 0
-                      ? "text-[color:var(--danger)]"
-                      : "text-[color:var(--muted)]"
-                }`}
-              >
-                {t("snatchRatingChangeDelta", {
-                  signed:
-                    (ratingAfter! - ratingBefore!) > 0
-                      ? `+${ratingAfter! - ratingBefore!}`
-                      : String(ratingAfter! - ratingBefore!),
-                })}
-              </p>
-              <p className="mt-2 font-mono text-[13px] tabular-nums text-[color:var(--ink)]">
-                {t("snatchRatingDelta", {
-                  before: ratingBefore!,
-                  after: ratingAfter!,
-                })}
-              </p>
-            </div>
           </motion.div>
         ) : null}
       </AnimatePresence>
