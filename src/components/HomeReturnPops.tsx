@@ -41,6 +41,8 @@ export type HomeReturnPopsProps = {
   rankChips: string[];
   onDismissRank: () => void;
   remainingTimeT: number;
+  /** False while Home is keep-alive-hidden — do not cover Snatch/Invest/Territory. */
+  visible?: boolean;
 };
 
 export function HomeReturnPops({
@@ -55,6 +57,7 @@ export function HomeReturnPops({
   rankChips,
   onDismissRank,
   remainingTimeT,
+  visible = true,
 }: HomeReturnPopsProps) {
   const { t, locale } = useI18n();
   const [adWatching, setAdWatching] = useState(false);
@@ -87,10 +90,11 @@ export function HomeReturnPops({
     claimedDividendT != null && claimedDividendT > 0;
 
   if (
-    !loginReward &&
-    !hasIdle &&
-    !hasClaimed &&
-    rankChips.length === 0
+    !visible ||
+    (!loginReward &&
+      !hasIdle &&
+      !hasClaimed &&
+      rankChips.length === 0)
   ) {
     return null;
   }

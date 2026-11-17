@@ -26,12 +26,7 @@ export type LifeSnapshot = {
 };
 
 export function defaultHoldings(): PersistedHoldings {
-  const out = Object.fromEntries(ASSET_IDS.map((id) => [id, 0])) as PersistedHoldings;
-  out.STOCKS = 10;
-  out.CRYPTO = 2;
-  out.AAPL = 3;
-  out.BTC = 1;
-  return out;
+  return Object.fromEntries(ASSET_IDS.map((id) => [id, 0])) as PersistedHoldings;
 }
 
 export function remainingFromDeadline(

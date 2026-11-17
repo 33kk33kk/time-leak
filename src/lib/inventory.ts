@@ -63,15 +63,6 @@ export type FutureEyeTip = {
   createdAtMs: number;
 };
 
-const DEFAULT_COUNTS: InventoryCounts = {
-  loss_insurance_30: 1,
-  abyss_stake_90: 1,
-  dividend_cap_extend: 1,
-  dividend_boost: 1,
-  future_eye: 0,
-  time_pact: 0,
-};
-
 const EMPTY_BUFFS: ActiveBuffs = {
   capExtendUntilMs: null,
   capExtendExtraHours: 0,
@@ -155,7 +146,7 @@ export function emptyActiveBuffs(): ActiveBuffs {
 
 function normalizeCounts(raw: unknown): InventoryCounts {
   const base = emptyCounts();
-  if (!raw || typeof raw !== "object") return { ...DEFAULT_COUNTS };
+  if (!raw || typeof raw !== "object") return emptyCounts();
   const obj = raw as Record<string, unknown>;
   for (const id of Object.keys(base) as InventoryItemId[]) {
     const n = Number(obj[id]);
@@ -165,16 +156,13 @@ function normalizeCounts(raw: unknown): InventoryCounts {
 }
 
 export function readInventory(): InventoryCounts {
-  if (typeof window === "undefined") return { ...DEFAULT_COUNTS };
+  if (typeof window === "undefined") return emptyCounts();
   try {
     const raw = window.localStorage.getItem(INVENTORY_STORAGE_KEY);
-    if (raw == null) {
-      writeInventory(DEFAULT_COUNTS);
-      return { ...DEFAULT_COUNTS };
-    }
+    if (raw == null) return emptyCounts();
     return normalizeCounts(JSON.parse(raw));
   } catch {
-    return { ...DEFAULT_COUNTS };
+    return emptyCounts();
   }
 }
 

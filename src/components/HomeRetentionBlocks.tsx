@@ -258,6 +258,7 @@ export function HomeRetentionBlocks({
   return (
     <div className="contents">
       <HomeReturnPops
+        visible={active}
         loginReward={loginToast}
         onDismissLogin={() => {
           clearLoginToast();

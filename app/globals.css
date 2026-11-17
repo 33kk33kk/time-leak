@@ -396,10 +396,11 @@ html[data-splash-morph="1"] [data-brand-landing] {
 
   .tl-nav {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 2px;
-    margin: 0 8px 2px;
-    padding: 4px;
+    margin: 0 10px 6px;
+    padding: 4px 6px;
+    overflow: visible;
     border-radius: var(--radius);
     background: rgba(8, 10, 14, 0.5);
   }
@@ -410,12 +411,15 @@ html[data-splash-morph="1"] [data-brand-landing] {
     min-height: 2.75rem;
     align-items: center;
     justify-content: center;
+    overflow: visible;
     border-radius: var(--radius-sm);
-    padding: 0 2px;
-    font-size: 11px;
+    padding: 0 4px;
+    font-family: var(--font-body), "Yu Gothic UI", Meiryo, sans-serif;
+    font-size: 13px;
     font-weight: 700;
-    letter-spacing: 0.05em;
+    letter-spacing: 0;
     color: var(--ink);
+    white-space: nowrap;
   }
   .tl-nav-item[data-active="1"] {
     background: rgba(242, 245, 248, 0.1);

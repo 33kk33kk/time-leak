@@ -111,7 +111,7 @@ export function AppChrome({ children: _children }: { children: React.ReactNode }
                   // inside SnatchLobby.
                   emitTabReset(tabFromHref(link.href));
                 }}
-                className="tl-nav-item"
+                className="tl-nav-item font-body"
               >
                 {link.label}
               </Link>
