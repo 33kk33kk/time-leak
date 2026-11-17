@@ -28,6 +28,12 @@ import { snatchPlayedToday, type PlayFlexState } from "@/lib/playLoop";
 import type { SnatchStats } from "@/lib/playerStats";
 import { emitTabReset } from "@/lib/tabReset";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
+import {
+  FIRST_QUESTS_EVENT,
+  firstQuestsPending,
+  readFirstQuests,
+  type FirstQuestState,
+} from "@/lib/firstQuests";
 
 const ITEM_NAME: Record<InventoryItemId, MessageKey> = {
   loss_insurance_30: "itemLossInsurance",
@@ -75,6 +81,7 @@ export function HitGameHome({
   const [quests, setQuests] = useState<DailyQuestState>(() =>
     readDailyQuests()
   );
+  const [first, setFirst] = useState<FirstQuestState>(() => readFirstQuests());
 
   useEffect(() => {
     if (snatchPlayedToday(snatch)) {
@@ -91,6 +98,12 @@ export function HitGameHome({
     const sync = () => setQuests(readDailyQuests());
     window.addEventListener(DAILY_QUESTS_EVENT, sync);
     return () => window.removeEventListener(DAILY_QUESTS_EVENT, sync);
+  }, []);
+
+  useEffect(() => {
+    const sync = () => setFirst(readFirstQuests());
+    window.addEventListener(FIRST_QUESTS_EVENT, sync);
+    return () => window.removeEventListener(FIRST_QUESTS_EVENT, sync);
   }, []);
 
   const week = lastSevenDayKeys();
@@ -181,6 +194,88 @@ export function HitGameHome({
 
       {open ? (
         <div className="space-y-3 border-t border-[color:var(--line)] px-3.5 py-3">
+          {firstQuestsPending(first) ? (
+            <div data-first-quests>
+              <p className="eyebrow text-[color:var(--accent)]">
+                {t("firstQuestTitle")}
+              </p>
+              <p className="mt-1 text-[13px] font-semibold text-[color:var(--ink)]">
+                {t("firstQuestLead")}
+              </p>
+              <ul className="mt-2 space-y-1.5">
+                {(
+                  [
+                    {
+                      id: "snatch" as const,
+                      title: t("firstQuestSnatch"),
+                      hint: t("firstQuestSnatchHint"),
+                      href: "/snatch",
+                      tab: "snatch" as const,
+                    },
+                    {
+                      id: "invest" as const,
+                      title: t("firstQuestInvest"),
+                      hint: t("firstQuestInvestHint"),
+                      href: "/invest",
+                      tab: "invest" as const,
+                    },
+                    {
+                      id: "territory" as const,
+                      title: t("firstQuestLand"),
+                      hint: t("firstQuestLandHint"),
+                      href: "/territory",
+                      tab: "territory" as const,
+                    },
+                  ] as const
+                ).map((row) => {
+                  const done = first.done[row.id];
+                  return (
+                    <li
+                      key={row.id}
+                      className="flex items-center gap-2 bg-[color:var(--bg-1)] px-2.5 py-2"
+                    >
+                      <span
+                        className={`shrink-0 font-mono text-[12px] font-bold ${
+                          done
+                            ? "text-[color:var(--gain)]"
+                            : "text-[color:var(--haze)]"
+                        }`}
+                      >
+                        {done ? "●" : "○"}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[13px] font-semibold text-[color:var(--ink)]">
+                          {row.title}
+                        </span>
+                        <span className="block text-[11px] text-[color:var(--ink)]/70">
+                          {row.hint}
+                        </span>
+                      </span>
+                      {done ? (
+                        <span className="shrink-0 text-[11px] font-semibold text-[color:var(--gain)]">
+                          {t("questDone")}
+                        </span>
+                      ) : (
+                        <Link
+                          href={row.href}
+                          prefetch={false}
+                          onClick={() => {
+                            unlockGameAudio();
+                            playGameSfx("tabSwitch");
+                            emitTabReset(row.tab);
+                          }}
+                          className="btn-primary shrink-0 min-h-10 px-3 text-[12px]"
+                        >
+                          {t("questGo")}
+                        </Link>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : null}
+
           <div data-daily-quests>
             <p className="eyebrow text-[color:var(--accent)]">
               {t("questTitle")}

@@ -44,6 +44,7 @@ import {
 } from "@/lib/playLoop";
 import { markOnboardStep } from "@/lib/hitGame";
 import { applyQuestLife, markDailyQuest } from "@/lib/dailyQuests";
+import { markFirstQuest } from "@/lib/firstQuests";
 import { wipeLocalTimeLeakData } from "@/lib/wipeLocalData";
 
 export type TerritoryPanelProps = {
@@ -269,6 +270,7 @@ export function TerritoryPanel({
       return;
     }
     life.adjustLifeSeconds(-res.costT);
+    if (res.kind === "buy") markFirstQuest("territory");
     const firstLand = !hasLand && res.kind === "buy";
     if (firstLand) {
       const flex = grantPlayFlex("foothold");

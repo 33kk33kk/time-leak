@@ -71,6 +71,7 @@ import {
 } from "@/lib/playerStats";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
 import { applyQuestLife, markDailyQuest } from "@/lib/dailyQuests";
+import { markFirstQuest } from "@/lib/firstQuests";
 import { peekInvestProfitTax, takeInvestProfitTax } from "@/lib/investTax";
 import {
   FUTURE_EYE_TIP_Z,
@@ -594,6 +595,8 @@ export function InvestPanel({
       setBusy(false);
       return;
     }
+
+    if (side === "buy") markFirstQuest("invest");
 
     const heldBefore = life.holdings[assetId] ?? 0;
     let taxT = 0;

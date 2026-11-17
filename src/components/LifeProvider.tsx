@@ -66,6 +66,8 @@ type LifeContextValue = {
   setHoldings: (holdings: PersistedHoldings) => void;
   /** Death reset — fresh 24h mock life. */
   resetAfterDeath: () => void;
+  /** Mock revive pack — keep progress, restore life seconds. */
+  reviveFromDeath: (seconds: number) => void;
   /**
    * Soft display ms — same as remainingMs for non-chip consumers.
    * HUD uses `useLifeDisplayMs()` / `LifeClockText` for centiseconds.
@@ -256,6 +258,18 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
     setMode("mock");
   }, [applyDeadline, setHoldings]);
 
+  const reviveFromDeath = useCallback(
+    (seconds: number) => {
+      const add = Math.max(60, Math.floor(seconds));
+      pauseAtMs = null;
+      writeStoredPauseAt(null);
+      setLifePaused(false);
+      applyDeadline(Date.now() + add * 1_000, true);
+      setError(null);
+    },
+    [applyDeadline]
+  );
+
   useEffect(() => {
     holdIfTutorial();
     if (pauseAtMs != null) {
@@ -423,6 +437,7 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
       syncFromServer,
       setHoldings,
       resetAfterDeath,
+      reviveFromDeath,
       displayMs: coarseMs,
       lifePaused,
       pauseLife,
@@ -441,6 +456,7 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
       syncFromServer,
       setHoldings,
       resetAfterDeath,
+      reviveFromDeath,
       lifePaused,
       pauseLife,
       resumeLife,

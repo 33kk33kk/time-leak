@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/components/I18nProvider";
+import { PlayerModMenu } from "@/components/PlayerModMenu";
 import { formatDurationSeconds } from "@/lib/formatDuration";
+import { displayMutedName, MOD_EVENT } from "@/lib/moderation";
 import type { RankingRow } from "@/lib/mockMarket";
 
 export type RankingBoardKind = "assets" | "snatch";
@@ -67,8 +69,11 @@ function RankingRowView({
           <span className="truncate text-[13px] font-semibold">
             {isYou
               ? youLabel?.trim() || t("rankingsYou")
-              : row.displayName}
+              : displayMutedName(row.userId, row.displayName, t("mutedLabel"))}
           </span>
+          {!isYou ? (
+            <PlayerModMenu id={row.userId} name={row.displayName} />
+          ) : null}
         </div>
         <p
           className={`mt-0.5 truncate pl-8 font-prestige text-[10px] ${
@@ -139,6 +144,12 @@ export function RankingBoard({
 }: RankingBoardProps) {
   const { t, locale } = useI18n();
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [, bumpMod] = useState(0);
+  useEffect(() => {
+    const sync = () => bumpMod((n) => n + 1);
+    window.addEventListener(MOD_EVENT, sync);
+    return () => window.removeEventListener(MOD_EVENT, sync);
+  }, []);
   const rowH = kind === "snatch" ? 52 : 44;
   // Leave room for sticky footer inside the visual frame.
   const listH = rowH * Math.max(3, viewportRows - 1);

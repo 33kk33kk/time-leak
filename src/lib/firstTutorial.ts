@@ -2,6 +2,7 @@
  * First-run cross-tab tutorial. Local-only; skip is permanent.
  */
 
+import { unlockFirstQuests } from "@/lib/firstQuests";
 import { isFirstSession, snatchMatchesPlayed } from "@/lib/playLoop";
 import { readSnatchStats } from "@/lib/playerStats";
 
@@ -59,6 +60,7 @@ export function shouldShowTutorial(): boolean {
   if (s.status === "active") return true;
   if (snatchMatchesPlayed(readSnatchStats()) > 0 || !isFirstSession()) {
     writeState({ status: "done", step: 0 });
+    unlockFirstQuests();
     return false;
   }
   return true;
@@ -82,11 +84,13 @@ export function setTutorialStep(step: number): TutorialState {
 export function completeTutorial(): TutorialState {
   const next: TutorialState = { status: "done", step: 0 };
   writeState(next);
+  unlockFirstQuests();
   return next;
 }
 
 export function skipTutorial(): TutorialState {
   const next: TutorialState = { status: "skipped", step: 0 };
   writeState(next);
+  unlockFirstQuests();
   return next;
 }

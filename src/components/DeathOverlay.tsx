@@ -10,17 +10,27 @@ import {
   subscribeSnatchDeathDefer,
 } from "@/lib/snatchDeathDefer";
 import { isFirstSession } from "@/lib/playLoop";
+import { playMockRewardedAd } from "@/lib/mockRewardedAd";
+import { haptic } from "@/lib/haptics";
+
+const REVIVE_PACK_T = 4 * 3600;
+const REVIVE_AD_T = 2 * 3600;
 
 export function DeathOverlay() {
   const { t } = useI18n();
   const life = useLife();
   const [, setDeferEpoch] = useState(0);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => subscribeSnatchDeathDefer(() => setDeferEpoch((n) => n + 1)), []);
 
   if (!life.ready || !life.isDead) return null;
-  // Snatch mid-match death → result first; overlay waits until lobby returns.
   if (isSnatchDeathDeferred()) return null;
+
+  function revive(seconds: number) {
+    haptic(20);
+    life.reviveFromDeath(seconds);
+  }
 
   return (
     <motion.div
@@ -66,13 +76,41 @@ export function DeathOverlay() {
         >
           {t("hitDeathSafety")}
         </motion.p>
+        <p className="mt-5 text-[12px] font-semibold opacity-80">
+          {t("deathReviveHint")}
+        </p>
+        <div className="mt-3 flex flex-col gap-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => revive(REVIVE_PACK_T)}
+            className="border border-current/45 bg-black/25 px-7 py-3 text-sm font-semibold tracking-[0.08em] transition hover:bg-black/40 active:scale-[0.98] disabled:opacity-40"
+          >
+            {t("deathRevivePack")}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              if (busy) return;
+              setBusy(true);
+              void playMockRewardedAd(1200).then((ok) => {
+                setBusy(false);
+                if (ok) revive(REVIVE_AD_T);
+              });
+            }}
+            className="border border-current/30 bg-black/15 px-7 py-3 text-sm font-semibold tracking-[0.08em] disabled:opacity-40"
+          >
+            {busy ? t("deathReviveBusy") : t("deathReviveAd")}
+          </button>
+        </div>
         <motion.button
           type="button"
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.32 }}
           onClick={() => life.resetAfterDeath()}
-          className="mt-10 border border-current/45 bg-black/25 px-7 py-3.5 text-sm font-semibold tracking-[0.14em] transition hover:bg-black/40 active:scale-[0.98]"
+          className="mt-8 border border-current/45 bg-black/25 px-7 py-3.5 text-sm font-semibold tracking-[0.14em] transition hover:bg-black/40 active:scale-[0.98]"
         >
           {t("deathReset")}
         </motion.button>

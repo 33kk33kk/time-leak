@@ -78,6 +78,7 @@ import {
   playerFactionId,
 } from "@/lib/territory";
 import { wipeLocalTimeLeakData } from "@/lib/wipeLocalData";
+import { SettingsReleaseBlock } from "@/components/SettingsReleaseBlock";
 
 function genreValueT(
   genre: InvestGenre,
@@ -992,6 +993,8 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
               <p className="text-[11px] leading-relaxed text-[color:var(--ink)]/70">
                 {t("hitRemindHint")}
               </p>
+
+              <SettingsReleaseBlock />
 
               {/* 5. Demo inventory — hidden in production */}
               {process.env.NODE_ENV === "development" ? (

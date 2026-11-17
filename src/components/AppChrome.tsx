@@ -9,6 +9,7 @@ import { DeathOverlay } from "@/components/DeathOverlay";
 import { MainTabs } from "@/components/MainTabs";
 import { SceneAtmosphere } from "@/components/SceneAtmosphere";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
+import { haptic } from "@/lib/haptics";
 import { emitTabReset, tabFromHref } from "@/lib/tabReset";
 import { useBgmOptional } from "@/components/BgmProvider";
 import { FirstRunTutorial } from "@/components/FirstRunTutorial";
@@ -107,6 +108,7 @@ export function AppChrome({ children: _children }: { children: React.ReactNode }
                 onClick={() => {
                   unlockGameAudio();
                   playGameSfx("tabSwitch");
+                  haptic(8);
                   // Always reset the target tab to its default start screen
                   // (even when already active). Snatch mid-match is protected
                   // inside SnatchLobby.

@@ -12,6 +12,7 @@ import {
 import { springSoft, stampIn } from "@/lib/motion";
 import { bankPct } from "@/lib/timeSnatchRules";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
+import { PlayerModMenu } from "@/components/PlayerModMenu";
 import { readSnatchStats } from "@/lib/playerStats";
 import { snatchRematchCtaKey, visiblePlayFlex } from "@/lib/playLoop";
 import {
@@ -457,6 +458,15 @@ export function SnatchResultScreen({
 
         {subtitle ? (
           <p className="mt-3 text-base text-[color:var(--ink)]">{subtitle}</p>
+        ) : null}
+
+        {oppName ? (
+          <div className="mt-2 flex items-center justify-end gap-1">
+            <span className="truncate text-[12px] font-semibold text-[color:var(--ink)]/80">
+              {oppName}
+            </span>
+            <PlayerModMenu id={`snatch:${oppName}`} name={oppName} />
+          </div>
         ) : null}
 
         {outcome === "win" ? (

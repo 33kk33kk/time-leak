@@ -33,6 +33,7 @@ import {
   snatchMatchesPlayed,
 } from "@/lib/playLoop";
 import { applyQuestLife, markDailyQuest } from "@/lib/dailyQuests";
+import { markFirstQuest } from "@/lib/firstQuests";
 import {
   VIP_ENTRY_FEE_T,
   addWastedT,
@@ -897,6 +898,7 @@ export function SnatchLobby({
         markDailyQuest("snatch"),
         lifeRef.current.adjustLifeSeconds
       );
+      markFirstQuest("snatch");
       grantPlayFlex("challenger");
       if (outcome === "win") grantPlayFlex("firstWin");
       if (outcome === "win" && chipDelta > 0) {
