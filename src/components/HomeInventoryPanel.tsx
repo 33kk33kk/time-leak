@@ -266,7 +266,7 @@ export function HomeInventoryPanel({
   }
 
   return (
-    <section className="mt-3">
+    <section>
       <button
         type="button"
         aria-label={t("homeInventoryOpen")}

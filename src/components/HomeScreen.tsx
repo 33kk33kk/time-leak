@@ -10,7 +10,6 @@ import { RankingBoard, type RankingBoardKind } from "@/components/RankingBoard";
 import { HomeRetentionBlocks } from "@/components/HomeRetentionBlocks";
 import { LifeMark } from "@/components/LifeMark";
 import {
-  formatDurationMs,
   formatDurationSeconds,
   formatPnlRate,
 } from "@/lib/formatDuration";
@@ -465,48 +464,37 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
           ) : null}
           {profileReady ? profile.displayName : "\u00a0"}
         </p>
-        <p className="eyebrow mt-2">{t("homeStatusTitle")}</p>
       </section>
 
-      <section className="relative mt-3 grid grid-cols-2 gap-3">
-        <div className="panel px-3 py-3">
-          <p className="eyebrow">{t("homeLivedLabel")}</p>
-          <p className="mt-1 font-mono text-base tabular-nums text-[color:var(--ink)]">
-            {life.ready
-              ? formatDurationMs(livedMs, locale)
-              : t("lifeSyncing")}
-          </p>
-        </div>
-        <div className="panel relative overflow-hidden px-3 py-3">
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 bg-[linear-gradient(135deg,rgba(62,224,138,0.1),transparent_60%)]"
-          />
-          <p className="eyebrow relative flex items-center gap-1">
-            <span className="text-[color:var(--accent)]">
-              <LifeMark size={12} />
-            </span>
-            {t("homeRemainingLabel")}
-          </p>
-          <p
-            className={`relative mt-1 font-mono text-xl font-semibold tabular-nums ${
-              life.isDead
-                ? "text-[color:var(--danger)]"
-                : "text-[color:var(--accent)]"
-            }`}
-          >
-            {!life.ready
-              ? t("lifeSyncing")
-              : life.isDead
-                ? t("lifeChipEmpty")
-                : (
-                    <LifeClockText
-                      className="font-mono text-xl font-semibold tabular-nums"
-                      enabled={active && life.ready && !life.isDead}
-                    />
-                  )}
-          </p>
-        </div>
+      <section className="panel relative mt-3 overflow-hidden px-3 py-3">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-[linear-gradient(135deg,rgba(62,224,138,0.1),transparent_60%)]"
+        />
+        <p className="eyebrow relative flex items-center gap-1">
+          <span className="text-[color:var(--accent)]">
+            <LifeMark size={12} />
+          </span>
+          {t("homeRemainingLabel")}
+        </p>
+        <p
+          className={`relative mt-1 font-mono text-xl font-semibold tabular-nums ${
+            life.isDead
+              ? "text-[color:var(--danger)]"
+              : "text-[color:var(--accent)]"
+          }`}
+        >
+          {!life.ready
+            ? t("lifeSyncing")
+            : life.isDead
+              ? t("lifeChipEmpty")
+              : (
+                  <LifeClockText
+                    className="font-mono text-xl font-semibold tabular-nums"
+                    enabled={active && life.ready && !life.isDead}
+                  />
+                )}
+        </p>
       </section>
 
       <Link
@@ -542,19 +530,6 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
         </span>
       </Link>
 
-      <HomeRetentionBlocks
-        active={active}
-        hourlyIncomeT={incomeT}
-        assetsRank={
-          rankings.find((r) => r.userId === highlightId)?.rank ?? null
-        }
-        snatchRank={
-          snatchRankings.find((r) => r.userId === highlightId)?.rank ??
-          snatchOutside?.rank ??
-          null
-        }
-      />
-
       <section className="relative mt-3" data-home-rankings>
         <p className="eyebrow">{t("homeRankingsTitle")}</p>
         <div className="mt-2">
@@ -587,10 +562,25 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
         </div>
       </section>
 
+      <HomeRetentionBlocks
+        active={active}
+        hourlyIncomeT={incomeT}
+        assetsRank={
+          rankings.find((r) => r.userId === highlightId)?.rank ?? null
+        }
+        snatchRank={
+          snatchRankings.find((r) => r.userId === highlightId)?.rank ??
+          snatchOutside?.rank ??
+          null
+        }
+      />
+
       <HitGameHome
         snatch={snatch}
         playFlex={playFlex}
         youName={profileReady ? profile.displayName : "自分"}
+        hourlyIncomeT={incomeT}
+        livedMs={livedMs}
       >
       <section className="panel relative mt-1">
         <div className="flex items-center justify-between gap-2 px-3 py-2">

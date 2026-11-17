@@ -743,6 +743,11 @@ const ja = {
   hitMore: "もっと見る",
   hitMoreOpen: "開く",
   hitMoreHide: "閉じる",
+  hitLivedLine: "経過 {amount}",
+  territoryHubLead:
+    "加入・作成・運営はここ。領地の取り合いが地図。",
+  territoryMapNeedFaction:
+    "先に派閥ハブで所属してから、地図で足場を取れ。",
   questTitle: "デイリークエスト",
   questLead: "1日1回。終わったら小さな報酬。",
   questProgress: "{n}/{total}",
@@ -1643,6 +1648,11 @@ const en: Record<MessageKey, string> = {
   hitMore: "More",
   hitMoreOpen: "Open",
   hitMoreHide: "Close",
+  hitLivedLine: "Elapsed {amount}",
+  territoryHubLead:
+    "Join, found, and run the faction here. Land fights live on the map.",
+  territoryMapNeedFaction:
+    "Join a faction in the hub first, then take a foothold on the map.",
   questTitle: "Daily quests",
   questLead: "Once a day. Finish one, get a mini reward.",
   questProgress: "{n}/{total}",

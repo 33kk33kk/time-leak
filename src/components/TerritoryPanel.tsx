@@ -394,8 +394,8 @@ export function TerritoryPanel({
       <div className="tl-seg grid-cols-3 shrink-0">
         {(
           [
-            ["faction", "territoryTabFaction"],
             ["map", "territoryTabMap"],
+            ["faction", "territoryTabFaction"],
             ["season", "territoryTabSeason"],
           ] as const
         ).map(([id, key]) => (
@@ -416,6 +416,24 @@ export function TerritoryPanel({
 
       {view === "map" && (
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+          {!myFid ? (
+            <div className="mb-2 flex shrink-0 items-center gap-2 px-0.5">
+              <p className="min-w-0 flex-1 text-[12px] font-semibold leading-snug text-[color:var(--ink)]/85">
+                {t("territoryMapNeedFaction")}
+              </p>
+              <button
+                type="button"
+                className="btn-primary min-h-9 shrink-0 px-3 text-[12px]"
+                onClick={() => {
+                  unlockGameAudio();
+                  playGameSfx("tabSwitch");
+                  setView("faction");
+                }}
+              >
+                {t("loopNextJoin")}
+              </button>
+            </div>
+          ) : null}
           <div className="flex shrink-0 items-center gap-2 px-0.5 pb-2">
             <p className="min-w-0 flex-1 truncate text-[12px] font-semibold text-[color:var(--ink)]/80">
               {t(seasonStoryKey)}

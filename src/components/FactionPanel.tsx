@@ -165,6 +165,9 @@ export function FactionPanel({
 
     return (
       <div className="flex flex-col gap-3">
+        <p className="text-[12px] font-semibold leading-snug text-[color:var(--ink)]/80">
+          {t("territoryHubLead")}
+        </p>
         {leader ? (
           <p className="text-sm font-semibold text-[color:var(--ink)]">
             {t("loopSeasonLead", { name: leader.name, n: leader.area })}
@@ -319,6 +322,9 @@ export function FactionPanel({
 
   return (
     <div className="flex flex-col gap-4">
+      <p className="text-[12px] font-semibold leading-snug text-[color:var(--ink)]/80">
+        {t("territoryHubLead")}
+      </p>
       <p className="text-sm font-semibold text-[color:var(--ink)]">
         {joinLeader
           ? t("loopSeasonLead", {

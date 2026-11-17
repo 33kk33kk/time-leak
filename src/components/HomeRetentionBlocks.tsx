@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useI18n } from "@/components/I18nProvider";
 import { useLife } from "@/components/LifeProvider";
 import { HomeReturnPops } from "@/components/HomeReturnPops";
-import { HomeInventoryPanel } from "@/components/HomeInventoryPanel";
 import { BestSnatchPanel } from "@/components/BestSnatchPanel";
 import {
   claimIdleDividends,
@@ -18,18 +17,8 @@ import {
 import { playMockRewardedAd } from "@/lib/mockRewardedAd";
 import {
   emptyActiveBuffs,
-  emptyInventoryCounts,
-  grantMockAdInventory,
   readActiveBuffs,
-  readFutureEyeTip,
-  readInventory,
-  useCapExtend,
-  useDividendBoost,
-  useFutureEye,
-  useTimePact,
   type ActiveBuffs,
-  type InventoryCounts,
-  type InventoryItemId,
 } from "@/lib/inventory";
 import {
   claimDailyLogin,
@@ -40,16 +29,6 @@ import { listBestSnatch, type BestSnatchEntry } from "@/lib/bestSnatch";
 import { addLifetimeEarnedT } from "@/lib/playerProfile";
 import { consumeRankDelta } from "@/lib/rankMemory";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
-import type { MessageKey } from "@/lib/i18n/messages";
-
-const ITEM_NAME: Record<InventoryItemId, MessageKey> = {
-  loss_insurance_30: "itemLossInsurance",
-  abyss_stake_90: "itemAbyssStake",
-  dividend_cap_extend: "itemCapExtend",
-  dividend_boost: "itemDivBoost",
-  future_eye: "itemFutureEye",
-  time_pact: "itemTimePact",
-};
 
 /** Cold-open: only prompt if last online checkpoint is at least this old. */
 const COLD_RETURN_GAP_MS = 30_000;
@@ -75,12 +54,7 @@ export function HomeRetentionBlocks({
   const { t } = useI18n();
   const life = useLife();
   const [idle, setIdle] = useState<IdleDividendState | null>(null);
-  // SSR-safe zeros — hydrate from localStorage after mount.
-  const [counts, setCounts] = useState<InventoryCounts>(() =>
-    emptyInventoryCounts()
-  );
   const [buffs, setBuffs] = useState<ActiveBuffs>(() => emptyActiveBuffs());
-  const [invFlash, setInvFlash] = useState<string | null>(null);
   const [best, setBest] = useState<BestSnatchEntry[]>([]);
   const [loginToast, setLoginToast] = useState<ReturnType<
     typeof peekLoginToast
@@ -89,11 +63,6 @@ export function HomeRetentionBlocks({
   const [rankChips, setRankChips] = useState<string[]>([]);
   /** Claim sheet only on cold launch / splash-resume — never mid-session nav. */
   const [showIdleClaim, setShowIdleClaim] = useState(false);
-
-  const refreshInv = useCallback(() => {
-    setCounts(readInventory());
-    setBuffs(readActiveBuffs());
-  }, []);
 
   const applyRankDeltaOnce = useCallback(() => {
     if (didColdRankOffer) return;
@@ -143,8 +112,8 @@ export function HomeRetentionBlocks({
     }
 
     setBest(listBestSnatch());
-    refreshInv();
-  }, [life.ready, active, hourlyIncomeT, refreshInv]);
+    setBuffs(readActiveBuffs());
+  }, [life.ready, active, hourlyIncomeT]);
 
   // Cold document open / splash-resume — once per JS session. Not tab switches.
   useEffect(() => {
@@ -229,32 +198,6 @@ export function HomeRetentionBlocks({
     return true;
   };
 
-  const onUseItem = (id: InventoryItemId) => {
-    let ok = false;
-    if (id === "dividend_cap_extend") ok = useCapExtend();
-    if (id === "dividend_boost") ok = useDividendBoost();
-    if (id === "time_pact") ok = useTimePact();
-    if (id === "future_eye") {
-      if (readFutureEyeTip()) {
-        setInvFlash(t("investFutureEyeArmed", { asset: "—", dir: "…" }));
-        refreshInv();
-        return;
-      }
-      ok = useFutureEye() != null;
-    }
-    refreshInv();
-    if (ok) {
-      setInvFlash(t("homeInventoryUsed", { item: t(ITEM_NAME[id]) }));
-      setIdle(touchOnlinePresence(hourlyIncomeT));
-    }
-  };
-
-  const onAdGrant = () => {
-    grantMockAdInventory();
-    refreshInv();
-    setInvFlash(t("itemAdGrantDone"));
-  };
-
   return (
     <div className="contents">
       <HomeReturnPops
@@ -280,16 +223,6 @@ export function HomeRetentionBlocks({
         rankChips={rankChips}
         onDismissRank={() => setRankChips([])}
         remainingTimeT={Math.floor(life.remainingTimeT)}
-      />
-
-      <HomeInventoryPanel
-        counts={counts}
-        buffs={buffs}
-        onUse={onUseItem}
-        onAdGrant={
-          process.env.NODE_ENV === "development" ? onAdGrant : undefined
-        }
-        flash={invFlash}
       />
 
       <BestSnatchPanel entries={best} onChange={() => setBest(listBestSnatch())} />
