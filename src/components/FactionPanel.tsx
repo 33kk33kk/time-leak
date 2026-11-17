@@ -20,6 +20,9 @@ import {
   type TerritoryState,
 } from "@/lib/territory";
 
+/** Stable until a full page reload — not on tab remount or shuffle clicks. */
+const REC_SEED = Date.now();
+
 export type FactionPanelProps = {
   state: TerritoryState;
   playerId: string;
@@ -96,7 +99,6 @@ export function FactionPanel({
 
   const [name, setName] = useState("");
   const [query, setQuery] = useState("");
-  const [recSeed, setRecSeed] = useState(() => Date.now());
   const [joinMode, setJoinMode] = useState<"open" | "application">(
     "application"
   );
@@ -112,8 +114,8 @@ export function FactionPanel({
   }, [myFid, onChanged]);
 
   const recommended = useMemo(
-    () => pickRecommendedFactions(state, FACTION_REC_COUNT, recSeed),
-    [state, recSeed]
+    () => pickRecommendedFactions(state, FACTION_REC_COUNT, REC_SEED),
+    [state]
   );
   const searchHits = useMemo(
     () => searchFactions(state, query),
@@ -338,18 +340,9 @@ export function FactionPanel({
       </p>
 
       <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <p className="eyebrow text-[color:var(--accent)]">
-            {t("territoryJoinRecs")}
-          </p>
-          <button
-            type="button"
-            className="btn-steel min-h-9 shrink-0 px-3 text-xs"
-            onClick={() => setRecSeed((n) => n + 1)}
-          >
-            {t("territoryJoinShuffle")}
-          </button>
-        </div>
+        <p className="eyebrow text-[color:var(--accent)]">
+          {t("territoryJoinRecs")}
+        </p>
         <p className="text-xs font-semibold text-[color:var(--ink)]">
           {t("territoryJoinRecsHint")}
         </p>

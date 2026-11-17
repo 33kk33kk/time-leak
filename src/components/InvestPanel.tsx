@@ -1159,17 +1159,23 @@ export function InvestPanel({
               ) : null}
             </div>
 
-            <div className="min-h-0 flex-1 overflow-hidden">
+            <div className="flex min-h-0 flex-1 flex-col gap-1.5">
               <div
                 className={
                   detailChange >= 0
-                    ? "h-9 text-[color:var(--gain)]"
-                    : "h-9 text-[color:var(--danger)]"
+                    ? "min-h-0 flex-1 text-[color:var(--gain)]"
+                    : "min-h-0 flex-1 text-[color:var(--danger)]"
                 }
               >
-                <Sparkline values={detailSeries} height={36} />
+                <Sparkline
+                  values={detailSeries}
+                  width={320}
+                  height={160}
+                  fill
+                  className="h-full w-full"
+                />
               </div>
-              <div className="mt-1 grid grid-cols-3 gap-2 font-mono text-[11px] tabular-nums">
+              <div className="grid shrink-0 grid-cols-3 gap-2 font-mono text-[11px] tabular-nums">
                 <p className="min-w-0 truncate">
                   {t("investHeld")}{" "}
                   <span className="text-[color:var(--ink)]">
@@ -1192,7 +1198,7 @@ export function InvestPanel({
               </div>
             </div>
 
-            <section className="tl-card mt-auto shrink-0 space-y-1.5 px-2.5 py-2">
+            <section className="tl-card shrink-0 space-y-1.5 px-2.5 py-2">
               <div className="flex items-center gap-1.5">
                 <label className="sr-only" htmlFor="invest-qty">
                   {t("investAmount")}

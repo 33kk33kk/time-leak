@@ -10,6 +10,8 @@ type SparklineProps = {
   /** Stroke color — defaults to accent via currentColor. */
   stroke?: string;
   ariaLabel?: string;
+  /** Stretch to the parent box; viewBox still uses width/height. */
+  fill?: boolean;
 };
 
 /**
@@ -22,13 +24,17 @@ function SparklineInner({
   className = "",
   stroke = "currentColor",
   ariaLabel = "price history",
+  fill = false,
 }: SparklineProps) {
+  const svgW = fill ? "100%" : width;
+  const svgH = fill ? "100%" : height;
   if (values.length < 2) {
     return (
       <svg
-        width={width}
-        height={height}
+        width={svgW}
+        height={svgH}
         viewBox={`0 0 ${width} ${height}`}
+        preserveAspectRatio={fill ? "none" : undefined}
         className={className}
         aria-hidden
       >
@@ -64,7 +70,7 @@ function SparklineInner({
   return (
     <svg
       width="100%"
-      height={height}
+      height={svgH}
       viewBox={`0 0 ${width} ${height}`}
       preserveAspectRatio="none"
       className={className}
