@@ -3,9 +3,12 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "@/components/I18nProvider";
 import {
+  banPlayer,
+  isBanned,
   isMuted,
   mutePlayer,
   submitReport,
+  unbanPlayer,
   unmutePlayer,
   type ReportReason,
 } from "@/lib/moderation";
@@ -21,11 +24,13 @@ export function PlayerModMenu({
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [banned, setBanned] = useState(false);
   const [report, setReport] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
 
   useEffect(() => {
     setMuted(isMuted(id));
+    setBanned(isBanned(id));
   }, [id, open]);
 
   if (!id) return null;
@@ -68,6 +73,19 @@ export function PlayerModMenu({
             }}
           >
             {t("reportAction")}
+          </button>
+          <button
+            type="button"
+            className="min-h-9 w-full text-left text-[12px] font-semibold"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (banned) unbanPlayer(id);
+              else banPlayer(id, name);
+              setBanned(!banned);
+              haptic(12);
+            }}
+          >
+            {banned ? t("unbanAction") : t("banAction")}
           </button>
           {report ? (
             <div className="mt-1 grid grid-cols-2 gap-1">

@@ -90,6 +90,21 @@ export function recoverFromUnknownError(reason?: string): boolean {
   return true;
 }
 
+/** Settings demo: mark a recover and reload (no invented support URL). */
+export function simulateCrashRecover(): boolean {
+  if (!saveCrashSnapshot()) return false;
+  const ls = store();
+  if (!ls) return false;
+  try {
+    ls.setItem(CRASH_PENDING_KEY, "1");
+    ls.removeItem(CRASH_ARMED_KEY);
+  } catch {
+    return false;
+  }
+  window.setTimeout(() => window.location.reload(), 0);
+  return true;
+}
+
 export function installCrashGuard(): () => void {
   if (typeof window === "undefined") return () => {};
   const onError = (e: ErrorEvent) => {

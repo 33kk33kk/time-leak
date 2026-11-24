@@ -5,7 +5,7 @@ import { useI18n } from "@/components/I18nProvider";
 import { haptic } from "@/lib/haptics";
 import { PlayerModMenu } from "@/components/PlayerModMenu";
 import { formatDurationSeconds } from "@/lib/formatDuration";
-import { displayMutedName, MOD_EVENT } from "@/lib/moderation";
+import { displayModName, MOD_EVENT } from "@/lib/moderation";
 import type { RankingRow } from "@/lib/mockMarket";
 
 export type RankingBoardKind = "assets" | "snatch";
@@ -66,7 +66,12 @@ function RankingRowView({
           <span className="truncate text-[13px] font-semibold">
             {isYou
               ? youLabel?.trim() || t("rankingsYou")
-              : displayMutedName(row.userId, row.displayName, t("mutedLabel"))}
+              : displayModName(
+                  row.userId,
+                  row.displayName,
+                  t("mutedLabel"),
+                  t("bannedLabel")
+                )}
           </span>
           {!isYou ? (
             <PlayerModMenu id={row.userId} name={row.displayName} />

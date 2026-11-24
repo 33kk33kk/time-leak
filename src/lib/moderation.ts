@@ -4,6 +4,7 @@
 
 export const MUTE_KEY = "time-leak.muted.v1";
 export const REPORT_KEY = "time-leak.reports.v1";
+export const BAN_KEY = "time-leak.banned.v1";
 export const MOD_EVENT = "time-leak:moderation";
 
 export type MuteEntry = {
@@ -123,4 +124,72 @@ export function submitReport(
 
 export function listReports(): ReportEntry[] {
   return readReports();
+}
+
+export type BanEntry = {
+  id: string;
+  name: string;
+  atMs: number;
+};
+
+function readBans(): BanEntry[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(BAN_KEY);
+    if (!raw) return [];
+    const o = JSON.parse(raw) as { list?: BanEntry[] };
+    if (!Array.isArray(o.list)) return [];
+    return o.list.filter(
+      (e) => e && typeof e.id === "string" && typeof e.name === "string"
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writeBans(list: BanEntry[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(BAN_KEY, JSON.stringify({ list }));
+  } catch {
+    /* */
+  }
+  emit();
+}
+
+export function listBanned(): BanEntry[] {
+  return readBans();
+}
+
+export function isBanned(id: string): boolean {
+  const key = id.trim();
+  if (!key) return false;
+  return readBans().some((e) => e.id === key);
+}
+
+export function banPlayer(id: string, name: string): void {
+  const key = id.trim();
+  if (!key) return;
+  const list = readBans().filter((e) => e.id !== key);
+  list.unshift({
+    id: key,
+    name: name.trim().slice(0, 24) || key,
+    atMs: Date.now(),
+  });
+  writeBans(list.slice(0, 80));
+  mutePlayer(key, name);
+}
+
+export function unbanPlayer(id: string): void {
+  writeBans(readBans().filter((e) => e.id !== id));
+}
+
+export function displayModName(
+  id: string,
+  name: string,
+  mutedLabel: string,
+  bannedLabel: string
+): string {
+  if (isBanned(id)) return bannedLabel;
+  return displayMutedName(id, name, mutedLabel);
 }

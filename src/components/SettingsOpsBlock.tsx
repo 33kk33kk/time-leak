@@ -19,9 +19,15 @@ import {
   type AccountProvider,
   type IapSku,
 } from "@/lib/mockOps";
-import { listReports } from "@/lib/moderation";
+import {
+  banPlayer,
+  isBanned,
+  listReports,
+  unbanPlayer,
+} from "@/lib/moderation";
 import { haptic } from "@/lib/haptics";
 import { IosToggle } from "@/components/IosToggle";
+import { simulateCrashRecover } from "@/lib/crashGuard";
 
 const PROVIDERS: Exclude<AccountProvider, "guest">[] = [
   "email",
@@ -75,6 +81,8 @@ export function SettingsOpsBlock() {
   const [deviceOpen, setDeviceOpen] = useState(false);
   const [legalOpen, setLegalOpen] = useState(false);
   const [reportsOpen, setReportsOpen] = useState(false);
+  const [storeOpen, setStoreOpen] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
 
   useEffect(() => {
     const sync = () => {
@@ -95,7 +103,7 @@ export function SettingsOpsBlock() {
       <div className="tl-card px-3 py-3">
         <p className="eyebrow">{t("opsAccountTitle")}</p>
         <p className="mt-1.5 text-[12px] leading-relaxed text-[color:var(--ink)]/80">
-          {t("opsAccountHint")}
+          {t("opsCloudMigrateHint")}
         </p>
         <p className="mt-1 font-mono text-[12px] text-[color:var(--accent)]">
           {ops.account.label}
@@ -138,10 +146,15 @@ export function SettingsOpsBlock() {
         <div className="mt-2 flex gap-1.5">
           <button
             type="button"
-            className="btn-steel min-h-10 flex-1 text-[12px]"
+            className="btn-steel min-h-12 flex-1 text-[13px]"
             onClick={() => {
+              const res = cloudSaveMock();
               note(
-                cloudSaveMock() ? t("opsCloudSaved") : t("opsCloudFail")
+                res === "ok"
+                  ? t("opsCloudSaved")
+                  : res === "need-account"
+                    ? t("opsCloudNeedAccount")
+                    : t("opsCloudFail")
               );
               setOps(readMockOps());
             }}
@@ -150,11 +163,21 @@ export function SettingsOpsBlock() {
           </button>
           <button
             type="button"
-            className="btn-primary min-h-10 flex-1 text-[12px]"
+            className="btn-primary min-h-12 flex-1 text-[13px]"
             onClick={() => {
-              const ok = cloudLoadMock();
-              note(ok ? t("opsCloudLoaded") : t("opsCloudEmpty"));
-              if (ok) window.setTimeout(() => window.location.reload(), 400);
+              const res = cloudLoadMock();
+              note(
+                res === "ok"
+                  ? t("opsCloudLoaded")
+                  : res === "need-account"
+                    ? t("opsCloudNeedAccount")
+                    : res === "empty"
+                      ? t("opsCloudEmpty")
+                      : t("opsCloudFail")
+              );
+              if (res === "ok") {
+                window.setTimeout(() => window.location.reload(), 400);
+              }
             }}
           >
             {t("opsCloudLoad")}
@@ -173,7 +196,7 @@ export function SettingsOpsBlock() {
         onToggle={() => setShopOpen((v) => !v)}
       >
         <p className="text-[12px] text-[color:var(--ink)]/80">
-          {t("opsIapHint")}
+          {t("opsIapHint")} {t("opsIapAgeNote")}
         </p>
         <ul className="mt-2 space-y-1.5">
           {IAP_CATALOG.map((row) => (
@@ -202,7 +225,11 @@ export function SettingsOpsBlock() {
                 type="button"
                 className="btn-primary min-h-9 shrink-0 px-3 text-[12px]"
                 onClick={() => {
-                  buyIapMock(row.sku as IapSku);
+                  const rec = buyIapMock(row.sku as IapSku);
+                  if (rec === "need-age") {
+                    note(t("ageGateNeed"));
+                    return;
+                  }
                   if (row.lifeT > 0) life.adjustLifeSeconds(row.lifeT);
                   setOps(readMockOps());
                   note(t("opsIapBought"));
@@ -225,11 +252,37 @@ export function SettingsOpsBlock() {
         >
           {t("opsIapRestore")}
         </button>
-        {ops.receipts[0] ? (
-          <p className="mt-1.5 font-mono text-[10px] text-[color:var(--ink)]/55">
-            {t("opsIapLast", { id: ops.receipts[0].id.slice(-8) })}
+        <p className="eyebrow mt-3">{t("opsIapReceipts")}</p>
+        {ops.receipts.length === 0 ? (
+          <p className="mt-1.5 text-[12px] text-[color:var(--ink)]/70">
+            {t("opsIapReceiptEmpty")}
           </p>
-        ) : null}
+        ) : (
+          <ul className="mt-1.5 space-y-1">
+            {ops.receipts.slice(0, 8).map((r) => (
+              <li
+                key={r.id}
+                className="flex justify-between gap-2 font-mono text-[11px] text-[color:var(--ink)]/80"
+              >
+                <span className="truncate">
+                  {t(
+                    r.sku === "iap_revive"
+                      ? "opsIapRevive"
+                      : r.sku === "iap_pass"
+                        ? "opsIapPass"
+                        : "opsIapCloud"
+                  )}
+                </span>
+                <span className="shrink-0">
+                  {new Date(r.atMs).toLocaleString(
+                    locale === "ja" ? "ja-JP" : "en-US",
+                    { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </OpsFold>
 
       <OpsFold
@@ -339,13 +392,81 @@ export function SettingsOpsBlock() {
                           : "reportOther"
                   )}
                 </span>
-                <span className="shrink-0 text-[color:var(--haze)]">
-                  {t("opsReportsQueued")}
-                </span>
+                <button
+                  type="button"
+                  className="shrink-0 text-[12px] font-bold text-[color:var(--accent)]"
+                  onClick={() => {
+                    const banned = isBanned(r.id);
+                    if (banned) unbanPlayer(r.id);
+                    else banPlayer(r.id, r.name);
+                    setReports(listReports());
+                    note(banned ? t("opsBanOff") : t("opsBanDone"));
+                    haptic(10);
+                  }}
+                >
+                  {isBanned(r.id) ? t("unbanAction") : t("banAction")}
+                </button>
               </li>
             ))}
           </ul>
         )}
+      </OpsFold>
+
+      <OpsFold
+        title={t("opsStoreShotsTitle")}
+        open={storeOpen}
+        onToggle={() => setStoreOpen((v) => !v)}
+      >
+        <p className="text-[12px] text-[color:var(--ink)]/80">
+          {t("opsStoreShotsHint")}
+        </p>
+        <div className="mt-2 grid grid-cols-4 gap-1.5">
+          {(
+            [
+              ["opsStoreShotHome", "H"],
+              ["opsStoreShotSnatch", "S"],
+              ["opsStoreShotInvest", "I"],
+              ["opsStoreShotLand", "F"],
+            ] as const
+          ).map(([key, mark]) => (
+            <div
+              key={key}
+              className="overflow-hidden rounded-[10px] bg-[#050807] px-1 pb-1.5 pt-1 shadow-[var(--elev-1)]"
+            >
+              <div className="mx-auto h-1 w-5 rounded-full bg-[color:var(--ink)]/25" />
+              <div className="mt-1 h-16 rounded-[6px] bg-[linear-gradient(180deg,#101614,var(--accent-deep))]" />
+              <p className="mt-1 text-center font-mono text-[9px] font-bold text-[color:var(--accent)]">
+                {mark}
+              </p>
+              <p className="truncate text-center text-[9px] font-semibold text-[color:var(--ink)]">
+                {t(key)}
+              </p>
+            </div>
+          ))}
+        </div>
+      </OpsFold>
+
+      <OpsFold
+        title={t("opsSupportTitle")}
+        open={supportOpen}
+        onToggle={() => setSupportOpen((v) => !v)}
+      >
+        <p className="text-[12px] leading-relaxed text-[color:var(--ink)]/80">
+          {t("opsSupportHint")}
+        </p>
+        <p className="mt-2 text-[12px] text-[color:var(--ink)]/80">
+          {t("opsCrashHint")}
+        </p>
+        <button
+          type="button"
+          className="btn-primary mt-2 min-h-12 w-full text-[14px]"
+          onClick={() => {
+            haptic(12);
+            if (!simulateCrashRecover()) note(t("opsCrashFail"));
+          }}
+        >
+          {t("opsCrashTest")}
+        </button>
       </OpsFold>
 
       {ops.adLastNetwork ? (

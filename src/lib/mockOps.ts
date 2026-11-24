@@ -10,6 +10,7 @@ import {
   type LocalBackupFile,
 } from "@/lib/localBackup";
 import { grantInventoryItem } from "@/lib/inventory";
+import { readConsent } from "@/lib/haptics";
 import { readSnatchRating } from "@/lib/snatchRating";
 import { dailyQuestDoneCount, readDailyQuests } from "@/lib/dailyQuests";
 import { playerFactionId, ensureTerritoryState, getTerritoryPlayerId } from "@/lib/territory";
@@ -208,9 +209,13 @@ function hash(s: string): number {
   return h;
 }
 
-export function cloudSaveMock(): boolean {
+export type CloudResult = "ok" | "need-account" | "empty" | "fail";
+
+/** Device → account slot. Guest cannot migrate. Same provider restores on another sign-in. */
+export function cloudSaveMock(): CloudResult {
   const st = read();
-  if (typeof window === "undefined") return false;
+  if (typeof window === "undefined") return "fail";
+  if (st.account.provider === "guest") return "need-account";
   try {
     const file = exportLocalBackup();
     window.localStorage.setItem(
@@ -218,27 +223,30 @@ export function cloudSaveMock(): boolean {
       JSON.stringify(file)
     );
     write({ ...st, cloudAt: new Date().toISOString() });
-    return true;
+    return "ok";
   } catch {
-    return false;
+    return "fail";
   }
 }
 
-export function cloudLoadMock(): boolean {
-  if (typeof window === "undefined") return false;
+/** Account slot → this device. */
+export function cloudLoadMock(): CloudResult {
+  if (typeof window === "undefined") return "fail";
   const st = read();
+  if (st.account.provider === "guest") return "need-account";
   try {
     const raw = window.localStorage.getItem(CLOUD_SLOT_PREFIX + st.account.id);
-    if (!raw) return false;
+    if (!raw) return "empty";
     const file = JSON.parse(raw) as LocalBackupFile;
     applyLocalBackup(file);
-    return true;
+    return "ok";
   } catch {
-    return false;
+    return "fail";
   }
 }
 
-export function buyIapMock(sku: IapSku): IapReceipt {
+export function buyIapMock(sku: IapSku): IapReceipt | "need-age" {
+  if (!readConsent().age13) return "need-age";
   const st = read();
   const rec: IapReceipt = {
     id: `rcpt-${sku}-${Date.now()}`,
