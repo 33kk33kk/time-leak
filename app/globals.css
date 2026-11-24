@@ -301,6 +301,11 @@ html[data-splash-morph="1"] [data-brand-landing] {
   .btn-steel:active {
     transform: scale(0.98);
   }
+  .btn-steel:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
+    box-shadow: none;
+  }
 
   .eyebrow {
     font-size: 11px;
@@ -358,6 +363,15 @@ html[data-splash-morph="1"] [data-brand-landing] {
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     background: var(--surface-strong);
     box-shadow: var(--elev-2);
+  }
+  .tl-sheet::before {
+    content: "";
+    display: block;
+    width: 36px;
+    height: 5px;
+    margin: 8px auto 0;
+    border-radius: var(--radius-pill);
+    background: rgba(232, 243, 236, 0.28);
   }
 
   .tl-modal {
@@ -481,6 +495,85 @@ html[data-splash-morph="1"] [data-brand-landing] {
     color: #052010;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
   }
+  .tl-seg-item:disabled {
+    opacity: 0.4;
+  }
+
+  /* iOS Settings switch */
+  .tl-toggle {
+    position: relative;
+    display: inline-flex;
+    width: 51px;
+    height: 31px;
+    flex-shrink: 0;
+    align-items: center;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: #3a3d40;
+    padding: 0;
+    transition: background 0.2s ease;
+  }
+  .tl-toggle[data-on="1"] {
+    background: var(--accent);
+  }
+  .tl-toggle:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
+  }
+  .tl-toggle-knob {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 27px;
+    height: 27px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    transition: transform 0.2s ease;
+  }
+  .tl-toggle[data-on="1"] .tl-toggle-knob {
+    transform: translateX(20px);
+  }
+
+  .tl-group {
+    overflow: hidden;
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: var(--elev-1);
+  }
+  .tl-group-row {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 16px;
+  }
+  .tl-group-row + .tl-group-row {
+    box-shadow: inset 0 1px 0 var(--line);
+  }
+
+  .tl-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 4px;
+    border-radius: var(--radius-pill);
+    background: rgba(232, 243, 236, 0.18);
+    outline: none;
+  }
+  .tl-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    cursor: pointer;
+  }
+  .tl-slider:disabled {
+    opacity: 0.4;
+  }
 
   .tl-nav {
     display: grid;
@@ -540,6 +633,11 @@ html[data-splash-morph="1"] [data-brand-landing] {
 /* Shared chrome: round controls inside the phone so square boxes stop reading as web UI. */
 .phone-frame :where(button, input, select, textarea) {
   border-radius: var(--radius-sm);
+}
+
+.phone-frame :where(button, input, select, textarea):disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
 }
 
 .phone-frame :where(input, select, textarea) {

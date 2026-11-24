@@ -21,6 +21,7 @@ import {
 } from "@/lib/mockOps";
 import { listReports } from "@/lib/moderation";
 import { haptic } from "@/lib/haptics";
+import { IosToggle } from "@/components/IosToggle";
 
 const PROVIDERS: Exclude<AccountProvider, "guest">[] = [
   "email",
@@ -239,30 +240,21 @@ export function SettingsOpsBlock() {
         <p className="text-[12px] text-[color:var(--ink)]/80">
           {t("opsPushHint")}
         </p>
-        <div className="tl-seg mt-2 grid-cols-2 text-[12px] font-semibold">
-          <button
-            type="button"
-            data-active={ops.push === "granted" ? "1" : "0"}
-            className="tl-seg-item min-h-9"
-            onClick={() => {
-              setPushMock("granted");
-              setOps(readMockOps());
-              note(t("opsPushOn"));
-            }}
-          >
-            {t("opsPushAllow")}
-          </button>
-          <button
-            type="button"
-            data-active={ops.push === "denied" ? "1" : "0"}
-            className="tl-seg-item min-h-9"
-            onClick={() => {
-              setPushMock("denied");
-              setOps(readMockOps());
-            }}
-          >
-            {t("opsPushDeny")}
-          </button>
+        <div className="tl-group mt-3">
+          <div className="tl-group-row">
+            <p className="min-w-0 text-[15px] font-semibold text-[color:var(--ink)]">
+              {t("opsPushAllow")}
+            </p>
+            <IosToggle
+              on={ops.push === "granted"}
+              onChange={(on) => {
+                setPushMock(on ? "granted" : "denied");
+                setOps(readMockOps());
+                if (on) note(t("opsPushOn"));
+              }}
+              label={t("opsPushTitle")}
+            />
+          </div>
         </div>
 
         <p className="eyebrow mt-3">{t("opsWidgetTitle")}</p>

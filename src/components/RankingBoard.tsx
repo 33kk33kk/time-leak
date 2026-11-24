@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/components/I18nProvider";
+import { haptic } from "@/lib/haptics";
 import { PlayerModMenu } from "@/components/PlayerModMenu";
 import { formatDurationSeconds } from "@/lib/formatDuration";
 import { displayMutedName, MOD_EVENT } from "@/lib/moderation";
@@ -229,8 +230,11 @@ export function RankingBoard({
               role="tab"
               aria-selected={active}
               data-active={active ? "1" : "0"}
-              onClick={() => onKindChange(id)}
-              className="tl-seg-item"
+              onClick={() => {
+                haptic(8);
+                onKindChange(id);
+              }}
+              className="tl-seg-item min-h-11"
             >
               {t(key)}
             </button>

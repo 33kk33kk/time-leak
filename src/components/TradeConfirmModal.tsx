@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { motion } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 import { modalPanel, modalScrim, springSoft } from "@/lib/motion";
+import { haptic } from "@/lib/haptics";
 
 export type TradeConfirmModalProps = {
   side: "buy" | "sell";
@@ -64,7 +65,7 @@ export function TradeConfirmModal({
       <motion.div
         {...modalPanel}
         transition={springSoft}
-        className="tl-modal relative w-full max-w-[300px] px-4 py-4"
+        className="tl-modal relative w-full max-w-[320px] px-5 py-5"
       >
         <p className="eyebrow text-[color:var(--accent)]">
           {t("investConfirmTitle")}
@@ -103,26 +104,29 @@ export function TradeConfirmModal({
           </p>
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-2">
+        <div className="mt-5 flex flex-col gap-3">
           <button
             type="button"
             disabled={busy}
-            onClick={onCancel}
-            className="btn-steel min-h-11 text-[13px] font-semibold disabled:opacity-40"
-          >
-            {t("investCancel")}
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onConfirm}
-            className="btn-primary min-h-11 text-[13px] font-bold"
+            onClick={() => {
+              haptic(14);
+              onConfirm();
+            }}
+            className="btn-primary min-h-14 text-[16px] font-bold"
           >
             {busy
               ? "…"
               : side === "buy"
                 ? t("investConfirmBuy")
                 : t("investConfirmSell")}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onCancel}
+            className="btn-steel min-h-12 text-[15px] font-semibold"
+          >
+            {t("investCancel")}
           </button>
         </div>
       </motion.div>
