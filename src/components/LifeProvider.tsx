@@ -70,7 +70,7 @@ type LifeContextValue = {
   reviveFromDeath: (seconds: number) => void;
   /**
    * Soft display ms — same as remainingMs for non-chip consumers.
-   * HUD uses `useLifeDisplayMs()` / `LifeClockText` for centiseconds.
+   * HUD uses `LifeClockText` (real h/m/s + random decimals).
    */
   displayMs: number;
   /** Tutorial (and similar) freeze wall-clock drain without changing remaining. */
@@ -215,8 +215,7 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
     pauseAtMs = Date.now();
     writeStoredPauseAt(pauseAtMs);
     setLifePaused(true);
-    lastDisplayBucket = -1;
-    emitDisplayMs();
+    emitHud();
     const left = Math.max(0, deadlineRef.current - pauseAtMs);
     setCoarseMs(left);
   }, []);
@@ -231,8 +230,7 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
     writeStoredPauseAt(null);
     setLifePaused(false);
     applyDeadline(deadlineRef.current + Math.max(0, held), true);
-    lastDisplayBucket = -1;
-    emitDisplayMs();
+    emitHud();
     try {
       window.dispatchEvent(new Event(LIFE_STARTED_EVENT));
     } catch {
@@ -274,16 +272,14 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
     holdIfTutorial();
     if (pauseAtMs != null) {
       setLifePaused(true);
-      lastDisplayBucket = -1;
-      emitDisplayMs();
+      emitHud();
       return;
     }
     const stored = readStoredPauseAt();
     if (stored != null && shouldShowTutorial()) {
       pauseAtMs = stored;
       setLifePaused(true);
-      lastDisplayBucket = -1;
-      emitDisplayMs();
+      emitHud();
     } else if (stored != null) {
       writeStoredPauseAt(null);
     }
@@ -392,7 +388,7 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
   }, [accessToken, applyDeadline, syncFromServer]);
 
   // Coarse 1Hz tick for tree consumers (Invest cash, Snatch lobby, map).
-  // HUD uses useLifeDisplayMs() / LifeClockText for centiseconds.
+  // HUD uses LifeClockText (real h/m/s + random decimals).
   useEffect(() => {
     const sync = () => {
       if (pauseAtMs != null) {
@@ -477,67 +473,47 @@ export function useLifeOptional(): LifeContextValue | null {
 }
 
 /**
- * Shared centisecond HUD clock. One 100Hz interval for chip + Home remaining
- * only — map / Invest / Territory stay on 1Hz coarseMs.
+ * HUD clock: real hours/min/sec, cosmetic two-decimal flicker.
+ * One rAF loop writes chip + Home remaining via textContent (no React setState).
  */
-const DISPLAY_BUCKET_MS = 10;
-const displayListeners = new Set<(ms: number) => void>();
-let displayTimer: number | null = null;
-let lastDisplayBucket = -1;
+const hudWriters = new Set<(text: string) => void>();
+let hudRaf = 0;
 
-function emitDisplayMs(): void {
-  const left = Math.max(0, deadlineStore.epochMs - clockNow());
-  const bucket = Math.floor(left / DISPLAY_BUCKET_MS);
-  if (bucket === lastDisplayBucket) return;
-  lastDisplayBucket = bucket;
-  displayListeners.forEach((fn) => fn(left));
+function randomFrac(): string {
+  return String((Math.random() * 100) | 0).padStart(2, "0");
 }
 
-function subscribeDisplayMs(listener: (ms: number) => void): () => void {
-  displayListeners.add(listener);
-  listener(Math.max(0, deadlineStore.epochMs - clockNow()));
-  if (displayTimer == null) {
-    lastDisplayBucket = -1;
-    emitDisplayMs();
-    displayTimer = window.setInterval(emitDisplayMs, DISPLAY_BUCKET_MS);
+function hudText(): string {
+  const left = Math.max(0, deadlineStore.epochMs - clockNow());
+  return formatCountdownClock(left, randomFrac());
+}
+
+function emitHud(): void {
+  const text = hudText();
+  hudWriters.forEach((fn) => fn(text));
+}
+
+function hudLoop(): void {
+  emitHud();
+  hudRaf = window.requestAnimationFrame(hudLoop);
+}
+
+function subscribeHud(writer: (text: string) => void): () => void {
+  hudWriters.add(writer);
+  writer(hudText());
+  if (hudRaf === 0) {
+    hudRaf = window.requestAnimationFrame(hudLoop);
   }
   return () => {
-    displayListeners.delete(listener);
-    if (displayListeners.size === 0 && displayTimer != null) {
-      window.clearInterval(displayTimer);
-      displayTimer = null;
+    hudWriters.delete(writer);
+    if (hudWriters.size === 0 && hudRaf !== 0) {
+      window.cancelAnimationFrame(hudRaf);
+      hudRaf = 0;
     }
   };
 }
 
-export function useLifeDisplayMs(enabled = true): number {
-  const life = useLife();
-  const [ms, setMs] = useState(() =>
-    Math.max(0, deadlineStore.epochMs - clockNow())
-  );
-
-  useEffect(() => {
-    if (!enabled || !life.ready) return;
-    lastDisplayBucket = -1;
-    const unsubTick = subscribeDisplayMs(setMs);
-    const unsubStore = deadlineStore.subscribe(() => {
-      lastDisplayBucket = -1;
-      emitDisplayMs();
-    });
-    return () => {
-      unsubTick();
-      unsubStore();
-    };
-  }, [enabled, life.ready, life.deadlineEpochMs]);
-
-  if (!life.ready) return life.displayMs;
-  return ms;
-}
-
-/**
- * Isolated HUD digits. Writes textContent at 100Hz so Snatch/map commits
- * cannot stall the chip behind a React setState.
- */
+/** Isolated HUD digits — real h/m/s, random fast decimals, off map/tab trees. */
 export function LifeClockText({
   className,
   style,
@@ -553,21 +529,15 @@ export function LifeClockText({
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const write = (ms: number) => {
-      el.textContent = formatCountdownClock(ms);
+    const write = (text: string) => {
+      el.textContent = text;
     };
-    write(Math.max(0, deadlineStore.epochMs - clockNow()));
+    const frozen = formatCountdownClock(
+      Math.max(0, deadlineStore.epochMs - clockNow())
+    );
+    write(frozen);
     if (!enabled || !life.ready) return;
-    lastDisplayBucket = -1;
-    const unsubTick = subscribeDisplayMs(write);
-    const unsubStore = deadlineStore.subscribe(() => {
-      lastDisplayBucket = -1;
-      emitDisplayMs();
-    });
-    return () => {
-      unsubTick();
-      unsubStore();
-    };
+    return subscribeHud(write);
   }, [enabled, life.ready, life.deadlineEpochMs]);
 
   return (
