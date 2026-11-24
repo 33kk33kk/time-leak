@@ -1805,9 +1805,18 @@ export function SnatchLobby({
             }}
             className="btn-primary w-full min-h-14 text-base tracking-wide"
           >
-            {busy
-              ? t("snatchMatching")
-              : `${loopCta} · ${formatDurationSeconds(entryNeed, locale)}`}
+            {busy ? (
+              t("snatchMatching")
+            ) : (
+              <span className="flex flex-col items-center leading-tight">
+                <span>{loopCta}</span>
+                <span className="mt-0.5 text-[13px] font-semibold tracking-normal">
+                  {t("snatchCtaStakeLine", {
+                    stake: formatDurationSeconds(entryNeed, locale),
+                  })}
+                </span>
+              </span>
+            )}
           </button>
         )}
         {flash ? (
