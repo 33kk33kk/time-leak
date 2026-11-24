@@ -1179,6 +1179,7 @@ export function SnatchLobby({
                 stakeT={phase.match.stakeT}
                 insuranceArmed={phase.insuranceArmed}
                 youDisplayName={youDisplayName}
+                active={active}
                 onConnectionLost={handleConnectionLost}
                 onSettled={onSettled}
               />

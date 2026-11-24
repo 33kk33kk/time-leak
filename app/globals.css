@@ -149,11 +149,50 @@ html[data-splash-morph="1"] [data-brand-landing] {
   isolation: isolate;
 }
 
-/* HUD stays on its own layer so tab fades cannot hitch decimal flicker. */
+/* HUD stays on its own layer so tab switches cannot hitch decimal flicker. */
 .phone-frame [data-life-chip] {
   contain: layout style paint;
   isolation: isolate;
   transform: translateZ(0);
+}
+
+/* Cosmetic decimals: CSS reels, no JS rAF. */
+.life-frac {
+  display: inline-flex;
+  align-items: baseline;
+}
+.life-frac::before {
+  content: ".";
+}
+.life-frac-col {
+  display: inline-block;
+  height: 1em;
+  overflow: hidden;
+  width: 0.62em;
+  vertical-align: bottom;
+}
+.life-frac-strip {
+  display: flex;
+  flex-direction: column;
+  animation: life-frac-spin 0.28s steps(10) infinite;
+  will-change: transform;
+}
+.life-frac-col-b .life-frac-strip {
+  animation-duration: 0.37s;
+  animation-direction: reverse;
+}
+.life-frac-strip > span {
+  display: block;
+  height: 1em;
+  line-height: 1;
+}
+@keyframes life-frac-spin {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(0, -10em, 0);
+  }
 }
 
 .tl-tab-pane {
@@ -163,14 +202,15 @@ html[data-splash-morph="1"] [data-brand-landing] {
   min-height: 0;
   flex-direction: column;
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 180ms ease;
   contain: layout style paint;
   isolation: isolate;
 }
 
 .tl-tab-pane[data-tab-active="1"] {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
   z-index: 1;
 }

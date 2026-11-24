@@ -4,6 +4,10 @@ import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { HomeScreen } from "@/components/HomeScreen";
+import {
+  isSplashHomeLock,
+  SPLASH_DONE_EVENT,
+} from "@/lib/splashBoot";
 
 export type MainTabId = "home" | "snatch" | "invest" | "territory";
 
@@ -51,30 +55,37 @@ function finishWarm(setPhase: (p: WarmPhase) => void): () => void {
 }
 
 /**
- * Home paints first. Other tabs pre-mount behind opacity 0 so a switch is
- * only a fade, not a cold layout.
+ * Splash always shows Home. Other tabs pre-mount after splash so a switch
+ * is an instant visibility toggle, not a cold layout.
  */
 export function MainTabs() {
   const pathname = usePathname();
-  const tab = tabFromPath(pathname);
-  const [snatchPhase, setSnatchPhase] = useState<WarmPhase>(
-    tab === "snatch" ? "warm" : "cold"
-  );
-  const [investPhase, setInvestPhase] = useState<WarmPhase>(
-    tab === "invest" ? "warm" : "cold"
-  );
-  const [territoryPhase, setTerritoryPhase] = useState<WarmPhase>(
-    tab === "territory" ? "warm" : "cold"
-  );
+  const [homeLock, setHomeLock] = useState(() => isSplashHomeLock());
+  const tab = homeLock ? "home" : tabFromPath(pathname);
+  const [snatchPhase, setSnatchPhase] = useState<WarmPhase>("cold");
+  const [investPhase, setInvestPhase] = useState<WarmPhase>("cold");
+  const [territoryPhase, setTerritoryPhase] = useState<WarmPhase>("cold");
 
   useEffect(() => {
+    if (!isSplashHomeLock()) {
+      setHomeLock(false);
+      return;
+    }
+    const onDone = () => setHomeLock(false);
+    window.addEventListener(SPLASH_DONE_EVENT, onDone);
+    return () => window.removeEventListener(SPLASH_DONE_EVENT, onDone);
+  }, []);
+
+  useEffect(() => {
+    if (homeLock) return;
     if (tab === "snatch") setSnatchPhase((p) => (p === "cold" ? "warm" : p));
     if (tab === "invest") setInvestPhase((p) => (p === "cold" ? "warm" : p));
     if (tab === "territory")
       setTerritoryPhase((p) => (p === "cold" ? "warm" : p));
-  }, [tab]);
+  }, [tab, homeLock]);
 
   useEffect(() => {
+    if (homeLock) return;
     const cancels: Array<() => void> = [];
     let raf2 = 0;
     const raf1 = window.requestAnimationFrame(() => {
@@ -100,7 +111,7 @@ export function MainTabs() {
       window.cancelAnimationFrame(raf2);
     });
     return () => cancels.forEach((c) => c());
-  }, []);
+  }, [homeLock]);
 
   useEffect(() => {
     if (snatchPhase !== "warming") return;

@@ -141,42 +141,15 @@ const deadlineStore = {
   },
 };
 
-/** Cosmetic two-digit flicker — never tied to remaining ms, never paused by tabs. */
-const HUD_FRAC_MS = 32;
-let hudTimer: number | null = null;
-let hudLastHms = "";
-
-function randomFrac(): string {
-  return String((Math.random() * 100) | 0).padStart(2, "0");
-}
-
-function tickHud(): void {
+/** Write real h/m/s only. Decimals are CSS-animated, not JS. */
+function writeHudHms(): void {
   if (typeof document === "undefined") return;
-  const left = Math.max(0, deadlineStore.epochMs - clockNow());
-  const hms = formatCountdownHms(left);
-  const frac = `.${randomFrac()}`;
-  if (hms !== hudLastHms) {
-    hudLastHms = hms;
-    document.querySelectorAll("[data-life-hms]").forEach((el) => {
-      el.textContent = hms;
-    });
-  }
-  document.querySelectorAll("[data-life-frac]").forEach((el) => {
-    el.textContent = frac;
+  const hms = formatCountdownHms(
+    Math.max(0, deadlineStore.epochMs - clockNow())
+  );
+  document.querySelectorAll("[data-life-hms]").forEach((el) => {
+    el.textContent = hms;
   });
-}
-
-function startHudTicker(): void {
-  if (typeof window === "undefined" || hudTimer != null) return;
-  hudLastHms = "";
-  tickHud();
-  hudTimer = window.setInterval(tickHud, HUD_FRAC_MS);
-}
-
-function stopHudTicker(): void {
-  if (hudTimer == null) return;
-  window.clearInterval(hudTimer);
-  hudTimer = null;
 }
 
 export type LifeProviderProps = {
@@ -257,7 +230,7 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
     pauseAtMs = Date.now();
     writeStoredPauseAt(pauseAtMs);
     setLifePaused(true);
-    tickHud();
+    writeHudHms();
     const left = Math.max(0, deadlineRef.current - pauseAtMs);
     setCoarseMs(left);
   }, []);
@@ -272,7 +245,7 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
     writeStoredPauseAt(null);
     setLifePaused(false);
     applyDeadline(deadlineRef.current + Math.max(0, held), true);
-    tickHud();
+    writeHudHms();
     try {
       window.dispatchEvent(new Event(LIFE_STARTED_EVENT));
     } catch {
@@ -314,22 +287,17 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
     holdIfTutorial();
     if (pauseAtMs != null) {
       setLifePaused(true);
-      tickHud();
+      writeHudHms();
       return;
     }
     const stored = readStoredPauseAt();
     if (stored != null && shouldShowTutorial()) {
       pauseAtMs = stored;
       setLifePaused(true);
-      tickHud();
+      writeHudHms();
     } else if (stored != null) {
       writeStoredPauseAt(null);
     }
-  }, []);
-
-  useEffect(() => {
-    startHudTicker();
-    return () => stopHudTicker();
   }, []);
 
   // Hydrate from localStorage first; only bootstrap 24h on first visit.
@@ -443,6 +411,7 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
         setCoarseMs((prev) =>
           Math.floor(prev / 1000) === Math.floor(left / 1000) ? prev : left
         );
+        writeHudHms();
         return;
       }
       // 時を削る契約: pull deadline forward 1s/real-s → life drains at 2×.
@@ -457,6 +426,7 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
         }
         return left;
       });
+      writeHudHms();
     };
     sync();
     const id = window.setInterval(sync, 1000);
@@ -519,7 +489,21 @@ export function useLifeOptional(): LifeContextValue | null {
   return useContext(LifeContext);
 }
 
-/** Isolated HUD digits — real h/m/s, random fast decimals via module ticker. */
+const FRAC_DIGITS = "01234567890123456789";
+
+function LifeFracReel({ variant }: { variant: "a" | "b" }) {
+  return (
+    <span className={`life-frac-col life-frac-col-${variant}`} aria-hidden>
+      <span className="life-frac-strip">
+        {FRAC_DIGITS.split("").map((d, i) => (
+          <span key={`${variant}-${i}`}>{d}</span>
+        ))}
+      </span>
+    </span>
+  );
+}
+
+/** Isolated HUD digits — real h/m/s; decimals CSS-spin, no JS rAF. */
 export const LifeClockText = memo(function LifeClockText({
   className,
   style,
@@ -542,7 +526,10 @@ export const LifeClockText = memo(function LifeClockText({
       <span data-life-hms suppressHydrationWarning>
         {formatCountdownHms(left)}
       </span>
-      <span data-life-frac suppressHydrationWarning />
+      <span className="life-frac" data-life-frac aria-hidden>
+        <LifeFracReel variant="a" />
+        <LifeFracReel variant="b" />
+      </span>
     </span>
   );
 });

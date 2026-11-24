@@ -457,8 +457,7 @@ export function InvestPanel({
   adjustLifeRef.current = life.adjustLifeSeconds;
 
   useEffect(() => {
-    // Dividends still accrue while Invest is hidden — only skip UI flash spam
-    // by keeping the payer alive; mock price ticks already pause when inactive.
+    if (!active) return;
     if (state.status !== "ready" || isDeadRef.current) return;
 
     const tryPay = () => {

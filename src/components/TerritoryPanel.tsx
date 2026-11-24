@@ -450,16 +450,15 @@ export function TerritoryPanel({
             </div>
           )}
           <div className="relative min-h-0 flex-1">
-            {active ? (
-              <HexMap
-                key={state.season.id}
-                state={state}
-                selectedId={selectedId}
-                myFactionId={myFid}
-                playerId={playerId}
-                onSelect={onSelectHex}
-              />
-            ) : null}
+            <HexMap
+              key={state.season.id}
+              state={state}
+              selectedId={selectedId}
+              myFactionId={myFid}
+              playerId={playerId}
+              onSelect={onSelectHex}
+              visible={active}
+            />
 
             {selected ? (
               <div
