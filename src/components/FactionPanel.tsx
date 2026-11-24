@@ -372,27 +372,20 @@ export function FactionPanel({
         <p className="text-xs font-bold tracking-[0.06em] text-[color:var(--accent)]">
           {t("territoryJoinSearch")}
         </p>
-        <p className="text-xs font-semibold text-[color:var(--ink)]">
-          {t("territoryJoinSearchHint")}
-        </p>
         <input
-          className="tl-input min-h-10 placeholder:text-[color:var(--ink)] placeholder:opacity-70"
-          placeholder={t("territoryJoinSearchPh")}
+          className="tl-input min-h-12"
           value={query}
           maxLength={12}
           onChange={(e) => setQuery(e.target.value)}
           autoComplete="off"
           spellCheck={false}
+          aria-label={t("territoryJoinSearch")}
         />
-        {query.trim() === "" ? (
-          <p className="text-sm font-semibold text-[color:var(--ink)]">
-            {t("territoryJoinSearchIdle")}
-          </p>
-        ) : searchHits.length === 0 ? (
+        {query.trim() !== "" && searchHits.length === 0 ? (
           <p className="text-sm font-semibold text-[color:var(--ink)]">
             {t("territoryJoinSearchEmpty")}
           </p>
-        ) : (
+        ) : searchHits.length > 0 ? (
           <ul className="flex flex-col gap-2">
             {searchHits.map((f) => (
               <FactionJoinRow
@@ -403,7 +396,7 @@ export function FactionPanel({
               />
             ))}
           </ul>
-        )}
+        ) : null}
       </div>
 
       {canCreate && (
