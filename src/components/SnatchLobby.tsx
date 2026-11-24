@@ -431,7 +431,16 @@ export function SnatchLobby({
 
   useEffect(() => {
     if (!life.ready || !active) return;
-    void loadSession();
+    let cancelled = false;
+    const id = window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        if (!cancelled) void loadSession();
+      });
+    });
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(id);
+    };
   }, [life.ready, loadSession, active]);
 
   // Tab → Snatch default lobby. Never yank out of an active duel.
@@ -446,7 +455,9 @@ export function SnatchLobby({
       setFlash(null);
       setInsuranceDetailOpen(false);
       setAbyssDetailOpen(false);
-      void loadSession();
+      window.requestAnimationFrame(() => {
+        void loadSession();
+      });
     };
     window.addEventListener("time-leak:tab-reset", onReset);
     return () => window.removeEventListener("time-leak:tab-reset", onReset);

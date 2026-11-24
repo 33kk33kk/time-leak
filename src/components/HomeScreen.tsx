@@ -194,7 +194,10 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
 
   // Soft refresh when returning to Home pane / document.
   useEffect(() => {
-    if (!active) return;
+    if (!active) {
+      setSettingsOpen(false);
+      return;
+    }
     setSnatch(readSnatchStats());
     ensureStartedAt(readStartedAt() ?? Date.now());
     setPrestige(readPrestigeSnapshot());
@@ -303,10 +306,6 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
       : t(habitHintKey);
   const dailyNudge =
     snatchMatchesPlayed(snatch) > 0 && shouldShowDailyNudge(snatch);
-
-  if (!active) {
-    return null;
-  }
 
   return (
     <div className="relative overflow-x-hidden px-4 pb-8 pt-5">
@@ -515,7 +514,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
 
       <HitGameHome snatch={snatch} hourlyIncomeT={incomeT} />
 
-      {settingsOpen ? (
+      {settingsOpen && active ? (
         createPortal(
         <div
           className="fixed inset-0 z-[70] flex min-h-0 flex-col items-end justify-end pt-[calc(env(safe-area-inset-top)+2.75rem)] pb-[calc(var(--app-bottom-nav-h,3.25rem)+0.35rem)]"

@@ -35,17 +35,26 @@ type WarmPhase = "cold" | "warming" | "warm";
 function paneClass(
   active: boolean,
   scroll: "auto" | "hidden",
-  phase: WarmPhase
+  phase: WarmPhase,
+  hide: "prepaint" | "skip-paint" = "skip-paint"
 ): string {
+  const contain =
+    hide === "prepaint"
+      ? " [contain:layout_paint_style] [isolation:isolate]"
+      : "";
   if (active) {
-    return scroll === "auto"
-      ? "flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain pb-3"
-      : "flex min-h-0 flex-1 flex-col overflow-hidden overflow-x-hidden";
+    const base =
+      scroll === "auto"
+        ? "flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain pb-3"
+        : "flex min-h-0 flex-1 flex-col overflow-hidden overflow-x-hidden";
+    return base + contain;
   }
-  // First idle paint: keep the pane in layout (opacity 0) so the tree commits
-  // before the click. After that, skip paint with content-visibility.
-  if (phase === "warming") {
-    return "pointer-events-none absolute inset-0 overflow-hidden opacity-0";
+  // Keep Snatch laid out (opacity 0) so first tab click is a visibility
+  // toggle, not a content-visibility recast that stalls LifeChip.
+  if (phase === "warming" || hide === "prepaint") {
+    return (
+      "pointer-events-none absolute inset-0 overflow-hidden opacity-0" + contain
+    );
   }
   return scroll === "auto"
     ? "pointer-events-none absolute inset-0 overflow-x-hidden overflow-y-auto [content-visibility:hidden] [contain-intrinsic-size:auto_844px]"
@@ -106,13 +115,24 @@ export function MainTabs() {
 
   useEffect(() => {
     const cancels: Array<() => void> = [];
+    // Snatch first: pre-mount as soon as Home has painted so a quick tab
+    // click does not cold-start the lobby on the LifeChip 100Hz thread.
+    let snatchRaf2 = 0;
+    const snatchRaf1 = window.requestAnimationFrame(() => {
+      snatchRaf2 = window.requestAnimationFrame(() => {
+        void import("@/components/SnatchLobby");
+        setSnatchPhase((p) => (p === "cold" ? "warming" : p));
+      });
+    });
+    cancels.push(() => {
+      window.cancelAnimationFrame(snatchRaf1);
+      window.cancelAnimationFrame(snatchRaf2);
+    });
     const start = window.setTimeout(() => {
       cancels.push(
         scheduleIdle(() => {
-          void import("@/components/SnatchLobby");
           void import("@/components/InvestPanel");
           void import("@/components/TerritoryPanel");
-          setSnatchPhase((p) => (p === "cold" ? "warming" : p));
           const investId = window.setTimeout(() => {
             setInvestPhase((p) => (p === "cold" ? "warming" : p));
           }, 90);
@@ -160,7 +180,12 @@ export function MainTabs() {
       </div>
 
       <div
-        className={paneClass(tab === "snatch", "hidden", snatchPhase)}
+        className={paneClass(
+          tab === "snatch",
+          "hidden",
+          snatchPhase,
+          "prepaint"
+        )}
         aria-hidden={tab !== "snatch"}
         inert={tab !== "snatch" ? true : undefined}
         data-main-tab="snatch"

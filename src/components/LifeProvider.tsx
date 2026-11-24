@@ -534,7 +534,10 @@ export function useLifeDisplayMs(enabled = true): number {
   return ms;
 }
 
-/** Isolated HUD digits — 100Hz setState stays off map / tab trees. */
+/**
+ * Isolated HUD digits. Writes textContent at 100Hz so Snatch/map commits
+ * cannot stall the chip behind a React setState.
+ */
 export function LifeClockText({
   className,
   style,
@@ -544,10 +547,32 @@ export function LifeClockText({
   style?: CSSProperties;
   enabled?: boolean;
 }) {
-  const ms = useLifeDisplayMs(enabled);
+  const life = useLife();
+  const ref = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const write = (ms: number) => {
+      el.textContent = formatCountdownClock(ms);
+    };
+    write(Math.max(0, deadlineStore.epochMs - clockNow()));
+    if (!enabled || !life.ready) return;
+    lastDisplayBucket = -1;
+    const unsubTick = subscribeDisplayMs(write);
+    const unsubStore = deadlineStore.subscribe(() => {
+      lastDisplayBucket = -1;
+      emitDisplayMs();
+    });
+    return () => {
+      unsubTick();
+      unsubStore();
+    };
+  }, [enabled, life.ready, life.deadlineEpochMs]);
+
   return (
-    <span className={className} style={style}>
-      {formatCountdownClock(ms)}
+    <span ref={ref} data-life-clock className={className} style={style}>
+      {formatCountdownClock(Math.max(0, deadlineStore.epochMs - clockNow()))}
     </span>
   );
 }
