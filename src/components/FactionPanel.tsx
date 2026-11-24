@@ -179,11 +179,7 @@ export function FactionPanel({
           <p className="text-sm font-semibold text-[color:var(--ink)]">
             {t("loopSeasonLead", { name: leader.name, n: leader.area })}
           </p>
-        ) : (
-          <p className="text-sm font-semibold text-[color:var(--ink)]">
-            {t("loopSeasonOpen")}
-          </p>
-        )}
+        ) : null}
         <div className="flex items-center gap-2">
           <span
             className="inline-block h-3 w-3 shrink-0"
@@ -341,24 +337,18 @@ export function FactionPanel({
       <p className="text-[12px] font-semibold leading-snug text-[color:var(--ink)]/80">
         {t("territoryHubLead")}
       </p>
-      <p className="text-sm font-semibold text-[color:var(--ink)]">
-        {joinLeader
-          ? t("loopSeasonLead", {
-              name: joinLeader.name,
-              n: joinLeader.area,
-            })
-          : t("loopSeasonOpen")}
-      </p>
-      <p className="text-sm font-semibold text-[color:var(--ink)]">
-        {t("territoryJoinLead")}
-      </p>
+      {joinLeader ? (
+        <p className="text-sm font-semibold text-[color:var(--ink)]">
+          {t("loopSeasonLead", {
+            name: joinLeader.name,
+            n: joinLeader.area,
+          })}
+        </p>
+      ) : null}
 
       <div className="flex flex-col gap-2">
         <p className="eyebrow text-[color:var(--accent)]">
           {t("territoryJoinRecs")}
-        </p>
-        <p className="text-xs font-semibold text-[color:var(--ink)]">
-          {t("territoryJoinRecsHint")}
         </p>
         {recommended.length === 0 ? (
           <p className="tl-card px-3 py-3 text-sm font-semibold text-[color:var(--ink)]">
