@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { useI18n } from "@/components/I18nProvider";
 import {
   LIFE_STARTED_EVENT,
@@ -15,7 +15,11 @@ import {
   type PrestigeItemId,
 } from "@/lib/prestige";
 
-export function LifeChip({ compact = false }: { compact?: boolean }) {
+export const LifeChip = memo(function LifeChip({
+  compact = false,
+}: {
+  compact?: boolean;
+}) {
   const { t, locale } = useI18n();
   const life = useLife();
   const [flairId, setFlairId] = useState<PrestigeItemId | null>(null);
@@ -147,4 +151,4 @@ export function LifeChip({ compact = false }: { compact?: boolean }) {
       ) : null}
     </div>
   );
-}
+});

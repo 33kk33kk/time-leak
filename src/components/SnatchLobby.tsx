@@ -65,6 +65,8 @@ import {
   markSnatchInFlight,
 } from "@/lib/snatchDisconnect";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
+import { haptic } from "@/lib/haptics";
+import { IosToggle } from "@/components/IosToggle";
 import {
   rivalDisplayName,
   type BestSnatchRound,
@@ -429,7 +431,16 @@ export function SnatchLobby({
 
   useEffect(() => {
     if (!life.ready || !active) return;
-    void loadSession();
+    let cancelled = false;
+    const id = window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        if (!cancelled) void loadSession();
+      });
+    });
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(id);
+    };
   }, [life.ready, loadSession, active]);
 
   // Tab → Snatch default lobby. Never yank out of an active duel.
@@ -444,7 +455,9 @@ export function SnatchLobby({
       setFlash(null);
       setInsuranceDetailOpen(false);
       setAbyssDetailOpen(false);
-      void loadSession();
+      window.requestAnimationFrame(() => {
+        void loadSession();
+      });
     };
     window.addEventListener("time-leak:tab-reset", onReset);
     return () => window.removeEventListener("time-leak:tab-reset", onReset);
@@ -1166,6 +1179,7 @@ export function SnatchLobby({
                 stakeT={phase.match.stakeT}
                 insuranceArmed={phase.insuranceArmed}
                 youDisplayName={youDisplayName}
+                active={active}
                 onConnectionLost={handleConnectionLost}
                 onSettled={onSettled}
               />
@@ -1337,35 +1351,19 @@ export function SnatchLobby({
 
       <section className="shrink-0">
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            data-testid="snatch-insurance-toggle"
-            disabled={busy}
-            aria-pressed={insuranceWanted && insuranceCount >= 1}
-            aria-disabled={insuranceCount < 1}
-            aria-label={`${t("itemLossInsuranceShort")} ${t("snatchInsuranceCount", { count: insuranceCount })} ${
-              insuranceCount < 1
-                ? t("snatchInsuranceNone")
-                : insuranceWanted
-                  ? t("snatchInsuranceOn")
-                  : t("snatchInsuranceOff")
-            }`}
+          <div
+            role={insuranceCount < 1 ? "button" : undefined}
+            tabIndex={insuranceCount < 1 ? 0 : undefined}
             onClick={() => {
-              if (insuranceCount < 1) {
-                unlockGameAudio();
-                playGameSfx("uiSoft");
-                setInsuranceDetailOpen(true);
-                return;
-              }
-              const next = !insuranceWanted;
-              insuranceWantedRef.current = next;
+              if (insuranceCount >= 1) return;
               unlockGameAudio();
-              playGameSfx("insuranceToggle");
-              setInsuranceWanted(next);
+              playGameSfx("uiSoft");
+              haptic(8);
+              setInsuranceDetailOpen(true);
             }}
-            className={`tl-card flex min-h-11 min-w-0 flex-1 items-center gap-2.5 px-2.5 py-1.5 text-left transition active:scale-[0.98] disabled:cursor-not-allowed disabled:active:scale-100 ${
+            className={`tl-card flex min-h-12 min-w-0 flex-1 items-center gap-2.5 px-3 py-2 ${
               insuranceCount < 1
-                ? "opacity-55"
+                ? "opacity-40"
                 : insuranceWanted
                   ? "shadow-[inset_0_0_0_1px_rgba(62,224,138,0.55)]"
                   : ""
@@ -1425,7 +1423,25 @@ export function SnatchLobby({
                     : t("snatchInsuranceOff")}
               </span>
             </span>
-          </button>
+            <IosToggle
+              on={insuranceWanted && insuranceCount >= 1}
+              disabled={busy || insuranceCount < 1}
+              testId="snatch-insurance-toggle"
+              label={`${t("itemLossInsuranceShort")} ${t("snatchInsuranceCount", { count: insuranceCount })}`}
+              onChange={(next) => {
+                if (insuranceCount < 1) {
+                  unlockGameAudio();
+                  playGameSfx("uiSoft");
+                  setInsuranceDetailOpen(true);
+                  return;
+                }
+                insuranceWantedRef.current = next;
+                unlockGameAudio();
+                playGameSfx("insuranceToggle");
+                setInsuranceWanted(next);
+              }}
+            />
+          </div>
           <button
             type="button"
             aria-label={t("snatchInsuranceDetail")}
@@ -1441,35 +1457,19 @@ export function SnatchLobby({
         </div>
 
         <div className="mt-1.5 flex items-center gap-2">
-          <button
-            type="button"
-            data-testid="snatch-abyss-toggle"
-            disabled={busy}
-            aria-pressed={abyssWanted && abyssCount >= 1}
-            aria-disabled={abyssCount < 1}
-            aria-label={`${t("itemAbyssStakeShort")} ${t("snatchInsuranceCount", { count: abyssCount })} ${
-              abyssCount < 1
-                ? t("snatchInsuranceNone")
-                : abyssWanted
-                  ? t("snatchInsuranceOn")
-                  : t("snatchInsuranceOff")
-            }`}
+          <div
+            role={abyssCount < 1 ? "button" : undefined}
+            tabIndex={abyssCount < 1 ? 0 : undefined}
             onClick={() => {
-              if (abyssCount < 1) {
-                unlockGameAudio();
-                playGameSfx("uiSoft");
-                setAbyssDetailOpen(true);
-                return;
-              }
-              const next = !abyssWanted;
-              abyssWantedRef.current = next;
+              if (abyssCount >= 1) return;
               unlockGameAudio();
-              playGameSfx("insuranceToggle");
-              setAbyssWanted(next);
+              playGameSfx("uiSoft");
+              haptic(8);
+              setAbyssDetailOpen(true);
             }}
-            className={`tl-card flex min-h-11 min-w-0 flex-1 items-center gap-2.5 px-2.5 py-1.5 text-left transition active:scale-[0.98] disabled:cursor-not-allowed disabled:active:scale-100 ${
+            className={`tl-card flex min-h-12 min-w-0 flex-1 items-center gap-2.5 px-3 py-2 ${
               abyssCount < 1
-                ? "opacity-55"
+                ? "opacity-40"
                 : abyssWanted
                   ? "shadow-[inset_0_0_0_1px_rgba(244,63,94,0.55)]"
                   : ""
@@ -1528,7 +1528,25 @@ export function SnatchLobby({
                     : t("snatchInsuranceOff")}
               </span>
             </span>
-          </button>
+            <IosToggle
+              on={abyssWanted && abyssCount >= 1}
+              disabled={busy || abyssCount < 1}
+              testId="snatch-abyss-toggle"
+              label={`${t("itemAbyssStakeShort")} ${t("snatchInsuranceCount", { count: abyssCount })}`}
+              onChange={(next) => {
+                if (abyssCount < 1) {
+                  unlockGameAudio();
+                  playGameSfx("uiSoft");
+                  setAbyssDetailOpen(true);
+                  return;
+                }
+                abyssWantedRef.current = next;
+                unlockGameAudio();
+                playGameSfx("insuranceToggle");
+                setAbyssWanted(next);
+              }}
+            />
+          </div>
           <button
             type="button"
             aria-label={t("itemAbyssStake")}
@@ -1618,31 +1636,29 @@ export function SnatchLobby({
                 </p>
                 <div className="mt-4 flex gap-2">
                   {insuranceCount >= 1 ? (
-                    <button
-                      type="button"
-                      data-testid="snatch-insurance-detail-toggle"
-                      onClick={() => {
-                        const next = !insuranceWanted;
-                        insuranceWantedRef.current = next;
-                        unlockGameAudio();
-                        playGameSfx("insuranceToggle");
-                        setInsuranceWanted(next);
-                      }}
-                      className={`min-h-11 flex-1 border text-[13px] font-bold ${
-                        insuranceWanted
-                          ? "border-[color:var(--accent)] bg-[color:var(--accent)]/20 text-[color:var(--accent)]"
-                          : "border-[color:var(--line)] text-[color:var(--ink)]"
-                      }`}
-                    >
-                      {insuranceWanted
-                        ? t("snatchInsuranceOn")
-                        : t("snatchInsuranceOff")}
-                    </button>
+                    <div className="flex min-h-12 flex-1 items-center justify-between gap-3 px-1">
+                      <p className="text-[15px] font-semibold">
+                        {insuranceWanted
+                          ? t("snatchInsuranceOn")
+                          : t("snatchInsuranceOff")}
+                      </p>
+                      <IosToggle
+                        on={insuranceWanted}
+                        testId="snatch-insurance-detail-toggle"
+                        label={t("itemLossInsuranceShort")}
+                        onChange={(next) => {
+                          insuranceWantedRef.current = next;
+                          unlockGameAudio();
+                          playGameSfx("insuranceToggle");
+                          setInsuranceWanted(next);
+                        }}
+                      />
+                    </div>
                   ) : null}
                   <button
                     type="button"
                     onClick={() => setInsuranceDetailOpen(false)}
-                    className="btn-steel min-h-11 flex-1 text-[13px]"
+                    className="btn-steel min-h-12 flex-1 text-[15px]"
                   >
                     {t("snatchInsuranceDetailClose")}
                   </button>
@@ -1732,31 +1748,29 @@ export function SnatchLobby({
                 </p>
                 <div className="mt-4 flex gap-2">
                   {abyssCount >= 1 ? (
-                    <button
-                      type="button"
-                      data-testid="snatch-abyss-detail-toggle"
-                      onClick={() => {
-                        const next = !abyssWanted;
-                        abyssWantedRef.current = next;
-                        unlockGameAudio();
-                        playGameSfx("insuranceToggle");
-                        setAbyssWanted(next);
-                      }}
-                      className={`min-h-11 flex-1 border text-[13px] font-bold ${
-                        abyssWanted
-                          ? "border-[#f43f5e] bg-[#f43f5e]/20 text-[#f43f5e]"
-                          : "border-[color:var(--line)] text-[color:var(--ink)]"
-                      }`}
-                    >
-                      {abyssWanted
-                        ? t("snatchInsuranceOn")
-                        : t("snatchInsuranceOff")}
-                    </button>
+                    <div className="flex min-h-12 flex-1 items-center justify-between gap-3 px-1">
+                      <p className="text-[15px] font-semibold">
+                        {abyssWanted
+                          ? t("snatchInsuranceOn")
+                          : t("snatchInsuranceOff")}
+                      </p>
+                      <IosToggle
+                        on={abyssWanted}
+                        testId="snatch-abyss-detail-toggle"
+                        label={t("itemAbyssStakeShort")}
+                        onChange={(next) => {
+                          abyssWantedRef.current = next;
+                          unlockGameAudio();
+                          playGameSfx("insuranceToggle");
+                          setAbyssWanted(next);
+                        }}
+                      />
+                    </div>
                   ) : null}
                   <button
                     type="button"
                     onClick={() => setAbyssDetailOpen(false)}
-                    className="btn-steel min-h-11 flex-1 text-[13px]"
+                    className="btn-steel min-h-12 flex-1 text-[15px]"
                   >
                     {t("snatchInsuranceDetailClose")}
                   </button>
@@ -1797,12 +1811,24 @@ export function SnatchLobby({
             type="button"
             data-testid="snatch-matchmake"
             disabled={busy}
-            onClick={() => void onMatchmake()}
-            className="btn-primary w-full min-h-12 text-base tracking-wide"
+            onClick={() => {
+              haptic(14);
+              void onMatchmake();
+            }}
+            className="btn-primary w-full min-h-14 text-base tracking-wide"
           >
-            {busy
-              ? t("snatchMatching")
-              : `${loopCta} · ${formatDurationSeconds(entryNeed, locale)}`}
+            {busy ? (
+              t("snatchMatching")
+            ) : (
+              <span className="flex flex-col items-center leading-tight">
+                <span>{loopCta}</span>
+                <span className="mt-0.5 text-[13px] font-semibold tracking-normal">
+                  {t("snatchCtaStakeLine", {
+                    stake: formatDurationSeconds(entryNeed, locale),
+                  })}
+                </span>
+              </span>
+            )}
           </button>
         )}
         {flash ? (

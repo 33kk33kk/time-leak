@@ -12,6 +12,7 @@ import {
 import { springSoft, stampIn } from "@/lib/motion";
 import { bankPct } from "@/lib/timeSnatchRules";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
+import { haptic } from "@/lib/haptics";
 import { PlayerModMenu } from "@/components/PlayerModMenu";
 import { readSnatchStats } from "@/lib/playerStats";
 import { snatchRematchCtaKey, visiblePlayFlex } from "@/lib/playLoop";
@@ -561,7 +562,7 @@ export function SnatchResultScreen({
         ) : null}
       </motion.div>
 
-      <div className="shrink-0 space-y-2 pb-1 pt-2">
+      <div className="shrink-0 space-y-3 pb-2 pt-3">
         {showRatingChange ? (
           <div className="px-0.5" role="status" aria-live="polite">
             <div className="flex items-baseline justify-between gap-2">
@@ -592,20 +593,22 @@ export function SnatchResultScreen({
         <button
           type="button"
           onClick={() => {
+            haptic(10);
             finalizeLife();
             onReturnLobby();
           }}
-          className="btn-primary min-h-12 w-full"
+          className="btn-steel min-h-12 w-full text-[15px]"
         >
           {t("snatchReturnLobby")}
         </button>
         <button
           type="button"
           onClick={() => {
+            haptic(14);
             finalizeLife();
             onContinue();
           }}
-          className="btn-primary min-h-12 w-full"
+          className="btn-primary min-h-14 w-full text-[16px]"
         >
           {rematchLabel}
         </button>

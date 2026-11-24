@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { HomeScreen } from "@/components/HomeScreen";
+import { SPLASH_DONE_EVENT } from "@/lib/splashBoot";
 
 export type MainTabId = "home" | "snatch" | "invest" | "territory";
 
@@ -32,40 +33,10 @@ export function tabFromPath(pathname: string): MainTabId {
 
 type WarmPhase = "cold" | "warming" | "warm";
 
-function paneClass(
-  active: boolean,
-  scroll: "auto" | "hidden",
-  phase: WarmPhase
-): string {
-  if (active) {
-    return scroll === "auto"
-      ? "flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain pb-3"
-      : "flex min-h-0 flex-1 flex-col overflow-hidden overflow-x-hidden";
-  }
-  // First idle paint: keep the pane in layout (opacity 0) so the tree commits
-  // before the click. After that, skip paint with content-visibility.
-  if (phase === "warming") {
-    return "pointer-events-none absolute inset-0 overflow-hidden opacity-0";
-  }
+function paneClass(scroll: "auto" | "hidden"): string {
   return scroll === "auto"
-    ? "pointer-events-none absolute inset-0 overflow-x-hidden overflow-y-auto [content-visibility:hidden] [contain-intrinsic-size:auto_844px]"
-    : "pointer-events-none absolute inset-0 overflow-hidden overflow-x-hidden [content-visibility:hidden] [contain-intrinsic-size:auto_844px]";
-}
-
-function scheduleIdle(cb: () => void, timeout = 2400): () => void {
-  const w = window as Window & {
-    requestIdleCallback?: (
-      fn: IdleRequestCallback,
-      opts?: { timeout: number }
-    ) => number;
-    cancelIdleCallback?: (id: number) => void;
-  };
-  if (typeof w.requestIdleCallback === "function") {
-    const id = w.requestIdleCallback(() => cb(), { timeout });
-    return () => w.cancelIdleCallback?.(id);
-  }
-  const id = window.setTimeout(cb, 160);
-  return () => window.clearTimeout(id);
+    ? "tl-tab-pane overflow-x-hidden overflow-y-auto overscroll-contain pb-3"
+    : "tl-tab-pane overflow-hidden overflow-x-hidden";
 }
 
 function finishWarm(setPhase: (p: WarmPhase) => void): () => void {
@@ -80,13 +51,21 @@ function finishWarm(setPhase: (p: WarmPhase) => void): () => void {
   };
 }
 
+function splashIsOn(): boolean {
+  return (
+    typeof document !== "undefined" &&
+    document.documentElement.dataset.splashActive === "1"
+  );
+}
+
 /**
- * Home paints first. Snatch / Invest / Territory mount on idle (or on click)
- * so the first tab switch is a visibility toggle, not a cold mount.
+ * Visible pane follows the URL. Splash only delays warming other tabs —
+ * it must never pin the pane to Home after the scrim is gone.
  */
 export function MainTabs() {
   const pathname = usePathname();
   const tab = tabFromPath(pathname);
+  const [splashOn, setSplashOn] = useState(splashIsOn);
   const [snatchPhase, setSnatchPhase] = useState<WarmPhase>(
     tab === "snatch" ? "warm" : "cold"
   );
@@ -98,6 +77,21 @@ export function MainTabs() {
   );
 
   useEffect(() => {
+    const sync = () => setSplashOn(splashIsOn());
+    sync();
+    const obs = new MutationObserver(sync);
+    obs.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-splash-active"],
+    });
+    window.addEventListener(SPLASH_DONE_EVENT, sync);
+    return () => {
+      obs.disconnect();
+      window.removeEventListener(SPLASH_DONE_EVENT, sync);
+    };
+  }, []);
+
+  useEffect(() => {
     if (tab === "snatch") setSnatchPhase((p) => (p === "cold" ? "warm" : p));
     if (tab === "invest") setInvestPhase((p) => (p === "cold" ? "warm" : p));
     if (tab === "territory")
@@ -105,30 +99,33 @@ export function MainTabs() {
   }, [tab]);
 
   useEffect(() => {
+    if (splashOn) return;
     const cancels: Array<() => void> = [];
-    const start = window.setTimeout(() => {
-      cancels.push(
-        scheduleIdle(() => {
-          void import("@/components/SnatchLobby");
-          void import("@/components/InvestPanel");
-          void import("@/components/TerritoryPanel");
-          setSnatchPhase((p) => (p === "cold" ? "warming" : p));
-          const investId = window.setTimeout(() => {
-            setInvestPhase((p) => (p === "cold" ? "warming" : p));
-          }, 90);
-          const terrId = window.setTimeout(() => {
-            setTerritoryPhase((p) => (p === "cold" ? "warming" : p));
-          }, 200);
-          cancels.push(() => {
-            window.clearTimeout(investId);
-            window.clearTimeout(terrId);
-          });
-        })
-      );
-    }, 420);
-    cancels.push(() => window.clearTimeout(start));
+    let raf2 = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        void import("@/components/SnatchLobby");
+        void import("@/components/InvestPanel");
+        void import("@/components/TerritoryPanel");
+        setSnatchPhase((p) => (p === "cold" ? "warming" : p));
+        const investId = window.setTimeout(() => {
+          setInvestPhase((p) => (p === "cold" ? "warming" : p));
+        }, 40);
+        const terrId = window.setTimeout(() => {
+          setTerritoryPhase((p) => (p === "cold" ? "warming" : p));
+        }, 80);
+        cancels.push(() => {
+          window.clearTimeout(investId);
+          window.clearTimeout(terrId);
+        });
+      });
+    });
+    cancels.push(() => {
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+    });
     return () => cancels.forEach((c) => c());
-  }, []);
+  }, [splashOn]);
 
   useEffect(() => {
     if (snatchPhase !== "warming") return;
@@ -150,7 +147,7 @@ export function MainTabs() {
   return (
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden overflow-x-hidden">
       <div
-        className={paneClass(tab === "home", "auto", "warm")}
+        className={paneClass("auto")}
         aria-hidden={tab !== "home"}
         inert={tab !== "home" ? true : undefined}
         data-main-tab="home"
@@ -160,7 +157,7 @@ export function MainTabs() {
       </div>
 
       <div
-        className={paneClass(tab === "snatch", "hidden", snatchPhase)}
+        className={paneClass("hidden")}
         aria-hidden={tab !== "snatch"}
         inert={tab !== "snatch" ? true : undefined}
         data-main-tab="snatch"
@@ -178,7 +175,7 @@ export function MainTabs() {
       </div>
 
       <div
-        className={paneClass(tab === "invest", "hidden", investPhase)}
+        className={paneClass("hidden")}
         aria-hidden={tab !== "invest"}
         inert={tab !== "invest" ? true : undefined}
         data-main-tab="invest"
@@ -195,7 +192,7 @@ export function MainTabs() {
       </div>
 
       <div
-        className={paneClass(tab === "territory", "hidden", territoryPhase)}
+        className={paneClass("hidden")}
         aria-hidden={tab !== "territory"}
         inert={tab !== "territory" ? true : undefined}
         data-main-tab="territory"

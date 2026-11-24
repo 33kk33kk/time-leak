@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "@/components/I18nProvider";
+import { IosToggle } from "@/components/IosToggle";
+import { haptic } from "@/lib/haptics";
 import {
   FACTION_MAX_MEMBERS,
   FACTION_REC_COUNT,
@@ -73,12 +75,15 @@ function FactionJoinRow({
         type="button"
         disabled={full}
         aria-disabled={full}
-        className={`min-h-10 shrink-0 px-3 text-xs font-bold ${
+        className={`min-h-12 shrink-0 px-3 text-[13px] font-bold ${
           full
             ? "btn-steel cursor-not-allowed opacity-40"
             : "btn-primary"
         }`}
-        onClick={() => onJoin(faction.id)}
+        onClick={() => {
+          haptic(10);
+          onJoin(faction.id);
+        }}
       >
         {cta}
       </button>
@@ -174,11 +179,7 @@ export function FactionPanel({
           <p className="text-sm font-semibold text-[color:var(--ink)]">
             {t("loopSeasonLead", { name: leader.name, n: leader.area })}
           </p>
-        ) : (
-          <p className="text-sm font-semibold text-[color:var(--ink)]">
-            {t("loopSeasonOpen")}
-          </p>
-        )}
+        ) : null}
         <div className="flex items-center gap-2">
           <span
             className="inline-block h-3 w-3 shrink-0"
@@ -211,23 +212,32 @@ export function FactionPanel({
             <p className="text-xs font-bold tracking-[0.06em] text-[color:var(--accent)]">
               {t("territoryLeaderSettings")}
             </p>
-            <label className="flex flex-col gap-1 text-sm text-[color:var(--ink)]">
-              {t("territoryJoinMode")}
-              <select
-                className="tl-input min-h-10"
-                value={settingsMode}
-                onChange={(e) =>
-                  setSettingsMode(e.target.value as "open" | "application")
-                }
-              >
-                <option value="application">{t("territoryJoinApp")}</option>
-                <option value="open">{t("territoryJoinOpen")}</option>
-              </select>
-            </label>
+            <div className="tl-group">
+              <div className="tl-group-row">
+                <div className="min-w-0">
+                  <p className="text-[15px] font-semibold text-[color:var(--ink)]">
+                    {t("territoryJoinOpen")}
+                  </p>
+                  <p className="mt-0.5 text-[12px] leading-snug text-[color:var(--ink)]/70">
+                    {settingsMode === "open"
+                      ? t("territoryJoinOpen")
+                      : t("territoryJoinApp")}
+                  </p>
+                </div>
+                <IosToggle
+                  on={settingsMode === "open"}
+                  onChange={(on) =>
+                    setSettingsMode(on ? "open" : "application")
+                  }
+                  label={t("territoryJoinMode")}
+                />
+              </div>
+            </div>
             <button
               type="button"
-              className="btn-primary min-h-10 px-3 text-sm"
+              className="btn-primary min-h-12 px-3 text-[15px]"
               onClick={() => {
+                haptic(12);
                 const res = updateFactionSettings({
                   leaderId: playerId,
                   factionId: myFaction.id,
@@ -327,24 +337,18 @@ export function FactionPanel({
       <p className="text-[12px] font-semibold leading-snug text-[color:var(--ink)]/80">
         {t("territoryHubLead")}
       </p>
-      <p className="text-sm font-semibold text-[color:var(--ink)]">
-        {joinLeader
-          ? t("loopSeasonLead", {
-              name: joinLeader.name,
-              n: joinLeader.area,
-            })
-          : t("loopSeasonOpen")}
-      </p>
-      <p className="text-sm font-semibold text-[color:var(--ink)]">
-        {t("territoryJoinLead")}
-      </p>
+      {joinLeader ? (
+        <p className="text-sm font-semibold text-[color:var(--ink)]">
+          {t("loopSeasonLead", {
+            name: joinLeader.name,
+            n: joinLeader.area,
+          })}
+        </p>
+      ) : null}
 
       <div className="flex flex-col gap-2">
         <p className="eyebrow text-[color:var(--accent)]">
           {t("territoryJoinRecs")}
-        </p>
-        <p className="text-xs font-semibold text-[color:var(--ink)]">
-          {t("territoryJoinRecsHint")}
         </p>
         {recommended.length === 0 ? (
           <p className="tl-card px-3 py-3 text-sm font-semibold text-[color:var(--ink)]">
@@ -368,27 +372,20 @@ export function FactionPanel({
         <p className="text-xs font-bold tracking-[0.06em] text-[color:var(--accent)]">
           {t("territoryJoinSearch")}
         </p>
-        <p className="text-xs font-semibold text-[color:var(--ink)]">
-          {t("territoryJoinSearchHint")}
-        </p>
         <input
-          className="tl-input min-h-10 placeholder:text-[color:var(--ink)] placeholder:opacity-70"
-          placeholder={t("territoryJoinSearchPh")}
+          className="tl-input min-h-12"
           value={query}
           maxLength={12}
           onChange={(e) => setQuery(e.target.value)}
           autoComplete="off"
           spellCheck={false}
+          aria-label={t("territoryJoinSearch")}
         />
-        {query.trim() === "" ? (
-          <p className="text-sm font-semibold text-[color:var(--ink)]">
-            {t("territoryJoinSearchIdle")}
-          </p>
-        ) : searchHits.length === 0 ? (
+        {query.trim() !== "" && searchHits.length === 0 ? (
           <p className="text-sm font-semibold text-[color:var(--ink)]">
             {t("territoryJoinSearchEmpty")}
           </p>
-        ) : (
+        ) : searchHits.length > 0 ? (
           <ul className="flex flex-col gap-2">
             {searchHits.map((f) => (
               <FactionJoinRow
@@ -399,7 +396,7 @@ export function FactionPanel({
               />
             ))}
           </ul>
-        )}
+        ) : null}
       </div>
 
       {canCreate && (
@@ -414,20 +411,32 @@ export function FactionPanel({
             maxLength={12}
             onChange={(e) => setName(e.target.value)}
           />
-          <select
-            className="tl-input min-h-10"
-            value={joinMode}
-            onChange={(e) =>
-              setJoinMode(e.target.value as "open" | "application")
-            }
-          >
-            <option value="application">{t("territoryJoinApp")}</option>
-            <option value="open">{t("territoryJoinOpen")}</option>
-          </select>
+          <div className="tl-group">
+            <div className="tl-group-row">
+              <div className="min-w-0">
+                <p className="text-[15px] font-semibold text-[color:var(--ink)]">
+                  {t("territoryJoinOpen")}
+                </p>
+                <p className="mt-0.5 text-[12px] leading-snug text-[color:var(--ink)]/70">
+                  {joinMode === "open"
+                    ? t("territoryJoinOpen")
+                    : t("territoryJoinApp")}
+                </p>
+              </div>
+              <IosToggle
+                on={joinMode === "open"}
+                onChange={(on) => setJoinMode(on ? "open" : "application")}
+                label={t("territoryJoinMode")}
+              />
+            </div>
+          </div>
           <button
             type="button"
-            className="btn-primary min-h-11 text-sm"
-            onClick={onCreate}
+            className="btn-primary min-h-12 text-[15px]"
+            onClick={() => {
+              haptic(12);
+              onCreate();
+            }}
           >
             {t("territoryCreateCta")}
           </button>

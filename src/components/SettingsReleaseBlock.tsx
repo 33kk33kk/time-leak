@@ -13,6 +13,7 @@ import { listMuted, unmutePlayer, MOD_EVENT } from "@/lib/moderation";
 import { MOCK_OPS_EVENT, unreadMailCount } from "@/lib/mockOps";
 import { SettingsOpsBlock } from "@/components/SettingsOpsBlock";
 import { MoreOpsPanel } from "@/components/MoreOpsPanel";
+import { IosToggle } from "@/components/IosToggle";
 
 export function SettingsReleaseBlock() {
   const { t } = useI18n();
@@ -45,41 +46,32 @@ export function SettingsReleaseBlock() {
 
   return (
     <>
-      <div className="grid grid-cols-[4.5rem_1fr] items-center gap-2">
-        <p className="eyebrow">{t("homeSettingsHaptics")}</p>
-        <div className="tl-seg grid-cols-2 text-[12px] font-semibold">
-          {(
-            [
-              [true, "homeSettingsHapticsOn"],
-              [false, "homeSettingsHapticsOff"],
-            ] as const
-          ).map(([on, key]) => (
-            <button
-              key={key}
-              type="button"
-              data-active={hapticsOn === on ? "1" : "0"}
-              className="tl-seg-item min-h-9 flex-1 px-2"
-              onClick={() => {
-                setHapticsOn(on);
-                writeConsent({ haptics: on });
-                if (on) haptic(14);
-              }}
-            >
-              {t(key)}
-            </button>
-          ))}
+      <div className="tl-group">
+        <div className="tl-group-row">
+          <p className="min-w-0 text-[15px] font-semibold text-[color:var(--ink)]">
+            {t("homeSettingsHaptics")}
+          </p>
+          <IosToggle
+            on={hapticsOn}
+            onChange={(on) => {
+              setHapticsOn(on);
+              writeConsent({ haptics: on });
+              if (on) haptic(14);
+            }}
+            label={t("homeSettingsHaptics")}
+          />
         </div>
       </div>
 
-      <div className="tl-card px-3 py-3">
+      <div className="tl-card px-4 py-4">
         <p className="eyebrow">{t("homeSettingsBackup")}</p>
         <p className="mt-1.5 text-[12px] leading-relaxed text-[color:var(--ink)]/80">
           {t("homeSettingsBackupHint")}
         </p>
-        <div className="mt-2 flex gap-1.5">
+        <div className="mt-3 flex gap-2">
           <button
             type="button"
-            className="btn-steel min-h-11 flex-1 text-[12px]"
+            className="btn-steel min-h-12 flex-1 text-[14px]"
             onClick={() => {
               note(
                 downloadLocalBackup()
@@ -92,7 +84,7 @@ export function SettingsReleaseBlock() {
           </button>
           <button
             type="button"
-            className="btn-primary min-h-11 flex-1 text-[12px]"
+            className="btn-primary min-h-12 flex-1 text-[14px]"
             onClick={() => fileRef.current?.click()}
           >
             {t("homeSettingsBackupImport")}
@@ -123,7 +115,7 @@ export function SettingsReleaseBlock() {
         />
       </div>
 
-      <div className="tl-card px-3 py-3">
+      <div className="tl-card px-4 py-4">
         <p className="eyebrow">{t("hqTitle")}</p>
         <p className="mt-1.5 text-[12px] leading-relaxed text-[color:var(--ink)]/80">
           {t("hqHint")}
@@ -138,7 +130,7 @@ export function SettingsReleaseBlock() {
         <button
           type="button"
           disabled={hqBusy}
-          className="btn-primary mt-2 min-h-11 w-full text-[12px] disabled:opacity-40"
+          className="btn-primary mt-3 min-h-12 w-full text-[15px]"
           onClick={() => {
             if (!hqBody.trim()) {
               note(t("hqNeedBody"));
@@ -157,7 +149,7 @@ export function SettingsReleaseBlock() {
         </button>
       </div>
 
-      <div className="tl-card px-3 py-3">
+      <div className="tl-card px-4 py-4">
         <p className="eyebrow">{t("mutedListTitle")}</p>
         {mutes.length === 0 ? (
           <p className="mt-1.5 text-[12px] text-[color:var(--ink)]/70">

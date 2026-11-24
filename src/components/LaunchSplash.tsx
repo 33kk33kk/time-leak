@@ -9,6 +9,7 @@ import {
 } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
+import { releaseSplashHomeLock } from "@/lib/splashBoot";
 
 /** Brand hold, then soft dissolve + TIME morph into home brand. */
 const HOLD_MS = 2800;
@@ -144,6 +145,7 @@ export function LaunchSplash({ children }: { children: ReactNode }) {
     if (phase === "done") {
       delete document.documentElement.dataset.splashReturnPops;
       delete document.documentElement.dataset.splashActive;
+      releaseSplashHomeLock();
     }
   }, [phase]);
 
@@ -152,6 +154,7 @@ export function LaunchSplash({ children }: { children: ReactNode }) {
       delete document.documentElement.dataset.splashMorph;
       delete document.documentElement.dataset.splashReturnPops;
       delete document.documentElement.dataset.splashActive;
+      releaseSplashHomeLock();
     };
   }, []);
 
@@ -183,7 +186,9 @@ export function LaunchSplash({ children }: { children: ReactNode }) {
         {phase !== "done" ? (
           <motion.div
             key="launch-splash"
-            className="absolute inset-0 z-[100] overflow-hidden"
+            className={`absolute inset-0 z-[100] overflow-hidden ${
+              phase === "out" ? "pointer-events-none" : ""
+            }`}
             aria-hidden={phase === "out"}
           >
             <motion.div

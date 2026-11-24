@@ -10,7 +10,6 @@ import { RankingBoard, type RankingBoardKind } from "@/components/RankingBoard";
 import { HomeRetentionBlocks } from "@/components/HomeRetentionBlocks";
 import { LifeMark } from "@/components/LifeMark";
 import { formatDurationSeconds } from "@/lib/formatDuration";
-import type { Locale } from "@/lib/i18n/messages";
 import { mockLifeHeaders } from "@/lib/mockLifeHeader";
 import {
   MOCK_DEMO_USER_ID,
@@ -49,7 +48,9 @@ import {
   setDisplayName,
   type PlayerProfile,
 } from "@/lib/playerProfile";
-import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
+import { playGameSfx, unlockGameAudio, type AudioLevel } from "@/lib/gameAudio";
+import { haptic } from "@/lib/haptics";
+import { IosToggle } from "@/components/IosToggle";
 import { ASSET_IDS, type AssetId } from "@/lib/tradeAssets";
 import { emitTabReset } from "@/lib/tabReset";
 import {
@@ -193,7 +194,10 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
 
   // Soft refresh when returning to Home pane / document.
   useEffect(() => {
-    if (!active) return;
+    if (!active) {
+      setSettingsOpen(false);
+      return;
+    }
     setSnatch(readSnatchStats());
     ensureStartedAt(readStartedAt() ?? Date.now());
     setPrestige(readPrestigeSnapshot());
@@ -289,7 +293,6 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
     rankingKind === "assets" ? rankings : snatchRankings;
   const activeOutside = rankingKind === "snatch" ? snatchOutside : null;
 
-  const langOptions: Locale[] = ["ja", "en"];
   const earnedFlex = visiblePlayFlex(playFlex);
   const habitCtaKey = snatchHabitCtaKey(snatch);
   const habitHintKey = snatchHabitHintKey(snatch);
@@ -304,17 +307,16 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
   const dailyNudge =
     snatchMatchesPlayed(snatch) > 0 && shouldShowDailyNudge(snatch);
 
-  if (!active) {
-    return null;
-  }
-
   return (
-    <div className="relative overflow-x-hidden px-4 pb-6 pt-4">
+    <div className="relative overflow-x-hidden px-4 pb-8 pt-5">
       <button
         type="button"
         aria-label={t("homeSettingsOpen")}
         aria-expanded={settingsOpen}
-        onClick={() => setSettingsOpen(true)}
+        onClick={() => {
+          haptic(10);
+          setSettingsOpen(true);
+        }}
         className="tl-icon-btn absolute right-3 top-3 z-20 text-[color:var(--ink)] transition active:scale-95"
       >
         <svg
@@ -388,7 +390,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
         </p>
       </section>
 
-      <section className="panel relative mt-3 overflow-hidden px-3 py-3">
+      <section className="panel relative mt-4 overflow-hidden px-4 py-4">
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 bg-[linear-gradient(135deg,rgba(62,224,138,0.1),transparent_60%)]"
@@ -413,7 +415,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
               : (
                   <LifeClockText
                     className="font-mono text-xl font-semibold tabular-nums"
-                    enabled={active && life.ready && !life.isDead}
+                    enabled={life.ready && !life.isDead}
                   />
                 )}
         </p>
@@ -426,9 +428,10 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
         onClick={() => {
           unlockGameAudio();
           playGameSfx("tabSwitch");
+          haptic(12);
           emitTabReset("snatch");
         }}
-        className={`tl-card mt-3 flex min-h-14 items-center gap-3 px-3.5 py-3 text-left transition active:scale-[0.99] ${
+        className={`tl-card mt-4 flex min-h-16 items-center gap-3 px-4 py-4 text-left transition active:scale-[0.99] ${
           snatchMatchesPlayed(snatch) === 0
             ? "bg-[color:var(--accent)]/12 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--accent)_55%,transparent)]"
             : ""
@@ -447,19 +450,20 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
               : ""}
           </span>
         </span>
-        <span className="btn-primary shrink-0 px-3 text-[13px]">
+        <span className="btn-primary shrink-0 min-h-12 px-4 text-[15px]">
           {t("navSnatch")}
         </span>
       </Link>
 
-      <section className="relative mt-3" data-home-rankings>
+      <section className="relative mt-4" data-home-rankings>
         <div className="flex items-baseline justify-between gap-2">
           <p className="eyebrow">{t("homeRankingsTitle")}</p>
           <p className="font-mono text-[10px] text-[color:var(--ink)]/50">
             {t("homeRankingsOfficial")}
           </p>
         </div>
-        <div className="mt-2">
+        {/* Extra side gutter so Home page drag misses the inner ranking scroll. */}
+        <div className="mt-2 mx-4" data-ranking-gutter>
         {rankingsLoading ? (
           <div
             className="tl-card space-y-2 px-3 py-3"
@@ -510,7 +514,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
 
       <HitGameHome snatch={snatch} hourlyIncomeT={incomeT} />
 
-      {settingsOpen ? (
+      {settingsOpen && active ? (
         createPortal(
         <div
           className="fixed inset-0 z-[70] flex min-h-0 flex-col items-end justify-end pt-[calc(env(safe-area-inset-top)+2.75rem)] pb-[calc(var(--app-bottom-nav-h,3.25rem)+0.35rem)]"
@@ -538,18 +542,18 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
               </button>
             </div>
 
-            <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-3 py-2.5 pb-12">
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-3 pb-12">
               {/* 1. Name */}
               <div>
                 <p className="eyebrow text-[color:var(--accent)]">
                   {t("homeSettingsName")}
                 </p>
-                <div className="mt-1 flex gap-1.5">
+                <div className="mt-2 flex gap-2">
                   <input
                     value={nameDraft}
                     onChange={(e) => setNameDraft(e.target.value)}
                     maxLength={16}
-                    className="tl-input min-h-11 min-w-0 flex-1 text-[13px]"
+                    className="tl-input min-h-12 min-w-0 flex-1 text-[15px]"
                   />
                   <button
                     type="button"
@@ -570,7 +574,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                       setNameFlash(t("homeSettingsNameSaved"));
                       window.dispatchEvent(new Event("time-leak:profile"));
                     }}
-                    className="btn-primary shrink-0 min-h-11 px-3 text-[12px]"
+                    className="btn-primary shrink-0 min-h-12 px-4 text-[14px]"
                   >
                     {t("homeSettingsNameSave")}
                   </button>
@@ -598,45 +602,38 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                 })()}
               </div>
 
-              {/* 2. Language */}
-              <div className="grid grid-cols-[4.5rem_1fr] items-center gap-2">
-                <p className="eyebrow">
-                  {t("homeSettingsLang")}
-                </p>
-                <div
-                  className="tl-seg grid-cols-2 text-[12px] font-semibold"
-                  role="group"
-                  aria-label={t("homeSettingsLang")}
-                >
-                  {langOptions.map((opt) => {
-                    const active = locale === opt;
-                    return (
-                      <button
-                        key={opt}
-                        type="button"
-                        onClick={() => setLocale(opt)}
-                        data-active={active ? "1" : "0"}
-                        className="tl-seg-item flex-1"
-                      >
-                        {opt === "ja" ? t("langJa") : t("langEn")}
-                      </button>
-                    );
-                  })}
+              <div className="tl-group">
+                <div className="tl-group-row">
+                  <div className="min-w-0">
+                    <p className="text-[15px] font-semibold text-[color:var(--ink)]">
+                      {t("homeSettingsLangJa")}
+                    </p>
+                    <p className="mt-0.5 text-[12px] leading-snug text-[color:var(--ink)]/70">
+                      {t("homeSettingsLangJaHint")}
+                    </p>
+                  </div>
+                  <IosToggle
+                    on={locale === "ja"}
+                    onChange={(on) => setLocale(on ? "ja" : "en")}
+                    label={t("homeSettingsLang")}
+                  />
                 </div>
               </div>
 
-              {/* 3. Sound */}
               {(bgm.muted || bgm.sfxMuted) && (
                 <button
                   type="button"
-                  onClick={() => bgm.enableSound()}
-                  className="btn-primary min-h-9 w-full text-[12px]"
+                  onClick={() => {
+                    haptic(12);
+                    bgm.enableSound();
+                  }}
+                  className="btn-primary min-h-12 w-full text-[15px]"
                 >
                   {t("audioEnableCta")}
                 </button>
               )}
               {bgm.envWarning === "no-output" ? (
-                <p role="status" className="text-[10px] text-[color:var(--ink)]/80">
+                <p role="status" className="text-[12px] text-[color:var(--ink)]/80">
                   {t("audioEnvNoOutputOnce")}
                   <button
                     type="button"
@@ -648,181 +645,120 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
                 </p>
               ) : null}
 
-              <div className="tl-card space-y-1.5 px-3 py-3">
-                <div className="grid grid-cols-[4.5rem_1fr] items-center gap-2">
-                  <p className="eyebrow">
+              <div className="tl-group">
+                <div className="tl-group-row">
+                  <p className="min-w-0 text-[15px] font-semibold text-[color:var(--ink)]">
                     {t("homeSettingsBgm")}
                   </p>
-                  <div
-                    className="tl-seg grid-cols-2 text-[11px] font-semibold"
-                    role="group"
-                  >
-                    {(
-                      [
-                        [false, "homeSettingsBgmOn"],
-                        [true, "homeSettingsBgmOff"],
-                      ] as const
-                    ).map(([mute, key]) => (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => {
-                          bgm.unlock();
-                          bgm.setMuted(mute);
-                        }}
-                        data-active={bgm.muted === mute ? "1" : "0"}
-                        className="tl-seg-item flex-1 px-1.5"
-                      >
-                        {t(key)}
-                      </button>
-                    ))}
+                  <IosToggle
+                    on={!bgm.muted}
+                    onChange={(on) => {
+                      bgm.unlock();
+                      bgm.setMuted(!on);
+                    }}
+                    label={t("homeSettingsBgm")}
+                  />
+                </div>
+                <div className="tl-group-row">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[15px] font-semibold text-[color:var(--ink)]">
+                      {t("homeSettingsBgmVolume")}
+                    </p>
+                    <input
+                      type="range"
+                      min={0}
+                      max={2}
+                      step={1}
+                      value={bgm.bgmVolume}
+                      disabled={bgm.muted}
+                      aria-label={t("homeSettingsBgmVolume")}
+                      className="tl-slider mt-2"
+                      onChange={(e) => {
+                        const level = Number(e.target.value) as AudioLevel;
+                        bgm.unlock();
+                        bgm.setBgmVolume(level);
+                        haptic(8);
+                      }}
+                    />
                   </div>
                 </div>
-                <div className="grid grid-cols-[4.5rem_1fr] items-center gap-2">
-                  <p className="eyebrow">
-                    {t("homeSettingsBgmVolume")}
-                  </p>
-                  <div className="tl-seg grid-cols-3 text-[11px] font-semibold">
-                    {(
-                      [
-                        [0, "homeSettingsVolLow"],
-                        [1, "homeSettingsVolMid"],
-                        [2, "homeSettingsVolHigh"],
-                      ] as const
-                    ).map(([level, key]) => (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => {
-                          bgm.unlock();
-                          bgm.setBgmVolume(level);
-                        }}
-                        data-active={bgm.bgmVolume === level ? "1" : "0"}
-                        className="tl-seg-item flex-1 px-1"
-                      >
-                        {t(key)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="grid grid-cols-[4.5rem_1fr] items-center gap-2">
-                  <p className="eyebrow">
+                <div className="tl-group-row">
+                  <p className="min-w-0 text-[15px] font-semibold text-[color:var(--ink)]">
                     {t("homeSettingsSfx")}
                   </p>
-                  <div className="tl-seg grid-cols-2 text-[11px] font-semibold">
-                    {(
-                      [
-                        [false, "homeSettingsSfxOn"],
-                        [true, "homeSettingsSfxOff"],
-                      ] as const
-                    ).map(([mute, key]) => (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => {
-                          bgm.unlock();
-                          bgm.setSfxMuted(mute);
-                        }}
-                        data-active={bgm.sfxMuted === mute ? "1" : "0"}
-                        className="tl-seg-item flex-1 px-1.5"
-                      >
-                        {t(key)}
-                      </button>
-                    ))}
-                  </div>
+                  <IosToggle
+                    on={!bgm.sfxMuted}
+                    onChange={(on) => {
+                      bgm.unlock();
+                      bgm.setSfxMuted(!on);
+                    }}
+                    label={t("homeSettingsSfx")}
+                  />
                 </div>
-                <div className="grid grid-cols-[4.5rem_1fr] items-center gap-2">
-                  <p className="eyebrow">
-                    {t("homeSettingsSfxVolume")}
-                  </p>
-                  <div className="tl-seg grid-cols-3 text-[11px] font-semibold">
-                    {(
-                      [
-                        [0, "homeSettingsVolLow"],
-                        [1, "homeSettingsVolMid"],
-                        [2, "homeSettingsVolHigh"],
-                      ] as const
-                    ).map(([level, key]) => (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => {
-                          bgm.unlock();
-                          bgm.setSfxVolume(level);
-                          playGameSfx("uiSoft");
-                        }}
-                        data-active={bgm.sfxVolume === level ? "1" : "0"}
-                        className="tl-seg-item flex-1 px-1"
-                      >
-                        {t(key)}
-                      </button>
-                    ))}
+                <div className="tl-group-row">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[15px] font-semibold text-[color:var(--ink)]">
+                      {t("homeSettingsSfxVolume")}
+                    </p>
+                    <input
+                      type="range"
+                      min={0}
+                      max={2}
+                      step={1}
+                      value={bgm.sfxVolume}
+                      disabled={bgm.sfxMuted}
+                      aria-label={t("homeSettingsSfxVolume")}
+                      className="tl-slider mt-2"
+                      onChange={(e) => {
+                        const level = Number(e.target.value) as AudioLevel;
+                        bgm.unlock();
+                        bgm.setSfxVolume(level);
+                        playGameSfx("uiSoft");
+                        haptic(8);
+                      }}
+                    />
                   </div>
                 </div>
               </div>
 
-              {/* 4. Trade confirm (secondary) */}
-              <div className="grid grid-cols-[4.5rem_1fr] items-center gap-2">
-                <p className="eyebrow">
-                  {t("homeSettingsTradeConfirm")}
-                </p>
-                <div
-                  className="tl-seg grid-cols-2 text-[12px] font-semibold"
-                  role="group"
-                >
-                  {(
-                    [
-                      [true, "homeSettingsTradeConfirmOn"],
-                      [false, "homeSettingsTradeConfirmOff"],
-                    ] as const
-                  ).map(([on, key]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => {
-                        setTradeConfirm(on);
-                        writeTradeConfirmEnabled(on);
-                      }}
-                      data-active={tradeConfirm === on ? "1" : "0"}
-                      className="tl-seg-item min-h-9 flex-1 px-2"
-                    >
-                      {t(key)}
-                    </button>
-                  ))}
+              <div className="tl-group">
+                <div className="tl-group-row">
+                  <div className="min-w-0">
+                    <p className="text-[15px] font-semibold text-[color:var(--ink)]">
+                      {t("homeSettingsTradeConfirm")}
+                    </p>
+                    <p className="mt-0.5 text-[12px] leading-snug text-[color:var(--ink)]/70">
+                      {t("homeSettingsTradeConfirmHint")}
+                    </p>
+                  </div>
+                  <IosToggle
+                    on={tradeConfirm}
+                    onChange={(on) => {
+                      setTradeConfirm(on);
+                      writeTradeConfirmEnabled(on);
+                    }}
+                    label={t("homeSettingsTradeConfirm")}
+                  />
+                </div>
+                <div className="tl-group-row">
+                  <div className="min-w-0">
+                    <p className="text-[15px] font-semibold text-[color:var(--ink)]">
+                      {t("hitRemindTitle")}
+                    </p>
+                    <p className="mt-0.5 text-[12px] leading-snug text-[color:var(--ink)]/70">
+                      {t("hitRemindHint")}
+                    </p>
+                  </div>
+                  <IosToggle
+                    on={remindOn}
+                    onChange={(on) => {
+                      setRemindOn(on);
+                      writeRemindEnabled(on);
+                    }}
+                    label={t("hitRemindTitle")}
+                  />
                 </div>
               </div>
-
-              <div className="grid grid-cols-[4.5rem_1fr] items-center gap-2">
-                <p className="eyebrow">{t("hitRemindTitle")}</p>
-                <div
-                  className="tl-seg grid-cols-2 text-[12px] font-semibold"
-                  role="group"
-                  aria-label={t("hitRemindTitle")}
-                >
-                  {(
-                    [
-                      [true, "hitRemindOn"],
-                      [false, "hitRemindOff"],
-                    ] as const
-                  ).map(([on, key]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => {
-                        setRemindOn(on);
-                        writeRemindEnabled(on);
-                      }}
-                      data-active={remindOn === on ? "1" : "0"}
-                      className="tl-seg-item min-h-9 flex-1 px-2"
-                    >
-                      {t(key)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <p className="text-[11px] leading-relaxed text-[color:var(--ink)]/70">
-                {t("hitRemindHint")}
-              </p>
 
               <SettingsReleaseBlock />
 

@@ -31,6 +31,8 @@ export type HexMapProps = {
   myFactionId: string | null;
   playerId: string;
   onSelect: (hexId: string) => void;
+  /** Skip canvas draws / resize work while the tab is hidden. */
+  visible?: boolean;
 };
 
 /** High-contrast action colors on the dark map (avoid gray mud). */
@@ -131,6 +133,7 @@ function HexMapInner({
   myFactionId,
   playerId,
   onSelect,
+  visible = true,
 }: HexMapProps) {
   const { t } = useI18n();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -212,6 +215,7 @@ function HexMapInner({
   originYRef.current = originY;
 
   useLayoutEffect(() => {
+    if (!visible) return;
     const el = hostRef.current;
     if (!el) return;
     const apply = () => {
@@ -231,7 +235,7 @@ function HexMapInner({
     const ro = new ResizeObserver(apply);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [contentW, contentH, applyTransform]);
+  }, [contentW, contentH, applyTransform, visible]);
 
   useLayoutEffect(() => {
     applyTransform();
@@ -432,6 +436,7 @@ function HexMapInner({
   const factions = state.factions;
 
   useLayoutEffect(() => {
+    if (!visible) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -473,6 +478,7 @@ function HexMapInner({
     contentH,
     originX,
     originY,
+    visible,
   ]);
 
   return (

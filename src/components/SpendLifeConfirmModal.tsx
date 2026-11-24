@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { motion } from "framer-motion";
 import { useI18n } from "@/components/I18nProvider";
 import { modalPanel, modalScrim, springSoft } from "@/lib/motion";
+import { haptic } from "@/lib/haptics";
 
 export type SpendLifeConfirmModalProps = {
   title: string;
@@ -50,7 +51,7 @@ export function SpendLifeConfirmModal({
       aria-modal="true"
       aria-labelledby="spend-confirm-title"
       {...modalScrim}
-      className="fixed inset-0 z-[90] flex justify-center bg-[color:var(--ink)]/55 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 px-5 backdrop-blur-[1px]"
       style={{
         paddingTop: "env(safe-area-inset-top)",
         paddingBottom: "env(safe-area-inset-bottom)",
@@ -62,17 +63,13 @@ export function SpendLifeConfirmModal({
       <motion.div
         {...modalPanel}
         transition={springSoft}
-        className="relative flex h-full w-full max-w-full flex-col bg-[color:var(--bone)]"
+        className="tl-modal relative w-full max-w-[320px] px-5 py-5"
       >
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_-10%,rgba(62,224,138,0.26),transparent_55%)]"
-        />
-        <div className="relative flex flex-1 flex-col justify-center px-5 py-8">
+        <div className="relative">
           <p id="spend-confirm-title" className="eyebrow">
             {title}
           </p>
-          <p className="mt-2 font-display text-4xl tracking-[0.04em] text-[color:var(--ink)]">
+          <p className="mt-2 font-display text-3xl tracking-[0.04em] text-[color:var(--ink)]">
             {headline}
           </p>
           <p className="mt-4 font-prestige text-sm leading-relaxed text-[color:var(--muted)]">
@@ -85,19 +82,22 @@ export function SpendLifeConfirmModal({
             initial={{ opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ delay: 0.12 }}
-            className="tl-card mt-7 bg-[color:var(--accent)]/10 px-4 py-4"
+            className="tl-card mt-4 bg-[color:var(--accent)]/10 px-4 py-4"
           >
             <p className="eyebrow">{t("investConfirmRemainingAfter")}</p>
             <p className="mt-2 font-mono text-3xl font-semibold tabular-nums tracking-tight text-[color:var(--accent)]">
               {remainingAfterLabel}
             </p>
           </motion.div>
-          <div className="mt-8 grid grid-cols-1 gap-3">
+          <div className="mt-5 flex flex-col gap-3">
             <button
               type="button"
               disabled={busy}
-              onClick={onConfirm}
-              className="btn-primary min-h-14 text-base"
+              onClick={() => {
+                haptic(14);
+                onConfirm();
+              }}
+              className="btn-primary min-h-14 text-[16px]"
             >
               {busy ? "…" : confirmLabel}
             </button>
@@ -105,7 +105,7 @@ export function SpendLifeConfirmModal({
               type="button"
               disabled={busy}
               onClick={onCancel}
-              className="btn-ghost"
+              className="btn-steel min-h-12 text-[15px]"
             >
               {t("investCancel")}
             </button>

@@ -40,6 +40,8 @@ export type TimeSnatchArenaProps = {
   insuranceArmed?: boolean;
   /** Player display name for self labels (rankings / Home profile). */
   youDisplayName?: string | null;
+  /** Pause 100ms UI timers while the Snatch tab is hidden. */
+  active?: boolean;
   className?: string;
   onConnectionLost?: () => void;
   onSettled?: (info: {
@@ -250,6 +252,7 @@ export function TimeSnatchArena({
   className = "",
   insuranceArmed = false,
   youDisplayName = null,
+  active = true,
   onConnectionLost,
   onSettled,
 }: TimeSnatchArenaProps) {
@@ -342,12 +345,12 @@ export function TimeSnatchArena({
   // Allocation-phase heartbeat + BGM tension.
   useEffect(() => {
     unlockSnatchSfx();
-    if (phase !== "idle" || match.status !== "active") return;
+    if (!active || phase !== "idle" || match.status !== "active") return;
     const id = window.setInterval(() => {
       playSnatchSfx("heartbeat");
     }, 1400);
     return () => window.clearInterval(id);
-  }, [phase, match.status]);
+  }, [active, phase, match.status]);
 
   useEffect(() => {
     if (!bgm) return;
@@ -393,7 +396,7 @@ export function TimeSnatchArena({
     return () => window.clearTimeout(id);
   }, [match.status, phase, myPending, myBank]);
 
-  // Reset per-turn timer when a new commit window opens.
+  // Reset per-turn deadline when a new commit window opens (not on tab hide).
   useEffect(() => {
     if (match.status !== "active" || phase !== "idle" || myPending) {
       return;
@@ -402,6 +405,12 @@ export function TimeSnatchArena({
     turnDeadlineRef.current = Date.now() + COMMIT_TURN_MS;
     setTurnLeftMs(COMMIT_TURN_MS);
     setTimeoutNote(null);
+  }, [match.status, phase, myPending, match.roundNumber]);
+
+  useEffect(() => {
+    if (!active || match.status !== "active" || phase !== "idle" || myPending) {
+      return;
+    }
     const tick = () => {
       const left = Math.max(0, turnDeadlineRef.current - Date.now());
       setTurnLeftMs(left);
@@ -410,9 +419,10 @@ export function TimeSnatchArena({
         onCommitRef.current({ timeout: true });
       }
     };
+    tick();
     const id = window.setInterval(tick, 100);
     return () => window.clearInterval(id);
-  }, [match.status, phase, myPending, match.roundNumber]);
+  }, [active, match.status, phase, myPending, match.roundNumber]);
 
   const nudgeCommit = useCallback(
     (delta: number) => {

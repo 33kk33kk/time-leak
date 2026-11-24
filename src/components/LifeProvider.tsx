@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  memo,
   useCallback,
   useContext,
   useEffect,
@@ -11,7 +12,10 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { formatCountdownClock } from "@/lib/formatDuration";
+import {
+  formatCountdownClock,
+  formatCountdownHms,
+} from "@/lib/formatDuration";
 import {
   INITIAL_LIFE_SECONDS,
   clearDeadline,
@@ -70,7 +74,7 @@ type LifeContextValue = {
   reviveFromDeath: (seconds: number) => void;
   /**
    * Soft display ms — same as remainingMs for non-chip consumers.
-   * HUD uses `useLifeDisplayMs()` / `LifeClockText` for centiseconds.
+   * HUD uses `LifeClockText` (real h/m/s + random decimals).
    */
   displayMs: number;
   /** Tutorial (and similar) freeze wall-clock drain without changing remaining. */
@@ -136,6 +140,17 @@ const deadlineStore = {
     };
   },
 };
+
+/** Write real h/m/s only. Decimals are CSS-animated, not JS. */
+function writeHudHms(): void {
+  if (typeof document === "undefined") return;
+  const hms = formatCountdownHms(
+    Math.max(0, deadlineStore.epochMs - clockNow())
+  );
+  document.querySelectorAll("[data-life-hms]").forEach((el) => {
+    el.textContent = hms;
+  });
+}
 
 export type LifeProviderProps = {
   accessToken?: string;
@@ -215,8 +230,7 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
     pauseAtMs = Date.now();
     writeStoredPauseAt(pauseAtMs);
     setLifePaused(true);
-    lastDisplayBucket = -1;
-    emitDisplayMs();
+    writeHudHms();
     const left = Math.max(0, deadlineRef.current - pauseAtMs);
     setCoarseMs(left);
   }, []);
@@ -231,8 +245,7 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
     writeStoredPauseAt(null);
     setLifePaused(false);
     applyDeadline(deadlineRef.current + Math.max(0, held), true);
-    lastDisplayBucket = -1;
-    emitDisplayMs();
+    writeHudHms();
     try {
       window.dispatchEvent(new Event(LIFE_STARTED_EVENT));
     } catch {
@@ -274,16 +287,14 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
     holdIfTutorial();
     if (pauseAtMs != null) {
       setLifePaused(true);
-      lastDisplayBucket = -1;
-      emitDisplayMs();
+      writeHudHms();
       return;
     }
     const stored = readStoredPauseAt();
     if (stored != null && shouldShowTutorial()) {
       pauseAtMs = stored;
       setLifePaused(true);
-      lastDisplayBucket = -1;
-      emitDisplayMs();
+      writeHudHms();
     } else if (stored != null) {
       writeStoredPauseAt(null);
     }
@@ -392,7 +403,7 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
   }, [accessToken, applyDeadline, syncFromServer]);
 
   // Coarse 1Hz tick for tree consumers (Invest cash, Snatch lobby, map).
-  // HUD uses useLifeDisplayMs() / LifeClockText for centiseconds.
+  // HUD uses LifeClockText (real h/m/s + random decimals).
   useEffect(() => {
     const sync = () => {
       if (pauseAtMs != null) {
@@ -400,6 +411,7 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
         setCoarseMs((prev) =>
           Math.floor(prev / 1000) === Math.floor(left / 1000) ? prev : left
         );
+        writeHudHms();
         return;
       }
       // 時を削る契約: pull deadline forward 1s/real-s → life drains at 2×.
@@ -414,6 +426,7 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
         }
         return left;
       });
+      writeHudHms();
     };
     sync();
     const id = window.setInterval(sync, 1000);
@@ -476,66 +489,22 @@ export function useLifeOptional(): LifeContextValue | null {
   return useContext(LifeContext);
 }
 
-/**
- * Shared centisecond HUD clock. One 100Hz interval for chip + Home remaining
- * only — map / Invest / Territory stay on 1Hz coarseMs.
- */
-const DISPLAY_BUCKET_MS = 10;
-const displayListeners = new Set<(ms: number) => void>();
-let displayTimer: number | null = null;
-let lastDisplayBucket = -1;
+const FRAC_DIGITS = "01234567890123456789";
 
-function emitDisplayMs(): void {
-  const left = Math.max(0, deadlineStore.epochMs - clockNow());
-  const bucket = Math.floor(left / DISPLAY_BUCKET_MS);
-  if (bucket === lastDisplayBucket) return;
-  lastDisplayBucket = bucket;
-  displayListeners.forEach((fn) => fn(left));
-}
-
-function subscribeDisplayMs(listener: (ms: number) => void): () => void {
-  displayListeners.add(listener);
-  listener(Math.max(0, deadlineStore.epochMs - clockNow()));
-  if (displayTimer == null) {
-    lastDisplayBucket = -1;
-    emitDisplayMs();
-    displayTimer = window.setInterval(emitDisplayMs, DISPLAY_BUCKET_MS);
-  }
-  return () => {
-    displayListeners.delete(listener);
-    if (displayListeners.size === 0 && displayTimer != null) {
-      window.clearInterval(displayTimer);
-      displayTimer = null;
-    }
-  };
-}
-
-export function useLifeDisplayMs(enabled = true): number {
-  const life = useLife();
-  const [ms, setMs] = useState(() =>
-    Math.max(0, deadlineStore.epochMs - clockNow())
+function LifeFracReel({ variant }: { variant: "a" | "b" }) {
+  return (
+    <span className={`life-frac-col life-frac-col-${variant}`} aria-hidden>
+      <span className="life-frac-strip">
+        {FRAC_DIGITS.split("").map((d, i) => (
+          <span key={`${variant}-${i}`}>{d}</span>
+        ))}
+      </span>
+    </span>
   );
-
-  useEffect(() => {
-    if (!enabled || !life.ready) return;
-    lastDisplayBucket = -1;
-    const unsubTick = subscribeDisplayMs(setMs);
-    const unsubStore = deadlineStore.subscribe(() => {
-      lastDisplayBucket = -1;
-      emitDisplayMs();
-    });
-    return () => {
-      unsubTick();
-      unsubStore();
-    };
-  }, [enabled, life.ready, life.deadlineEpochMs]);
-
-  if (!life.ready) return life.displayMs;
-  return ms;
 }
 
-/** Isolated HUD digits — 100Hz setState stays off map / tab trees. */
-export function LifeClockText({
+/** Isolated HUD digits — real h/m/s; decimals CSS-spin, no JS rAF. */
+export const LifeClockText = memo(function LifeClockText({
   className,
   style,
   enabled = true,
@@ -544,12 +513,25 @@ export function LifeClockText({
   style?: CSSProperties;
   enabled?: boolean;
 }) {
-  const ms = useLifeDisplayMs(enabled);
+  const left = Math.max(0, deadlineStore.epochMs - clockNow());
+  if (!enabled) {
+    return (
+      <span className={className} style={style}>
+        {formatCountdownClock(left)}
+      </span>
+    );
+  }
   return (
-    <span className={className} style={style}>
-      {formatCountdownClock(ms)}
+    <span data-life-clock className={className} style={style}>
+      <span data-life-hms suppressHydrationWarning>
+        {formatCountdownHms(left)}
+      </span>
+      <span className="life-frac" data-life-frac aria-hidden>
+        <LifeFracReel variant="a" />
+        <LifeFracReel variant="b" />
+      </span>
     </span>
   );
-}
+});
 
 export { formatLifeMs, formatLifeSeconds } from "@/lib/lifePersistence";

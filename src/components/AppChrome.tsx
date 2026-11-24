@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useI18n } from "@/components/I18nProvider";
 import { LifeChip } from "@/components/LifeChip";
 import { DeathOverlay } from "@/components/DeathOverlay";
@@ -47,9 +47,8 @@ export function AppChrome({ children: _children }: { children: React.ReactNode }
     };
   }, [t]);
 
-  // Cold document start (layout remount): always land on Home — ignore last URL tab.
-  // Client Link switches do not remount AppChrome, so in-session tab memory stays.
-  useEffect(() => {
+  // Cold document start: always Home under splash — never restore last tab.
+  useLayoutEffect(() => {
     if (coldHomeDone.current) return;
     coldHomeDone.current = true;
     const path = window.location.pathname || "/";

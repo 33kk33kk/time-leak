@@ -44,6 +44,7 @@ import { snatchPlayedToday } from "@/lib/playLoop";
 import type { SnatchStats } from "@/lib/playerStats";
 import { emitTabReset } from "@/lib/tabReset";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
+import { haptic } from "@/lib/haptics";
 import {
   FIRST_QUESTS_EVENT,
   firstQuestsPending,
@@ -189,16 +190,17 @@ export function HitGameHome({ snatch, hourlyIncomeT }: HitGameHomeProps) {
   }
 
   return (
-    <section className="tl-card mt-3 overflow-hidden">
+    <section className="tl-card mt-4 overflow-hidden">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => {
           unlockGameAudio();
           playGameSfx("uiSoft");
+          haptic(8);
           setOpen((v) => !v);
         }}
-        className="flex min-h-11 w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left"
+        className="flex min-h-12 w-full items-center justify-between gap-2 px-4 py-3 text-left"
       >
         <span className="min-w-0">
           <span className="block text-[13px] font-semibold text-[color:var(--ink)]">

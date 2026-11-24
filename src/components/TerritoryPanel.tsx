@@ -16,6 +16,7 @@ import { formatDurationSeconds } from "@/lib/formatDuration";
 import type { MessageKey } from "@/lib/i18n/messages";
 import { readProfile } from "@/lib/playerProfile";
 import { playGameSfx, unlockGameAudio } from "@/lib/gameAudio";
+import { haptic } from "@/lib/haptics";
 import { disarmCrashSnapshot, saveCrashSnapshot } from "@/lib/crashGuard";
 import { TAB_RESET_EVENT, type TabResetId } from "@/lib/tabReset";
 import {
@@ -403,9 +404,10 @@ export function TerritoryPanel({
             data-active={view === id ? "1" : "0"}
             onClick={() => {
               unlockGameAudio();
+              haptic(8);
               setView(id);
             }}
-            className="tl-seg-item"
+            className="tl-seg-item min-h-11"
           >
             {t(key)}
           </button>
@@ -448,16 +450,15 @@ export function TerritoryPanel({
             </div>
           )}
           <div className="relative min-h-0 flex-1">
-            {active ? (
-              <HexMap
-                key={state.season.id}
-                state={state}
-                selectedId={selectedId}
-                myFactionId={myFid}
-                playerId={playerId}
-                onSelect={onSelectHex}
-              />
-            ) : null}
+            <HexMap
+              key={state.season.id}
+              state={state}
+              selectedId={selectedId}
+              myFactionId={myFid}
+              playerId={playerId}
+              onSelect={onSelectHex}
+              visible={active}
+            />
 
             {selected ? (
               <div
@@ -466,7 +467,7 @@ export function TerritoryPanel({
                 data-territory-hex-sheet
                 className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-1 pb-1"
               >
-                <div className="pointer-events-auto tl-card flex items-center gap-2 px-2.5 py-2">
+                <div className="pointer-events-auto tl-card flex items-center gap-3 px-3 py-3">
                   <div className="min-w-0 flex-1">
                     <p className="text-[10px] font-semibold tracking-wide text-[color:var(--haze)]">
                       {t("territorySheetPrice")}
@@ -493,8 +494,11 @@ export function TerritoryPanel({
                     type="button"
                     disabled={!canClaim}
                     aria-disabled={!canClaim}
-                    onClick={onClaim}
-                    className={`btn-primary min-h-10 shrink-0 px-3 text-[12px] ${
+                    onClick={() => {
+                      haptic(12);
+                      onClaim();
+                    }}
+                    className={`btn-primary min-h-12 shrink-0 px-4 text-[14px] ${
                       canClaim ? "" : "cursor-not-allowed opacity-40"
                     }`}
                   >
