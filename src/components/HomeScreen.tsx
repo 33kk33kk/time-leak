@@ -463,7 +463,8 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
             {t("homeRankingsOfficial")}
           </p>
         </div>
-        <div className="mt-2">
+        {/* Extra side gutter so Home page drag misses the inner ranking scroll. */}
+        <div className="mt-2 mx-4" data-ranking-gutter>
         {rankingsLoading ? (
           <div
             className="tl-card space-y-2 px-3 py-3"
