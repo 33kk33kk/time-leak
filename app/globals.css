@@ -482,7 +482,7 @@ html[data-splash-morph="1"] [data-brand-landing] {
     position: relative;
     min-height: 2.5rem;
     border: 0;
-    border-radius: var(--radius-pill);
+    border-radius: inherit;
     background: transparent;
     font-size: 12px;
     font-weight: 700;
@@ -633,6 +633,11 @@ html[data-splash-morph="1"] [data-brand-landing] {
 /* Shared chrome: round controls inside the phone so square boxes stop reading as web UI. */
 .phone-frame :where(button, input, select, textarea) {
   border-radius: var(--radius-sm);
+}
+
+/* Nested pills: inner knobs inherit the outer capsule so they are not clipped to --radius-sm. */
+.phone-frame .tl-seg-item {
+  border-radius: inherit;
 }
 
 .phone-frame :where(button, input, select, textarea):disabled {
