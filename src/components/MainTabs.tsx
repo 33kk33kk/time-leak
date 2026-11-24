@@ -32,49 +32,10 @@ export function tabFromPath(pathname: string): MainTabId {
 
 type WarmPhase = "cold" | "warming" | "warm";
 
-function paneClass(
-  active: boolean,
-  scroll: "auto" | "hidden",
-  phase: WarmPhase,
-  hide: "prepaint" | "skip-paint" = "skip-paint"
-): string {
-  const contain =
-    hide === "prepaint"
-      ? " [contain:layout_paint_style] [isolation:isolate]"
-      : "";
-  if (active) {
-    const base =
-      scroll === "auto"
-        ? "flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain pb-3"
-        : "flex min-h-0 flex-1 flex-col overflow-hidden overflow-x-hidden";
-    return base + contain;
-  }
-  // Keep Snatch laid out (opacity 0) so first tab click is a visibility
-  // toggle, not a content-visibility recast that stalls LifeChip.
-  if (phase === "warming" || hide === "prepaint") {
-    return (
-      "pointer-events-none absolute inset-0 overflow-hidden opacity-0" + contain
-    );
-  }
+function paneClass(scroll: "auto" | "hidden"): string {
   return scroll === "auto"
-    ? "pointer-events-none absolute inset-0 overflow-x-hidden overflow-y-auto [content-visibility:hidden] [contain-intrinsic-size:auto_844px]"
-    : "pointer-events-none absolute inset-0 overflow-hidden overflow-x-hidden [content-visibility:hidden] [contain-intrinsic-size:auto_844px]";
-}
-
-function scheduleIdle(cb: () => void, timeout = 2400): () => void {
-  const w = window as Window & {
-    requestIdleCallback?: (
-      fn: IdleRequestCallback,
-      opts?: { timeout: number }
-    ) => number;
-    cancelIdleCallback?: (id: number) => void;
-  };
-  if (typeof w.requestIdleCallback === "function") {
-    const id = w.requestIdleCallback(() => cb(), { timeout });
-    return () => w.cancelIdleCallback?.(id);
-  }
-  const id = window.setTimeout(cb, 160);
-  return () => window.clearTimeout(id);
+    ? "tl-tab-pane overflow-x-hidden overflow-y-auto overscroll-contain pb-3"
+    : "tl-tab-pane overflow-hidden overflow-x-hidden";
 }
 
 function finishWarm(setPhase: (p: WarmPhase) => void): () => void {
@@ -90,8 +51,8 @@ function finishWarm(setPhase: (p: WarmPhase) => void): () => void {
 }
 
 /**
- * Home paints first. Snatch / Invest / Territory mount on idle (or on click)
- * so the first tab switch is a visibility toggle, not a cold mount.
+ * Home paints first. Other tabs pre-mount behind opacity 0 so a switch is
+ * only a fade, not a cold layout.
  */
 export function MainTabs() {
   const pathname = usePathname();
@@ -115,38 +76,29 @@ export function MainTabs() {
 
   useEffect(() => {
     const cancels: Array<() => void> = [];
-    // Snatch first: pre-mount as soon as Home has painted so a quick tab
-    // click does not cold-start the lobby on the LifeChip 100Hz thread.
-    let snatchRaf2 = 0;
-    const snatchRaf1 = window.requestAnimationFrame(() => {
-      snatchRaf2 = window.requestAnimationFrame(() => {
+    let raf2 = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
         void import("@/components/SnatchLobby");
+        void import("@/components/InvestPanel");
+        void import("@/components/TerritoryPanel");
         setSnatchPhase((p) => (p === "cold" ? "warming" : p));
+        const investId = window.setTimeout(() => {
+          setInvestPhase((p) => (p === "cold" ? "warming" : p));
+        }, 40);
+        const terrId = window.setTimeout(() => {
+          setTerritoryPhase((p) => (p === "cold" ? "warming" : p));
+        }, 80);
+        cancels.push(() => {
+          window.clearTimeout(investId);
+          window.clearTimeout(terrId);
+        });
       });
     });
     cancels.push(() => {
-      window.cancelAnimationFrame(snatchRaf1);
-      window.cancelAnimationFrame(snatchRaf2);
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
     });
-    const start = window.setTimeout(() => {
-      cancels.push(
-        scheduleIdle(() => {
-          void import("@/components/InvestPanel");
-          void import("@/components/TerritoryPanel");
-          const investId = window.setTimeout(() => {
-            setInvestPhase((p) => (p === "cold" ? "warming" : p));
-          }, 90);
-          const terrId = window.setTimeout(() => {
-            setTerritoryPhase((p) => (p === "cold" ? "warming" : p));
-          }, 200);
-          cancels.push(() => {
-            window.clearTimeout(investId);
-            window.clearTimeout(terrId);
-          });
-        })
-      );
-    }, 420);
-    cancels.push(() => window.clearTimeout(start));
     return () => cancels.forEach((c) => c());
   }, []);
 
@@ -170,7 +122,7 @@ export function MainTabs() {
   return (
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden overflow-x-hidden">
       <div
-        className={paneClass(tab === "home", "auto", "warm")}
+        className={paneClass("auto")}
         aria-hidden={tab !== "home"}
         inert={tab !== "home" ? true : undefined}
         data-main-tab="home"
@@ -180,12 +132,7 @@ export function MainTabs() {
       </div>
 
       <div
-        className={paneClass(
-          tab === "snatch",
-          "hidden",
-          snatchPhase,
-          "prepaint"
-        )}
+        className={paneClass("hidden")}
         aria-hidden={tab !== "snatch"}
         inert={tab !== "snatch" ? true : undefined}
         data-main-tab="snatch"
@@ -203,7 +150,7 @@ export function MainTabs() {
       </div>
 
       <div
-        className={paneClass(tab === "invest", "hidden", investPhase)}
+        className={paneClass("hidden")}
         aria-hidden={tab !== "invest"}
         inert={tab !== "invest" ? true : undefined}
         data-main-tab="invest"
@@ -220,7 +167,7 @@ export function MainTabs() {
       </div>
 
       <div
-        className={paneClass(tab === "territory", "hidden", territoryPhase)}
+        className={paneClass("hidden")}
         aria-hidden={tab !== "territory"}
         inert={tab !== "territory" ? true : undefined}
         data-main-tab="territory"

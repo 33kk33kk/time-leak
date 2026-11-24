@@ -126,24 +126,29 @@ export function formatDeltaSeconds(deltaT: number, locale: Locale): string {
   return formatDurationSeconds(deltaT, locale, { signed: true });
 }
 
-/**
- * Remaining-life countdown. Hours / minutes / seconds are real (floor of ms).
- * The two decimals are cosmetic — pass `frac` (HUD uses random digits).
- * Never derived from remaining milliseconds.
- */
-export function formatCountdownClock(ms: number, frac = "00"): string {
+/** Real hours / minutes / seconds (floor of remaining ms). No decimals. */
+export function formatCountdownHms(ms: number): string {
   const totalSeconds = Math.floor(Math.max(0, ms) / 1_000);
   const hours = Math.floor(totalSeconds / 3_600);
   const minutes = Math.floor((totalSeconds % 3_600) / 60);
   const seconds = totalSeconds % 60;
   const mm = String(minutes).padStart(2, "0");
   const ss = String(seconds).padStart(2, "0");
-  const cc = frac.padStart(2, "0").slice(-2);
   if (hours > 0) {
     const hh = String(hours).padStart(2, "0");
-    return `${hh}:${mm}:${ss}.${cc}`;
+    return `${hh}:${mm}:${ss}`;
   }
-  return `${mm}:${ss}.${cc}`;
+  return `${mm}:${ss}`;
+}
+
+/**
+ * Remaining-life countdown. Hours / minutes / seconds are real (floor of ms).
+ * The two decimals are cosmetic — pass `frac` (HUD uses random digits).
+ * Never derived from remaining milliseconds.
+ */
+export function formatCountdownClock(ms: number, frac = "00"): string {
+  const cc = frac.padStart(2, "0").slice(-2);
+  return `${formatCountdownHms(ms)}.${cc}`;
 }
 
 /** Signed PnL rate as percent string, e.g. +12.4% / −3.1%. */

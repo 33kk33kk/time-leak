@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  memo,
   useCallback,
   useContext,
   useEffect,
@@ -11,7 +12,10 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { formatCountdownClock } from "@/lib/formatDuration";
+import {
+  formatCountdownClock,
+  formatCountdownHms,
+} from "@/lib/formatDuration";
 import {
   INITIAL_LIFE_SECONDS,
   clearDeadline,
@@ -137,6 +141,44 @@ const deadlineStore = {
   },
 };
 
+/** Cosmetic two-digit flicker — never tied to remaining ms, never paused by tabs. */
+const HUD_FRAC_MS = 32;
+let hudTimer: number | null = null;
+let hudLastHms = "";
+
+function randomFrac(): string {
+  return String((Math.random() * 100) | 0).padStart(2, "0");
+}
+
+function tickHud(): void {
+  if (typeof document === "undefined") return;
+  const left = Math.max(0, deadlineStore.epochMs - clockNow());
+  const hms = formatCountdownHms(left);
+  const frac = `.${randomFrac()}`;
+  if (hms !== hudLastHms) {
+    hudLastHms = hms;
+    document.querySelectorAll("[data-life-hms]").forEach((el) => {
+      el.textContent = hms;
+    });
+  }
+  document.querySelectorAll("[data-life-frac]").forEach((el) => {
+    el.textContent = frac;
+  });
+}
+
+function startHudTicker(): void {
+  if (typeof window === "undefined" || hudTimer != null) return;
+  hudLastHms = "";
+  tickHud();
+  hudTimer = window.setInterval(tickHud, HUD_FRAC_MS);
+}
+
+function stopHudTicker(): void {
+  if (hudTimer == null) return;
+  window.clearInterval(hudTimer);
+  hudTimer = null;
+}
+
 export type LifeProviderProps = {
   accessToken?: string;
   children: ReactNode;
@@ -215,7 +257,7 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
     pauseAtMs = Date.now();
     writeStoredPauseAt(pauseAtMs);
     setLifePaused(true);
-    emitHud();
+    tickHud();
     const left = Math.max(0, deadlineRef.current - pauseAtMs);
     setCoarseMs(left);
   }, []);
@@ -230,7 +272,7 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
     writeStoredPauseAt(null);
     setLifePaused(false);
     applyDeadline(deadlineRef.current + Math.max(0, held), true);
-    emitHud();
+    tickHud();
     try {
       window.dispatchEvent(new Event(LIFE_STARTED_EVENT));
     } catch {
@@ -272,17 +314,22 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
     holdIfTutorial();
     if (pauseAtMs != null) {
       setLifePaused(true);
-      emitHud();
+      tickHud();
       return;
     }
     const stored = readStoredPauseAt();
     if (stored != null && shouldShowTutorial()) {
       pauseAtMs = stored;
       setLifePaused(true);
-      emitHud();
+      tickHud();
     } else if (stored != null) {
       writeStoredPauseAt(null);
     }
+  }, []);
+
+  useEffect(() => {
+    startHudTicker();
+    return () => stopHudTicker();
   }, []);
 
   // Hydrate from localStorage first; only bootstrap 24h on first visit.
@@ -472,49 +519,8 @@ export function useLifeOptional(): LifeContextValue | null {
   return useContext(LifeContext);
 }
 
-/**
- * HUD clock: real hours/min/sec, cosmetic two-decimal flicker.
- * One rAF loop writes chip + Home remaining via textContent (no React setState).
- */
-const hudWriters = new Set<(text: string) => void>();
-let hudRaf = 0;
-
-function randomFrac(): string {
-  return String((Math.random() * 100) | 0).padStart(2, "0");
-}
-
-function hudText(): string {
-  const left = Math.max(0, deadlineStore.epochMs - clockNow());
-  return formatCountdownClock(left, randomFrac());
-}
-
-function emitHud(): void {
-  const text = hudText();
-  hudWriters.forEach((fn) => fn(text));
-}
-
-function hudLoop(): void {
-  emitHud();
-  hudRaf = window.requestAnimationFrame(hudLoop);
-}
-
-function subscribeHud(writer: (text: string) => void): () => void {
-  hudWriters.add(writer);
-  writer(hudText());
-  if (hudRaf === 0) {
-    hudRaf = window.requestAnimationFrame(hudLoop);
-  }
-  return () => {
-    hudWriters.delete(writer);
-    if (hudWriters.size === 0 && hudRaf !== 0) {
-      window.cancelAnimationFrame(hudRaf);
-      hudRaf = 0;
-    }
-  };
-}
-
-/** Isolated HUD digits — real h/m/s, random fast decimals, off map/tab trees. */
-export function LifeClockText({
+/** Isolated HUD digits — real h/m/s, random fast decimals via module ticker. */
+export const LifeClockText = memo(function LifeClockText({
   className,
   style,
   enabled = true,
@@ -523,28 +529,22 @@ export function LifeClockText({
   style?: CSSProperties;
   enabled?: boolean;
 }) {
-  const life = useLife();
-  const ref = useRef<HTMLSpanElement>(null);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const write = (text: string) => {
-      el.textContent = text;
-    };
-    const frozen = formatCountdownClock(
-      Math.max(0, deadlineStore.epochMs - clockNow())
+  const left = Math.max(0, deadlineStore.epochMs - clockNow());
+  if (!enabled) {
+    return (
+      <span className={className} style={style}>
+        {formatCountdownClock(left)}
+      </span>
     );
-    write(frozen);
-    if (!enabled || !life.ready) return;
-    return subscribeHud(write);
-  }, [enabled, life.ready, life.deadlineEpochMs]);
-
+  }
   return (
-    <span ref={ref} data-life-clock className={className} style={style}>
-      {formatCountdownClock(Math.max(0, deadlineStore.epochMs - clockNow()))}
+    <span data-life-clock className={className} style={style}>
+      <span data-life-hms suppressHydrationWarning>
+        {formatCountdownHms(left)}
+      </span>
+      <span data-life-frac suppressHydrationWarning />
     </span>
   );
-}
+});
 
 export { formatLifeMs, formatLifeSeconds } from "@/lib/lifePersistence";

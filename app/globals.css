@@ -149,16 +149,30 @@ html[data-splash-morph="1"] [data-brand-landing] {
   isolation: isolate;
 }
 
-/* HUD stays on its own layer so Snatch layout/paint cannot hitch 100Hz digits. */
+/* HUD stays on its own layer so tab fades cannot hitch decimal flicker. */
 .phone-frame [data-life-chip] {
   contain: layout style paint;
   isolation: isolate;
   transform: translateZ(0);
 }
 
-.phone-frame [data-main-tab="snatch"] {
+.tl-tab-pane {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
   contain: layout style paint;
   isolation: isolate;
+}
+
+.tl-tab-pane[data-tab-active="1"] {
+  opacity: 1;
+  pointer-events: auto;
+  z-index: 1;
 }
 
 /* Best Snatch replay: hide Home + TIME chrome so nothing leaks through. */

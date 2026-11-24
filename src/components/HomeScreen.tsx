@@ -415,7 +415,7 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
               : (
                   <LifeClockText
                     className="font-mono text-xl font-semibold tabular-nums"
-                    enabled={active && life.ready && !life.isDead}
+                    enabled={life.ready && !life.isDead}
                   />
                 )}
         </p>
