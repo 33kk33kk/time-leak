@@ -186,7 +186,9 @@ export function LaunchSplash({ children }: { children: ReactNode }) {
         {phase !== "done" ? (
           <motion.div
             key="launch-splash"
-            className="absolute inset-0 z-[100] overflow-hidden"
+            className={`absolute inset-0 z-[100] overflow-hidden ${
+              phase === "out" ? "pointer-events-none" : ""
+            }`}
             aria-hidden={phase === "out"}
           >
             <motion.div
