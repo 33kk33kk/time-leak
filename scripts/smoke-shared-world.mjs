@@ -1,0 +1,128 @@
+/**
+ * Two-cookie shared-world smoke against a running next dev server.
+ * Usage: node scripts/smoke-shared-world.mjs [baseUrl]
+ */
+
+const BASE = process.argv[2] || "http://127.0.0.1:3000";
+
+function cookieJar() {
+  /** @type {string[]} */
+  const cookies = [];
+  return {
+    header() {
+      return cookies.join("; ");
+    },
+    absorb(res) {
+      const raw = res.headers.getSetCookie?.() ?? [];
+      for (const line of raw) {
+        const pair = line.split(";")[0];
+        if (pair) cookies.push(pair);
+      }
+    },
+  };
+}
+
+async function req(jar, path, init = {}) {
+  const res = await fetch(BASE + path, {
+    ...init,
+    headers: {
+      ...(init.headers || {}),
+      cookie: jar.header(),
+    },
+  });
+  jar.absorb(res);
+  const json = await res.json().catch(() => null);
+  return { res, json };
+}
+
+function assert(cond, msg) {
+  if (!cond) throw new Error(msg);
+}
+
+const a = cookieJar();
+const b = cookieJar();
+
+const sessA = await req(a, "/api/world/session", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ displayName: "圭佑A" }),
+});
+assert(sessA.res.ok, `session A ${sessA.res.status}`);
+assert(sessA.json.mode === "live", "A not live");
+assert(sessA.json.playerId, "A missing playerId");
+
+const sessB = await req(b, "/api/world/session", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ displayName: "圭佑B" }),
+});
+assert(sessB.res.ok, `session B ${sessB.res.status}`);
+assert(sessA.json.playerId !== sessB.json.playerId, "same player id");
+
+const lifeA = await req(a, "/api/life/sync", { method: "POST" });
+assert(lifeA.json.mode === "live", "life A not live");
+assert(lifeA.json.remainingTimeT > 0, "life A empty");
+
+const mkt = await req(a, "/api/market");
+assert(mkt.json.mode === "live", "market not live");
+assert(Array.isArray(mkt.json.prices) && mkt.json.prices.length > 0, "no prices");
+assert(
+  mkt.json.rankings.some((r) => r.userId === sessA.json.playerId),
+  "A missing from rankings"
+);
+
+const trade = await req(a, "/api/trade", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ side: "buy", assetId: "STOCKS", amount: 1 }),
+});
+assert(trade.res.ok, `trade ${trade.res.status} ${JSON.stringify(trade.json)}`);
+assert(trade.json.mode === "live", "trade not live");
+assert(trade.json.deltaT < 0, "buy did not spend life");
+
+const terrA = await req(a, "/api/territory", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    type: "createFaction",
+    name: "共有時計",
+    joinMode: "open",
+  }),
+});
+assert(terrA.res.ok, `faction create ${terrA.res.status} ${JSON.stringify(terrA.json)}`);
+const created = terrA.json.result;
+assert(created?.ok, `create not ok ${JSON.stringify(created)}`);
+
+const terrB = await req(b, "/api/territory", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    type: "join",
+    factionId: created.factionId,
+    displayName: "圭佑B",
+  }),
+});
+assert(terrB.res.ok, `faction join ${terrB.res.status}`);
+assert(terrB.json.result?.ok, `join not ok ${JSON.stringify(terrB.json.result)}`);
+assert(terrB.json.result.status === "joined", "B did not join");
+
+const qA = await req(a, "/api/snatch/queue", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ stakeT: 1800 }),
+});
+assert(qA.res.ok, `queue A ${qA.res.status} ${JSON.stringify(qA.json)}`);
+assert(qA.json.match?.status === "waiting", "A should wait for human");
+
+const qB = await req(b, "/api/snatch/queue", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ stakeT: 1800 }),
+});
+assert(qB.res.ok, `queue B ${qB.res.status} ${JSON.stringify(qB.json)}`);
+assert(qB.json.match?.id === qA.json.match.id, "B did not join A's room");
+assert(qB.json.match.status === "active", "stakes not locked");
+
+console.log("ok: two players, shared life/market/faction/snatch");
+console.log(`  A=${sessA.json.playerId} B=${sessB.json.playerId}`);
+console.log(`  match=${qB.json.match.id} faction=${created.factionId}`);

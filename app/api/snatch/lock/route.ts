@@ -11,6 +11,7 @@ import {
   getMockMatch,
   lockBothMockStakes,
   lockMockStake,
+  setMockBalance,
   syncDemoBalanceFromClient,
   toSnatchMatchRow,
 } from "@/lib/mockSnatchStore";
@@ -20,6 +21,15 @@ import {
   resolveAccessToken,
   supabaseEnvPresent,
 } from "@/lib/supabaseServer";
+import {
+  persistSnatchMatch,
+  syncPlayerBalanceFromStore,
+} from "@/lib/world/engine";
+import {
+  respond,
+  sharedWorldActive,
+  withSharedPlayer,
+} from "@/lib/world/request";
 import { channelNameForMatch } from "@/lib/timeSnatchChannel";
 
 type Body = { matchId?: string };
@@ -57,6 +67,57 @@ export async function POST(req: NextRequest) {
   const matchId = body.matchId?.trim();
   if (!matchId) {
     return NextResponse.json({ error: "matchId required" }, { status: 400 });
+  }
+
+  if (sharedWorldActive()) {
+    return withSharedPlayer(req, async ({ player, playerId, issued }) => {
+      try {
+        setMockBalance(
+          playerId,
+          Math.floor(player.remainingTimeT),
+          player.isDead
+        );
+        const existing = getMockMatch(matchId);
+        if (!existing) {
+          return respond(
+            req,
+            playerId,
+            issued,
+            { error: "match not found" },
+            { status: 404 }
+          );
+        }
+        let match = existing;
+        if (
+          match.playerB &&
+          match.isBotB &&
+          !(match.stakeLockedA && match.stakeLockedB)
+        ) {
+          match = lockBothMockStakes(matchId);
+        } else {
+          match = lockMockStake(matchId, playerId);
+        }
+        await persistSnatchMatch(match.id);
+        const synced = await syncPlayerBalanceFromStore(playerId);
+        const seat = match.playerA === playerId ? "a" : "b";
+        return respond(req, playerId, issued, {
+          mode: "live",
+          match: toSnatchMatchRow(match),
+          seat,
+          userId: playerId,
+          remainingTimeT: synced.remainingTimeT,
+          readyForArena: match.status === "active",
+        } satisfies SnatchMatchResponse);
+      } catch (err) {
+        return respond(
+          req,
+          playerId,
+          issued,
+          { error: err instanceof Error ? err.message : "lock failed" },
+          { status: 400 }
+        );
+      }
+    });
   }
 
   if (!supabaseEnvPresent()) {

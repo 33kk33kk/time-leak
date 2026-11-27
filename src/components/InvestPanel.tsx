@@ -373,6 +373,35 @@ export function InvestPanel({
   const mode = state.status === "ready" ? state.mode : null;
 
   useEffect(() => {
+    if (mode !== "live" || !active) return;
+    const poll = async () => {
+      const result = await safeFetch("/api/market", {
+        method: "GET",
+        headers: authHeaders(),
+      });
+      if (!result.ok) return;
+      const data = result.json as MarketResponse;
+      if (data.mode !== "live") return;
+      life.setHoldings(holdingsFromRows(data.holdings));
+      life.syncFromServer({
+        remainingTimeT: data.remainingTimeT,
+        lastCalculatedAt: data.lastCalculatedAt,
+        isDead: data.isDead,
+        mode: "live",
+      });
+      setState((prev) => {
+        if (prev.status !== "ready") return prev;
+        setHistories((h) => appendHistories(h, data.prices));
+        return { ...prev, prices: data.prices, tradeNote: data.tradeNote };
+      });
+    };
+    const id = window.setInterval(() => {
+      void poll();
+    }, 8_000);
+    return () => window.clearInterval(id);
+  }, [mode, active, authHeaders, life]);
+
+  useEffect(() => {
     if (mode !== "mock" || !active) {
       if (tickRef.current) {
         clearInterval(tickRef.current);

@@ -21,6 +21,12 @@ import {
   resolveAccessToken,
   supabaseEnvPresent,
 } from "@/lib/supabaseServer";
+import { executeTrade } from "@/lib/world/engine";
+import {
+  respond,
+  sharedWorldActive,
+  withSharedPlayer,
+} from "@/lib/world/request";
 
 export type { TradeRequestBody, TradeResponse };
 
@@ -178,6 +184,35 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     body = (await req.json()) as TradeRequestBody;
   } catch {
     return NextResponse.json({ error: "invalid JSON" }, { status: 400 });
+  }
+
+  if (sharedWorldActive()) {
+    return withSharedPlayer(req, async ({ playerId, issued }) => {
+      try {
+        const result = await executeTrade(
+          playerId,
+          body.side,
+          body.assetId,
+          body.amount
+        );
+        const res: TradeResponse = {
+          mode: "live",
+          remainingTimeT: result.remainingTimeT,
+          isDead: result.isDead,
+          assetId: result.assetId,
+          amount: result.amount,
+          priceInT: result.priceInT,
+          deltaT: result.deltaT,
+          holdings: result.holdings,
+          note: NOTE,
+        };
+        return respond(req, playerId, issued, res);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "trade failed";
+        const status = message === "BUY_LIFE_FLOOR" ? 400 : 400;
+        return respond(req, playerId, issued, { error: message }, { status });
+      }
+    });
   }
 
   if (!supabaseEnvPresent()) {

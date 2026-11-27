@@ -12,6 +12,7 @@ import {
   getMockMatchByRoom,
   joinMockMatch,
   lockBothMockStakes,
+  setMockBalance,
   syncDemoBalanceFromClient,
   toSnatchMatchRow,
 } from "@/lib/mockSnatchStore";
@@ -21,6 +22,15 @@ import {
   resolveAccessToken,
   supabaseEnvPresent,
 } from "@/lib/supabaseServer";
+import {
+  persistSnatchMatch,
+  syncPlayerBalanceFromStore,
+} from "@/lib/world/engine";
+import {
+  respond,
+  sharedWorldActive,
+  withSharedPlayer,
+} from "@/lib/world/request";
 import { channelNameForMatch } from "@/lib/timeSnatchChannel";
 
 type Body = {
@@ -64,6 +74,64 @@ export async function POST(req: NextRequest) {
       { error: "roomCode or matchId required" },
       { status: 400 }
     );
+  }
+
+  if (sharedWorldActive()) {
+    return withSharedPlayer(req, async ({ player, playerId, issued }) => {
+      try {
+        setMockBalance(
+          playerId,
+          Math.floor(player.remainingTimeT),
+          player.isDead
+        );
+        const existing =
+          getMockMatchByRoom(key) ?? getMockMatch(key) ?? null;
+        if (!existing) {
+          return respond(
+            req,
+            playerId,
+            issued,
+            { error: "match not found" },
+            { status: 404 }
+          );
+        }
+        let match = existing;
+        if (match.status === "waiting" && match.playerB == null) {
+          joinMockMatch(match.id, playerId);
+          match = lockBothMockStakes(match.id);
+        } else if (
+          match.playerA !== playerId &&
+          match.playerB !== playerId
+        ) {
+          return respond(
+            req,
+            playerId,
+            issued,
+            { error: `match is not joinable (status=${match.status})` },
+            { status: 400 }
+          );
+        }
+        await persistSnatchMatch(match.id);
+        const seat = match.playerA === playerId ? "a" : "b";
+        const synced = await syncPlayerBalanceFromStore(playerId);
+        return respond(req, playerId, issued, {
+          mode: "live",
+          match: toSnatchMatchRow(match),
+          seat,
+          userId: playerId,
+          remainingTimeT: synced.remainingTimeT,
+          readyForArena: match.status === "active",
+        } satisfies SnatchMatchResponse);
+      } catch (err) {
+        return respond(
+          req,
+          playerId,
+          issued,
+          { error: err instanceof Error ? err.message : "join failed" },
+          { status: 400 }
+        );
+      }
+    });
   }
 
   if (!supabaseEnvPresent()) {

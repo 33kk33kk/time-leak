@@ -18,6 +18,11 @@ import {
   resolveAccessToken,
   supabaseEnvPresent,
 } from "@/lib/supabaseServer";
+import {
+  respond,
+  sharedWorldActive,
+  withSharedPlayer,
+} from "@/lib/world/request";
 
 const NOTE_MOCK =
   "Mock mode: no Supabase env — local matchmaking + bot opponent. Stakes mutate in-process life only.";
@@ -37,6 +42,9 @@ function mockSession(req: NextRequest): SnatchSessionResponse {
     note: NOTE_MOCK,
   };
 }
+
+const NOTE_SHARED =
+  "共有ワールド：他プレイヤーの待機室に入れます。相手がいなければボットと対戦します。";
 
 async function liveSession(
   req: NextRequest
@@ -85,6 +93,21 @@ async function liveSession(
 }
 
 export async function GET(req: NextRequest) {
+  if (sharedWorldActive()) {
+    return withSharedPlayer(req, async ({ player, playerId, issued }) => {
+      const stakeT = autoStakeFromLife(player.remainingTimeT);
+      return respond(req, playerId, issued, {
+        mode: "live",
+        remainingTimeT: player.remainingTimeT,
+        isDead: player.isDead,
+        canAffordStake:
+          !player.isDead && canAffordStake(player.remainingTimeT, stakeT),
+        stakeT,
+        playerId,
+        note: NOTE_SHARED,
+      } satisfies SnatchSessionResponse);
+    });
+  }
   if (!supabaseEnvPresent()) {
     return NextResponse.json(mockSession(req));
   }

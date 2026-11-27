@@ -51,6 +51,8 @@ const listeners = new Set<Listener>();
 
 let state: TerritoryState | null = null;
 let playerIdCache: string | null = null;
+/** When false, mutations stay in memory (shared-world server / remote hydrate). */
+let persistToStorage = true;
 /** Bumped on every persist so useSyncExternalStore sees a new snapshot. */
 let revision = 0;
 
@@ -219,8 +221,44 @@ function loadState(): TerritoryState {
 
 function persist(): void {
   if (!state) return;
-  writeJson(TERRITORY_STORAGE_KEY, state);
+  if (persistToStorage) writeJson(TERRITORY_STORAGE_KEY, state);
   emit();
+}
+
+/** Run mutations against a cloned snapshot without touching localStorage. */
+export function applyTerritoryMutations<T>(
+  snapshot: TerritoryState,
+  fn: () => T
+): { state: TerritoryState; result: T } {
+  const prevState = state;
+  const prevPersist = persistToStorage;
+  const cloned = structuredClone(snapshot) as TerritoryState;
+  state = cloned;
+  persistToStorage = false;
+  try {
+    const result = fn();
+    return { state: cloned, result };
+  } finally {
+    state = prevState;
+    persistToStorage = prevPersist;
+  }
+}
+
+export function setTerritoryPersistToStorage(on: boolean): void {
+  persistToStorage = on;
+}
+
+export function hydrateTerritoryState(next: TerritoryState): TerritoryState {
+  state = next;
+  persistToStorage = false;
+  emit();
+  return state;
+}
+
+export function freshTerritoryState(now = Date.now()): TerritoryState {
+  const next = freshState(now);
+  seedDemoFactionsIfEmpty(next);
+  return next;
 }
 
 export function ensureTerritoryState(): TerritoryState {

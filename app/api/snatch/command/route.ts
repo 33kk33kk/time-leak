@@ -17,6 +17,12 @@ import {
   resolveAccessToken,
   supabaseEnvPresent,
 } from "@/lib/supabaseServer";
+import { persistSnatchMatch } from "@/lib/world/engine";
+import {
+  respond,
+  sharedWorldActive,
+  withSharedPlayer,
+} from "@/lib/world/request";
 import { channelNameForMatch } from "@/lib/timeSnatchChannel";
 
 type Body = {
@@ -65,6 +71,28 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "invalid commit" }, { status: 400 });
   }
 
+  if (sharedWorldActive()) {
+    return withSharedPlayer(req, async ({ playerId, issued }) => {
+      try {
+        const { match, revealed } = submitMockCommit(matchId, playerId, commit);
+        await persistSnatchMatch(match.id);
+        return respond(req, playerId, issued, {
+          mode: "live",
+          match: toSnatchMatchRow(match),
+          revealed: revealed ?? undefined,
+        } satisfies SnatchCommandResponse);
+      } catch (err) {
+        return respond(
+          req,
+          playerId,
+          issued,
+          { error: err instanceof Error ? err.message : "commit failed" },
+          { status: 400 }
+        );
+      }
+    });
+  }
+
   if (!supabaseEnvPresent()) {
     try {
       const { match, revealed } = submitMockCommit(
@@ -111,12 +139,30 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  if (supabaseEnvPresent()) {
-    return NextResponse.json({ error: "use POST" }, { status: 405 });
-  }
   const matchId = req.nextUrl.searchParams.get("matchId");
   if (!matchId) {
     return NextResponse.json({ error: "matchId required" }, { status: 400 });
+  }
+  if (sharedWorldActive()) {
+    return withSharedPlayer(req, async ({ playerId, issued }) => {
+      const match = getMockMatch(matchId);
+      if (!match) {
+        return respond(
+          req,
+          playerId,
+          issued,
+          { error: "match not found" },
+          { status: 404 }
+        );
+      }
+      return respond(req, playerId, issued, {
+        mode: "live",
+        match: toSnatchMatchRow(match),
+      });
+    });
+  }
+  if (supabaseEnvPresent()) {
+    return NextResponse.json({ error: "use POST" }, { status: 405 });
   }
   const match = getMockMatch(matchId);
   if (!match) {

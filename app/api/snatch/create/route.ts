@@ -11,6 +11,7 @@ import {
   createMockMatch,
   getMockBalance,
   lockBothMockStakes,
+  setMockBalance,
   simulateMockOpponent,
   syncDemoBalanceFromClient,
   toSnatchMatchRow,
@@ -21,6 +22,15 @@ import {
   resolveAccessToken,
   supabaseEnvPresent,
 } from "@/lib/supabaseServer";
+import {
+  persistSnatchMatch,
+  syncPlayerBalanceFromStore,
+} from "@/lib/world/engine";
+import {
+  respond,
+  sharedWorldActive,
+  withSharedPlayer,
+} from "@/lib/world/request";
 import { channelNameForMatch } from "@/lib/timeSnatchChannel";
 import { SNATCH_STAKE_T } from "@/lib/timeSnatchRules";
 
@@ -72,6 +82,48 @@ export async function POST(req: NextRequest) {
       ? body.rating
       : undefined;
   const insuranceArmed = body.insuranceArmed === true;
+
+  if (sharedWorldActive()) {
+    return withSharedPlayer(req, async ({ player, playerId, issued }) => {
+      try {
+        setMockBalance(
+          playerId,
+          Math.floor(player.remainingTimeT),
+          player.isDead
+        );
+        let match = createMockMatch(playerId, stakeT, { rating });
+        if (simulateOpponent) {
+          simulateMockOpponent(match.id);
+          match = lockBothMockStakes(match.id);
+        }
+        if (insuranceArmed) {
+          match = armMockInsurance(match.id, playerId, true);
+        }
+        await persistSnatchMatch(match.id);
+        const synced = await syncPlayerBalanceFromStore(playerId);
+        const readyForArena =
+          match.status === "active" &&
+          match.stakeLockedA &&
+          match.stakeLockedB;
+        return respond(req, playerId, issued, {
+          mode: "live",
+          match: toSnatchMatchRow(match),
+          seat: "a",
+          userId: playerId,
+          remainingTimeT: synced.remainingTimeT,
+          readyForArena,
+        } satisfies SnatchMatchResponse);
+      } catch (err) {
+        return respond(
+          req,
+          playerId,
+          issued,
+          { error: err instanceof Error ? err.message : "create failed" },
+          { status: 400 }
+        );
+      }
+    });
+  }
 
   if (!supabaseEnvPresent()) {
     try {

@@ -10,8 +10,11 @@ import type { SnatchMatchResponse } from "@/lib/snatchApi";
 import { SNATCH_DEMO_USER_ID } from "@/lib/snatchApi";
 import {
   armMockInsurance,
+  fillWaitingMatchWithBot,
   getMockBalance,
+  getMockMatch,
   queueMockMatch,
+  setMockBalance,
   syncDemoBalanceFromClient,
   toSnatchMatchRow,
 } from "@/lib/mockSnatchStore";
@@ -21,6 +24,17 @@ import {
   resolveAccessToken,
   supabaseEnvPresent,
 } from "@/lib/supabaseServer";
+import {
+  persistSnatchMatch,
+  setPlayerSnatchStats,
+  syncMatchPlayers,
+  syncPlayerBalanceFromStore,
+} from "@/lib/world/engine";
+import {
+  respond,
+  sharedWorldActive,
+  withSharedPlayer,
+} from "@/lib/world/request";
 import { channelNameForMatch } from "@/lib/timeSnatchChannel";
 import { SNATCH_STAKE_T } from "@/lib/timeSnatchRules";
 
@@ -57,6 +71,8 @@ export async function POST(req: NextRequest) {
     stakeT?: number;
     rating?: number;
     insuranceArmed?: boolean;
+    fillBot?: boolean;
+    matchId?: string;
   };
   const stakeT =
     typeof body.stakeT === "number" && Number.isFinite(body.stakeT)
@@ -67,6 +83,59 @@ export async function POST(req: NextRequest) {
       ? body.rating
       : undefined;
   const insuranceArmed = body.insuranceArmed === true;
+
+  if (sharedWorldActive()) {
+    return withSharedPlayer(req, async ({ player, playerId, issued }) => {
+      try {
+        setMockBalance(playerId, Math.floor(player.remainingTimeT), player.isDead);
+        if (typeof body.rating === "number") {
+          await setPlayerSnatchStats(playerId, { rating: body.rating });
+        }
+        if (body.fillBot && body.matchId) {
+          const filled = fillWaitingMatchWithBot(body.matchId);
+          if (insuranceArmed) {
+            armMockInsurance(filled.id, playerId, true);
+          }
+          await persistSnatchMatch(filled.id);
+          await syncMatchPlayers(filled);
+          const synced = await syncPlayerBalanceFromStore(playerId);
+          const seat = filled.playerA === playerId ? "a" : "b";
+          return respond(req, playerId, issued, {
+            mode: "live",
+            match: toSnatchMatchRow(filled),
+            seat,
+            userId: playerId,
+            remainingTimeT: synced.remainingTimeT,
+            readyForArena: filled.status === "active",
+          } satisfies SnatchMatchResponse);
+        }
+        const queued = queueMockMatch(playerId, stakeT, { rating });
+        const match = insuranceArmed
+          ? armMockInsurance(queued.match.id, playerId, true)
+          : queued.match;
+        await persistSnatchMatch(match.id);
+        const live = getMockMatch(match.id) ?? match;
+        await syncMatchPlayers(live);
+        const synced = await syncPlayerBalanceFromStore(playerId);
+        return respond(req, playerId, issued, {
+          mode: "live",
+          match: toSnatchMatchRow(live),
+          seat: queued.seat,
+          userId: playerId,
+          remainingTimeT: synced.remainingTimeT,
+          readyForArena: live.status === "active",
+        } satisfies SnatchMatchResponse);
+      } catch (err) {
+        return respond(
+          req,
+          playerId,
+          issued,
+          { error: err instanceof Error ? err.message : "queue failed" },
+          { status: 400 }
+        );
+      }
+    });
+  }
 
   if (!supabaseEnvPresent()) {
     try {

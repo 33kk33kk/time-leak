@@ -196,6 +196,26 @@ export function getMockMatchByRoom(roomCode: string): MockSnatchMatch | null {
   return matches.get(id) ?? null;
 }
 
+export function injectMockMatch(match: MockSnatchMatch): void {
+  matches.set(match.id, match);
+  roomIndex.set(match.roomCode, match.id);
+  if (match.playerA) {
+    const a = balances.get(match.playerA);
+    if (!a) setMockBalance(match.playerA, 86_400, false);
+  }
+  if (match.playerB) {
+    const b = balances.get(match.playerB);
+    if (!b) setMockBalance(match.playerB, 86_400, false);
+  }
+}
+
+export function listOpenMockMatches(): MockSnatchMatch[] {
+  return [...matches.values()].filter(
+    (m) =>
+      m.status === "waiting" || m.status === "staking" || m.status === "active"
+  );
+}
+
 export function listWaitingMockMatches(): MockSnatchMatch[] {
   return [...matches.values()].filter(
     (m) => m.status === "waiting" && m.playerB == null
@@ -757,7 +777,14 @@ export function queueMockMatch(
   }
 
   const created = createMockMatch(playerId, requestedStakeT, opts);
-  simulateMockOpponent(created.id);
-  const locked = lockBothMockStakes(created.id);
-  return { match: locked, seat: "a" };
+  return { match: created, seat: "a" };
+}
+
+/** Silent bot fill for a still-waiting host room. */
+export function fillWaitingMatchWithBot(matchId: string): MockSnatchMatch {
+  const match = getMockMatch(matchId);
+  if (!match) throw new Error("match not found");
+  if (match.status !== "waiting" || match.playerB != null) return match;
+  simulateMockOpponent(match.id);
+  return lockBothMockStakes(match.id);
 }

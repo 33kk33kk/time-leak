@@ -774,12 +774,52 @@ export function SnatchLobby({
       return;
     }
 
-    // Still waiting on a human room — give a short extra window, then silent fill.
+    // Wait for another player to join this waiting room, then silent bot fill.
     if (data && data.match.status === "waiting" && !data.match.playerB) {
-      await new Promise((r) => setTimeout(r, 2200));
+      const waitingId = data.match.id;
+      const deadline = Date.now() + 8_000;
+      while (Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 700));
+        try {
+          const res = await fetch(
+            `/api/snatch/command?matchId=${encodeURIComponent(waitingId)}`,
+            { cache: "no-store" }
+          );
+          const json = (await res.json().catch(() => null)) as
+            | { match?: SnatchMatchRow }
+            | null;
+          if (json?.match && json.match.playerB) {
+            enterFromMatch(
+              {
+                ...data,
+                match: json.match,
+                readyForArena: json.match.status === "active",
+              },
+              session,
+              insuranceArmed
+            );
+            setBusy(false);
+            return;
+          }
+        } catch {
+          /* keep waiting */
+        }
+      }
+      data = await postMatch("/api/snatch/queue", {
+        stakeT: stake,
+        rating: ratingRef.current,
+        insuranceArmed,
+        fillBot: true,
+        matchId: waitingId,
+      });
+      if (data) {
+        enterFromMatch(data, session, insuranceArmed);
+        setBusy(false);
+        return;
+      }
     }
 
-    // Silent opponent fill (mock bot / create+pair). UI never says "bot".
+    // Silent opponent fill. UI never says "bot".
     data = await postMatch("/api/snatch/create", {
       simulateOpponent: true,
       stakeT: stake,

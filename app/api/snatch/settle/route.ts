@@ -21,6 +21,16 @@ import {
   resolveAccessToken,
   supabaseEnvPresent,
 } from "@/lib/supabaseServer";
+import {
+  persistSnatchMatch,
+  syncMatchPlayers,
+  syncPlayerBalanceFromStore,
+} from "@/lib/world/engine";
+import {
+  respond,
+  sharedWorldActive,
+  withSharedPlayer,
+} from "@/lib/world/request";
 import { channelNameForMatch } from "@/lib/timeSnatchChannel";
 import { SNATCH_STAKE_T, type MatchOutcome } from "@/lib/timeSnatchRules";
 
@@ -63,6 +73,56 @@ export async function POST(req: NextRequest) {
   const matchId = body.matchId?.trim();
   if (!matchId) {
     return NextResponse.json({ error: "matchId required" }, { status: 400 });
+  }
+
+  if (sharedWorldActive()) {
+    return withSharedPlayer(req, async ({ playerId, issued }) => {
+      try {
+        const lifeDeathUserId = body.lifeDeathUserId?.trim() || null;
+        if (lifeDeathUserId) {
+          forceMockMatchLifeDeath(matchId, lifeDeathUserId);
+        }
+        const settled = settleMockMatch(matchId);
+        await persistSnatchMatch(settled.match.id);
+        await syncMatchPlayers(settled.match);
+        const synced = await syncPlayerBalanceFromStore(playerId);
+        const insuranceRefundT =
+          playerId === settled.match.playerA
+            ? settled.insuranceRefundAT
+            : playerId === settled.match.playerB
+              ? settled.insuranceRefundBT
+              : 0;
+        const endReason =
+          settled.match.lifeDeathUserId || lifeDeathUserId
+            ? ("life_death" as const)
+            : undefined;
+        return respond(req, playerId, issued, {
+          mode: "live",
+          match: toSnatchMatchRow(settled.match),
+          outcome: settled.outcome,
+          deltaT: settled.deltaTFor(playerId),
+          remainingTimeT: synced.remainingTimeT,
+          efficiency: settled.efficiency,
+          multiplier: settled.multiplier,
+          burned: settled.burned,
+          baseVictory: settled.baseVictory,
+          bankBonus: settled.bankBonus,
+          bankKept: settled.bankKept,
+          insuranceRefundT,
+          endReason,
+          lifeDeathUserId:
+            settled.match.lifeDeathUserId || lifeDeathUserId || undefined,
+        } satisfies SnatchSettleResponse);
+      } catch (err) {
+        return respond(
+          req,
+          playerId,
+          issued,
+          { error: err instanceof Error ? err.message : "settle failed" },
+          { status: 400 }
+        );
+      }
+    });
   }
 
   if (!supabaseEnvPresent()) {
