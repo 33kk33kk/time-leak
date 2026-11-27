@@ -73,34 +73,38 @@ export function DeathOverlay() {
         >
           {t("hitDeathSafety")}
         </motion.p>
-        <p className="mt-5 text-[12px] font-semibold opacity-80">
-          {t("deathReviveHint")}
-        </p>
-        <div className="mt-3 flex flex-col gap-2">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => revive("pack")}
-            className="border border-current/45 bg-black/25 px-7 py-3 text-sm font-semibold tracking-[0.08em] transition hover:bg-black/40 active:scale-[0.98] disabled:opacity-40"
-          >
-            {t("deathRevivePack")}
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              if (busy) return;
-              setBusy(true);
-              void playMockRewardedAd(1200).then((ok) => {
-                setBusy(false);
-                if (ok) revive("ad");
-              });
-            }}
-            className="border border-current/30 bg-black/15 px-7 py-3 text-sm font-semibold tracking-[0.08em] disabled:opacity-40"
-          >
-            {busy ? t("deathReviveBusy") : t("deathReviveAd")}
-          </button>
-        </div>
+        {life.mode !== "live" ? (
+          <>
+            <p className="mt-5 text-[12px] font-semibold opacity-80">
+              {t("deathReviveHint")}
+            </p>
+            <div className="mt-3 flex flex-col gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => revive("pack")}
+                className="border border-current/45 bg-black/25 px-7 py-3 text-sm font-semibold tracking-[0.08em] transition hover:bg-black/40 active:scale-[0.98] disabled:opacity-40"
+              >
+                {t("deathRevivePack")}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  if (busy) return;
+                  setBusy(true);
+                  void playMockRewardedAd(1200).then((ok) => {
+                    setBusy(false);
+                    if (ok) revive("ad");
+                  });
+                }}
+                className="border border-current/30 bg-black/15 px-7 py-3 text-sm font-semibold tracking-[0.08em] disabled:opacity-40"
+              >
+                {busy ? t("deathReviveBusy") : t("deathReviveAd")}
+              </button>
+            </div>
+          </>
+        ) : null}
         <motion.button
           type="button"
           initial={{ opacity: 0, y: 10 }}

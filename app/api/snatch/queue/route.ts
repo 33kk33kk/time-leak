@@ -26,7 +26,6 @@ import {
 } from "@/lib/supabaseServer";
 import {
   persistSnatchMatch,
-  setPlayerSnatchStats,
   syncMatchPlayers,
   syncPlayerBalanceFromStore,
 } from "@/lib/world/engine";
@@ -88,14 +87,19 @@ export async function POST(req: NextRequest) {
     return withSharedPlayer(req, async ({ player, playerId, issued }) => {
       try {
         setMockBalance(playerId, Math.floor(player.remainingTimeT), player.isDead);
-        if (typeof body.rating === "number") {
-          await setPlayerSnatchStats(playerId, { rating: body.rating });
-        }
+        const serverRating = player.snatchRating;
         if (body.fillBot && body.matchId) {
-          const filled = fillWaitingMatchWithBot(body.matchId);
-          if (insuranceArmed) {
-            armMockInsurance(filled.id, playerId, true);
+          const waiting = getMockMatch(body.matchId);
+          if (!waiting || waiting.playerA !== playerId) {
+            return respond(
+              req,
+              playerId,
+              issued,
+              { error: "forbidden" },
+              { status: 403 }
+            );
           }
+          const filled = fillWaitingMatchWithBot(body.matchId);
           await persistSnatchMatch(filled.id);
           await syncMatchPlayers(filled);
           const synced = await syncPlayerBalanceFromStore(playerId);
@@ -109,10 +113,8 @@ export async function POST(req: NextRequest) {
             readyForArena: filled.status === "active",
           } satisfies SnatchMatchResponse);
         }
-        const queued = queueMockMatch(playerId, stakeT, { rating });
-        const match = insuranceArmed
-          ? armMockInsurance(queued.match.id, playerId, true)
-          : queued.match;
+        const queued = queueMockMatch(playerId, stakeT, { rating: serverRating });
+        const match = queued.match;
         await persistSnatchMatch(match.id);
         const live = getMockMatch(match.id) ?? match;
         await syncMatchPlayers(live);
