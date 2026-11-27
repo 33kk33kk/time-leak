@@ -63,6 +63,18 @@ const lifeA = await req(a, "/api/life/sync", { method: "POST" });
 assert(lifeA.json.mode === "live", "life A not live");
 assert(lifeA.json.remainingTimeT > 0, "life A empty");
 
+const seedJar = cookieJar();
+const seedCheat = await req(seedJar, "/api/life/sync", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ seedRemainingTimeT: 9_999_999 }),
+});
+assert(seedCheat.res.ok, `seed ${seedCheat.res.status}`);
+assert(
+  seedCheat.json.remainingTimeT <= 86_400 + 2,
+  `seed cheat applied (${seedCheat.json.remainingTimeT})`
+);
+
 const mkt = await req(a, "/api/market");
 assert(mkt.json.mode === "live", "market not live");
 assert(Array.isArray(mkt.json.prices) && mkt.json.prices.length > 0, "no prices");
@@ -79,6 +91,39 @@ const trade = await req(a, "/api/trade", {
 assert(trade.res.ok, `trade ${trade.res.status} ${JSON.stringify(trade.json)}`);
 assert(trade.json.mode === "live", "trade not live");
 assert(trade.json.deltaT < 0, "buy did not spend life");
+const lifeAfterBuy = trade.json.remainingTimeT;
+assert(lifeAfterBuy < 86_400, "buy did not reduce life");
+
+const cheatDelta = await req(a, "/api/life/sync", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ deltaT: 9_999_999, reviveSeconds: 9_999_999 }),
+});
+assert(cheatDelta.res.ok, `life ignore delta ${cheatDelta.res.status}`);
+assert(
+  Math.abs(cheatDelta.json.remainingTimeT - lifeAfterBuy) < 5,
+  `deltaT cheat applied (${cheatDelta.json.remainingTimeT} vs ${lifeAfterBuy})`
+);
+
+const cheatReset = await req(a, "/api/life/sync", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ reset: true }),
+});
+assert(cheatReset.res.status === 409, `alive reset ${cheatReset.res.status}`);
+
+const cheatRevive = await req(a, "/api/life/sync", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ revive: "pack" }),
+});
+assert(cheatRevive.res.status === 409, `alive revive ${cheatRevive.res.status}`);
+
+const lifeAfterCheat = await req(a, "/api/life/sync", { method: "POST" });
+assert(
+  Math.abs(lifeAfterCheat.json.remainingTimeT - lifeAfterBuy) < 5,
+  "life restored after rejected reset/revive"
+);
 
 const terrA = await req(a, "/api/territory", {
   method: "POST",
@@ -106,6 +151,25 @@ assert(terrB.res.ok, `faction join ${terrB.res.status}`);
 assert(terrB.json.result?.ok, `join not ok ${JSON.stringify(terrB.json.result)}`);
 assert(terrB.json.result.status === "joined", "B did not join");
 
+const seasonBefore = terrB.json.state?.season?.index;
+const forceMap = await req(a, "/api/territory", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ type: "forceReset" }),
+});
+assert(forceMap.res.status === 403, `forceReset ${forceMap.res.status}`);
+const advanceMap = await req(a, "/api/territory", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ type: "advanceSeason" }),
+});
+assert(advanceMap.res.status === 403, `advanceSeason ${advanceMap.res.status}`);
+const terrAfter = await req(a, "/api/territory");
+assert(
+  terrAfter.json.state?.season?.index === seasonBefore,
+  "season changed after forbidden reset"
+);
+
 const qA = await req(a, "/api/snatch/queue", {
   method: "POST",
   headers: { "Content-Type": "application/json" },
@@ -122,6 +186,36 @@ const qB = await req(b, "/api/snatch/queue", {
 assert(qB.res.ok, `queue B ${qB.res.status} ${JSON.stringify(qB.json)}`);
 assert(qB.json.match?.id === qA.json.match.id, "B did not join A's room");
 assert(qB.json.match.status === "active", "stakes not locked");
+
+const c = cookieJar();
+await req(c, "/api/world/session", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ displayName: "侵入者" }),
+});
+const steal = await req(c, "/api/snatch/settle", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ matchId: qB.json.match.id }),
+});
+assert(steal.res.status === 403, `third-party settle ${steal.res.status}`);
+
+const fakeDeath = await req(a, "/api/snatch/settle", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    matchId: qB.json.match.id,
+    lifeDeathUserId: sessB.json.playerId,
+  }),
+});
+assert(
+  fakeDeath.res.status === 409,
+  `forged life-death ${fakeDeath.res.status} ${JSON.stringify(fakeDeath.json)}`
+);
+assert(
+  fakeDeath.json?.endReason !== "life_death",
+  "forged opponent death paid out"
+);
 
 console.log("ok: two players, shared life/market/faction/snatch");
 console.log(`  A=${sessA.json.playerId} B=${sessB.json.playerId}`);

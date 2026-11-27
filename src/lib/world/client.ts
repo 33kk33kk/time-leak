@@ -21,9 +21,6 @@ export type WorldSession = {
 
 export async function postWorldSession(body: {
   displayName?: string;
-  snatchRating?: number;
-  bestStreak?: number;
-  seedRemainingTimeT?: number;
 }): Promise<WorldSession | null> {
   try {
     const res = await fetch("/api/world/session", {

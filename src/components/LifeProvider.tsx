@@ -18,6 +18,9 @@ import {
 } from "@/lib/formatDuration";
 import {
   INITIAL_LIFE_SECONDS,
+  REVIVE_AD_SECONDS,
+  REVIVE_PACK_SECONDS,
+  type LifeReviveKind,
   clearDeadline,
   clearHoldings,
   deadlineFromRemaining,
@@ -71,8 +74,8 @@ type LifeContextValue = {
   setHoldings: (holdings: PersistedHoldings) => void;
   /** Death reset — fresh 24h mock life. */
   resetAfterDeath: () => void;
-  /** Mock revive pack — keep progress, restore life seconds. */
-  reviveFromDeath: (seconds: number) => void;
+  /** Death revive pack/ad — keep progress, restore a server-capped amount. */
+  reviveFromDeath: (kind: LifeReviveKind) => void;
   /**
    * Soft display ms — same as remainingMs for non-chip consumers.
    * HUD uses `LifeClockText` (real h/m/s + random decimals).
@@ -280,8 +283,8 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
   }, [applyDeadline, setHoldings]);
 
   const reviveFromDeath = useCallback(
-    (seconds: number) => {
-      const add = Math.max(60, Math.floor(seconds));
+    (kind: LifeReviveKind) => {
+      const add = kind === "pack" ? REVIVE_PACK_SECONDS : REVIVE_AD_SECONDS;
       pauseAtMs = null;
       writeStoredPauseAt(null);
       setLifePaused(false);
@@ -291,7 +294,7 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         cache: "no-store",
-        body: JSON.stringify({ reviveSeconds: add }),
+        body: JSON.stringify({ revive: kind }),
       }).catch(() => undefined);
     },
     [applyDeadline]
@@ -336,15 +339,10 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
         if (accessToken) {
           headers.Authorization = `Bearer ${accessToken}`;
         }
-        const seed =
-          storedDeadline != null && wasBootstrapped()
-            ? remainingFromDeadline(storedDeadline).remainingTimeT
-            : undefined;
         const res = await fetch("/api/life/sync", {
           method: "POST",
           headers,
           cache: "no-store",
-          body: JSON.stringify({ seedRemainingTimeT: seed }),
         });
         if (!res.ok) {
           const body = (await res.json().catch(() => null)) as {
@@ -422,15 +420,6 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
           const localT = remainingFromDeadline(deadlineRef.current).remainingTimeT;
           const diff = localT - data.remainingTimeT;
           if (Math.abs(diff) < 2.5) return;
-          if (diff > 2.5) {
-            void fetch("/api/life/sync", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              cache: "no-store",
-              body: JSON.stringify({ deltaT: diff }),
-            }).catch(() => undefined);
-            return;
-          }
           syncFromServer({
             remainingTimeT: data.remainingTimeT,
             lastCalculatedAt: data.lastCalculatedAt,

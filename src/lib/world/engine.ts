@@ -7,7 +7,10 @@ import { applyLifeDrain } from "@/lib/applyLifeDrain";
 import { computeRankings } from "@/lib/computeRankings";
 import {
   INITIAL_LIFE_SECONDS,
+  REVIVE_AD_SECONDS,
+  REVIVE_PACK_SECONDS,
   defaultHoldings,
+  type LifeReviveKind,
   type PersistedHoldings,
 } from "@/lib/lifePersistence";
 import {
@@ -21,11 +24,15 @@ import {
 } from "@/lib/mockMarket";
 import type { MockSnatchMatch } from "@/lib/mockSnatchStore";
 import {
+  MOCK_BOT_USER_ID,
+  forceMockMatchLifeDeath,
   getMockBalance,
   getMockMatch,
   injectMockMatch,
+  isMockMatchOver,
   listOpenMockMatches,
   setMockBalance,
+  settleMockMatch,
 } from "@/lib/mockSnatchStore";
 import { ASSET_IDS, applyBuy, applySell, isAssetId, type AssetId } from "@/lib/tradeAssets";
 import {
@@ -33,7 +40,6 @@ import {
   collectIncome,
   createFaction,
   claimHex,
-  forceResetSeason,
   freshTerritoryState,
   maybeAdvanceSeason,
   requestJoinFaction,
@@ -158,7 +164,6 @@ export async function ensurePlayer(
   playerId: string,
   opts?: {
     displayName?: string;
-    seedRemainingTimeT?: number;
   }
 ): Promise<WorldPlayer> {
   const existing = await sql<PlayerRow>(
@@ -177,10 +182,7 @@ export async function ensurePlayer(
     return drainPlayer(player);
   }
 
-  const seed =
-    opts?.seedRemainingTimeT != null && Number.isFinite(opts.seedRemainingTimeT)
-      ? Math.max(0, Math.floor(opts.seedRemainingTimeT))
-      : INITIAL_LIFE_SECONDS;
+  const seed = INITIAL_LIFE_SECONDS;
   const name = (opts?.displayName ?? "自分").trim().slice(0, 16) || "自分";
   const holdings = defaultHoldings();
   await sql(
@@ -279,7 +281,10 @@ export async function applyLifeDelta(
 }
 
 export async function resetPlayerLife(playerId: string): Promise<WorldPlayer> {
-  const player = await ensurePlayer(playerId);
+  const player = await drainPlayer(await ensurePlayer(playerId));
+  if (!player.isDead) {
+    throw new Error("reset only when dead");
+  }
   return writePlayer({
     ...player,
     remainingTimeT: INITIAL_LIFE_SECONDS,
@@ -291,10 +296,14 @@ export async function resetPlayerLife(playerId: string): Promise<WorldPlayer> {
 
 export async function revivePlayer(
   playerId: string,
-  seconds: number
+  kind: LifeReviveKind
 ): Promise<WorldPlayer> {
-  const player = await ensurePlayer(playerId);
-  const remainingTimeT = Math.max(60, Math.floor(seconds));
+  const player = await drainPlayer(await ensurePlayer(playerId));
+  if (!player.isDead) {
+    throw new Error("revive only when dead");
+  }
+  const remainingTimeT =
+    kind === "pack" ? REVIVE_PACK_SECONDS : REVIVE_AD_SECONDS;
   return writePlayer({
     ...player,
     remainingTimeT,
@@ -647,9 +656,8 @@ export async function runTerritoryAction(
         return { ok: true, paid };
       }
       case "advanceSeason":
-        return maybeAdvanceSeason();
       case "forceReset":
-        return forceResetSeason();
+        throw new Error("forbidden");
       default:
         return { ok: false, reason: "unknown" };
     }
@@ -712,6 +720,78 @@ export async function persistOpenSnatchMatches(): Promise<void> {
   for (const match of listOpenMockMatches()) {
     await persistSnatchMatch(match.id);
   }
+}
+
+function seatIsBot(match: MockSnatchMatch, userId: string): boolean {
+  return (
+    userId === MOCK_BOT_USER_ID ||
+    (Boolean(match.isBotB) && match.playerB === userId)
+  );
+}
+
+async function seatIsDeadOnServer(
+  match: MockSnatchMatch,
+  userId: string
+): Promise<boolean> {
+  if (seatIsBot(match, userId)) {
+    const startedMs = match.startedAtMs;
+    const clock =
+      userId === match.playerA ? match.lifeClockAT : match.lifeClockBT;
+    if (
+      startedMs == null ||
+      typeof clock !== "number" ||
+      !Number.isFinite(startedMs) ||
+      !Number.isFinite(clock)
+    ) {
+      return false;
+    }
+    const elapsed = Math.max(0, (Date.now() - startedMs) / 1000);
+    return clock - elapsed <= 0;
+  }
+  const player = await drainPlayer(await ensurePlayer(userId));
+  return player.isDead || player.remainingTimeT <= 0;
+}
+
+async function detectMatchLifeDeath(
+  match: MockSnatchMatch,
+  callerId: string
+): Promise<string | null> {
+  if (await seatIsDeadOnServer(match, callerId)) return callerId;
+  const oppId =
+    match.playerA === callerId
+      ? match.playerB
+      : match.playerB === callerId
+        ? match.playerA
+        : null;
+  if (!oppId) return null;
+  if (await seatIsDeadOnServer(match, oppId)) return oppId;
+  return null;
+}
+
+export async function settleSharedSnatchMatch(playerId: string, matchId: string) {
+  const match = getMockMatch(matchId);
+  if (!match) throw new Error("match not found");
+  if (playerId !== match.playerA && playerId !== match.playerB) {
+    throw new Error("forbidden");
+  }
+  if (match.status === "settled") {
+    return settleMockMatch(matchId);
+  }
+  if (match.status !== "active") {
+    throw new Error(`match cannot settle (status=${match.status})`);
+  }
+
+  const deadUserId = await detectMatchLifeDeath(match, playerId);
+  if (deadUserId) {
+    forceMockMatchLifeDeath(matchId, deadUserId);
+  } else if (!isMockMatchOver(match)) {
+    throw new Error("match still active");
+  }
+
+  const settled = settleMockMatch(matchId);
+  await persistSnatchMatch(settled.match.id);
+  await syncMatchPlayers(settled.match);
+  return settled;
 }
 
 export async function syncPlayerBalanceFromStore(

@@ -23,6 +23,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   if (!action || typeof action !== "object" || !("type" in action)) {
     return NextResponse.json({ error: "action required" }, { status: 400 });
   }
+  if (action.type === "forceReset" || action.type === "advanceSeason") {
+    return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  }
   return withSharedPlayer(req, async ({ playerId, issued }) => {
     try {
       const out = await runTerritoryAction(playerId, action);

@@ -4,8 +4,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { readMockLifeHeader } from "@/lib/mockLifeHeader";
-import { setPlayerDisplayName, setPlayerSnatchStats } from "@/lib/world/engine";
+import { setPlayerDisplayName } from "@/lib/world/engine";
 import {
   respond,
   sharedWorldActive,
@@ -42,28 +41,15 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   }
   const body = (await req.json().catch(() => ({}))) as {
     displayName?: string;
-    snatchRating?: number;
-    bestStreak?: number;
-    seedRemainingTimeT?: number;
   };
-  const seed =
-    typeof body.seedRemainingTimeT === "number"
-      ? body.seedRemainingTimeT
-      : readMockLifeHeader(req.headers) ?? undefined;
 
   return withSharedPlayer(
     req,
     async ({ playerId, issued }) => {
-      let player = await setPlayerDisplayName(
+      const player = await setPlayerDisplayName(
         playerId,
         typeof body.displayName === "string" ? body.displayName : "自分"
       );
-      if (body.snatchRating != null || body.bestStreak != null) {
-        player = await setPlayerSnatchStats(playerId, {
-          rating: body.snatchRating,
-          bestStreak: body.bestStreak,
-        });
-      }
       return respond(req, playerId, issued, {
         mode: "live",
         backend: "shared",
@@ -77,7 +63,6 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     {
       displayName:
         typeof body.displayName === "string" ? body.displayName : undefined,
-      seedRemainingTimeT: seed,
     }
   );
 }

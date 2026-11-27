@@ -741,7 +741,6 @@ export function TimeSnatchArena({
           },
           body: JSON.stringify({
             matchId: match.id,
-            lifeDeathUserId: deadUserId,
           }),
           cache: "no-store",
         });
@@ -765,15 +764,28 @@ export function TimeSnatchArena({
               ...json,
               match: json.match,
               endReason: "life_death",
-              lifeDeathUserId:
-                json.lifeDeathUserId ?? deadUserId,
+              lifeDeathUserId: json.lifeDeathUserId,
             },
             outcome
           );
           return;
         }
+        if (res.status === 409 || res.status === 403) {
+          lifeRetireRef.current = false;
+          cinemaLock.current = false;
+          setBusy(false);
+          setPhase("idle");
+          return;
+        }
       } catch {
-        // fall through to local result so arena never sticks
+        // fall through only for your own death so the arena never sticks
+      }
+      if (!life.isDead) {
+        lifeRetireRef.current = false;
+        cinemaLock.current = false;
+        setBusy(false);
+        setPhase("idle");
+        return;
       }
       // Local fallback — house-paid: stake already locked; survivor wins.
       const payout = lifePayoutT(
@@ -829,6 +841,7 @@ export function TimeSnatchArena({
       seat,
       stakeT,
       insuranceArmed,
+      life.isDead,
       life.remainingTimeT,
       emitSettledFromJson,
     ]

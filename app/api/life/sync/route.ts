@@ -7,12 +7,8 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import type { LifeProfileOutput } from "@/lib/applyLifeDrain";
-import {
-  applyLifeDelta,
-  resetPlayerLife,
-  revivePlayer,
-} from "@/lib/world/engine";
-import { readMockLifeHeader } from "@/lib/mockLifeHeader";
+import { resetPlayerLife, revivePlayer } from "@/lib/world/engine";
+import type { LifeReviveKind } from "@/lib/lifePersistence";
 import {
   respond,
   sharedWorldActive,
@@ -93,11 +89,9 @@ async function syncLifeForUser(
 }
 
 type SyncBody = {
-  deltaT?: number;
   reset?: boolean;
-  reviveSeconds?: number;
+  revive?: LifeReviveKind;
   displayName?: string;
-  seedRemainingTimeT?: number;
 };
 
 async function sharedHandle(req: NextRequest): Promise<NextResponse> {
@@ -105,33 +99,33 @@ async function sharedHandle(req: NextRequest): Promise<NextResponse> {
   if (req.method === "POST") {
     body = ((await req.json().catch(() => ({}))) as SyncBody) ?? {};
   }
-  const seed =
-    typeof body.seedRemainingTimeT === "number"
-      ? body.seedRemainingTimeT
-      : readMockLifeHeader(req.headers) ?? undefined;
 
   return withSharedPlayer(
     req,
     async ({ player, playerId, issued }) => {
-      let next = player;
-      if (body.reset) {
-        next = await resetPlayerLife(playerId);
-      } else if (
-        body.reviveSeconds != null &&
-        Number.isFinite(body.reviveSeconds)
-      ) {
-        next = await revivePlayer(playerId, Number(body.reviveSeconds));
-      } else if (body.deltaT != null && Number.isFinite(body.deltaT)) {
-        next = await applyLifeDelta(playerId, Number(body.deltaT));
+      try {
+        let next = player;
+        if (req.method === "POST" && body.reset) {
+          next = await resetPlayerLife(playerId);
+        } else if (
+          req.method === "POST" &&
+          (body.revive === "pack" || body.revive === "ad")
+        ) {
+          next = await revivePlayer(playerId, body.revive);
+        }
+        return respond(
+          req,
+          playerId,
+          issued,
+          jsonLife(next, { mode: "live", playerId })
+        );
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "sync failed";
+        const status = message.endsWith("when dead") ? 409 : 400;
+        return respond(req, playerId, issued, { error: message }, { status });
       }
-      return respond(
-        req,
-        playerId,
-        issued,
-        jsonLife(next, { mode: "live", playerId })
-      );
     },
-    { displayName: body.displayName, seedRemainingTimeT: seed }
+    { displayName: body.displayName }
   );
 }
 

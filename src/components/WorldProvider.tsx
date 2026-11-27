@@ -10,9 +10,6 @@ import {
   type ReactNode,
 } from "react";
 import { readProfile } from "@/lib/playerProfile";
-import { readDeadline, remainingFromDeadline, wasBootstrapped } from "@/lib/lifePersistence";
-import { readSnatchRating } from "@/lib/snatchRating";
-import { readSnatchStats } from "@/lib/playerStats";
 import {
   postWorldSession,
   type WorldSession,
@@ -36,17 +33,8 @@ export function WorldProvider({ children }: { children: ReactNode }) {
 
   const refreshSession = useCallback(async () => {
     const profile = readProfile();
-    const rating = readSnatchRating();
-    const stats = readSnatchStats();
-    const seed =
-      wasBootstrapped() && readDeadline() != null
-        ? remainingFromDeadline(readDeadline()!).remainingTimeT
-        : undefined;
     const session: WorldSession | null = await postWorldSession({
       displayName: profile.displayName,
-      snatchRating: rating.rating,
-      bestStreak: stats.bestWinStreak,
-      seedRemainingTimeT: seed,
     });
     if (!session) {
       setMode("mock");

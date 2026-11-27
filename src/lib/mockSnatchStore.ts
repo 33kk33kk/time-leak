@@ -11,6 +11,7 @@ import {
   botCommitAmount,
   canAffordStake,
   clampCommit,
+  decideCommitMatchOutcome,
   lifePayoutT,
   normalizeStakeT,
   resolveCommits,
@@ -448,6 +449,21 @@ export function armMockInsurance(
  * Mid-match real-life death → forfeit. Survivor wins; retiring seat loses.
  * Stake already locked (house-paid); settle pays normal win/loss payouts.
  */
+export function isMockMatchOver(match: MockSnatchMatch): boolean {
+  if (match.status === "settled") return true;
+  if (match.lifeDeathUserId) return true;
+  return (
+    decideCommitMatchOutcome(
+      match.winsA,
+      match.winsB,
+      match.bankA,
+      match.bankB,
+      match.damageDealtA,
+      match.damageDealtB
+    ) != null
+  );
+}
+
 export function forceMockMatchLifeDeath(
   matchId: string,
   deadUserId: string

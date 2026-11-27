@@ -23,14 +23,13 @@ export async function withSharedPlayer(
     playerId: string;
     issued: boolean;
   }) => Promise<NextResponse> | NextResponse,
-  opts?: { displayName?: string; seedRemainingTimeT?: number }
+  opts?: { displayName?: string }
 ): Promise<NextResponse> {
   return withWorldLock(async () => {
     const { playerId, issued } = resolvePlayerId(req);
     await hydrateSnatchFromDb();
     const player = await ensurePlayer(playerId, {
       displayName: opts?.displayName,
-      seedRemainingTimeT: opts?.seedRemainingTimeT,
     });
     const res = await fn({ player, playerId, issued });
     return attachPlayerCookie(req, res, playerId, issued);
