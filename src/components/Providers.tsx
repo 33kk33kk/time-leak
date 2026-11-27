@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { I18nProvider } from "@/components/I18nProvider";
+import { WorldProvider } from "@/components/WorldProvider";
 import { LifeProvider } from "@/components/LifeProvider";
 import { BgmProvider } from "@/components/BgmProvider";
 import { AppChrome } from "@/components/AppChrome";
@@ -18,17 +19,19 @@ export function Providers({ children }: { children: ReactNode }) {
     <I18nProvider>
       <CrashErrorBoundary>
         <CrashGuardListeners />
-        <LifeProvider>
-          <BgmProvider>
-            <PhoneShell>
-              <LaunchSplash>
-                <UsernameGate>
-                  <AppChrome>{children}</AppChrome>
-                </UsernameGate>
-              </LaunchSplash>
-            </PhoneShell>
-          </BgmProvider>
-        </LifeProvider>
+        <WorldProvider>
+          <LifeProvider>
+            <BgmProvider>
+              <PhoneShell>
+                <LaunchSplash>
+                  <UsernameGate>
+                    <AppChrome>{children}</AppChrome>
+                  </UsernameGate>
+                </LaunchSplash>
+              </PhoneShell>
+            </BgmProvider>
+          </LifeProvider>
+        </WorldProvider>
       </CrashErrorBoundary>
     </I18nProvider>
   );

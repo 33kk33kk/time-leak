@@ -24,11 +24,12 @@ npm run build && npm start
 
 | Name | Where | Notes |
 |------|--------|--------|
-| `NEXT_PUBLIC_SUPABASE_URL` | Client + API | Required for live life / market / trade / snatch |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Client + API | Required for live mode |
+| `NEXT_PUBLIC_SUPABASE_URL` | Client + API | Optional. When set with the anon key, life / market / snatch matchmaking use existing Supabase RPCs |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Client + API | Optional. Required with the URL for the Supabase path |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server only | **Service-role-only** ranking / market batch (Edge Function + cron). Not used for player identity RPCs. |
+| `DATABASE_URL` | Server only | Hosted app Postgres (publish-app). Unset locally → PGlite shared world |
 
-No real secrets in the repo. Missing URL/anon key → mock mode (see below).
+No real secrets in the repo. **Do not guess live URLs.** Missing Supabase env → **shared world** (cookie player + Postgres/PGlite) so Life, Invest, Snatch, and factions sync across browsers.
 
 ### Auth & RLS (live Supabase)
 
@@ -38,22 +39,20 @@ No real secrets in the repo. Missing URL/anon key → mock mode (see below).
 - RLS is enabled on `profiles`, `user_assets`, `market_prices`, `asset_rankings`, and snatch tables (see `sql/01_schema.sql` + `sql/04_time_snatch.sql`).
 - **Service-role-only path:** `update-asset-rankings` Edge Function + `sql/03_cron_update_asset_rankings.sql` rewrite `market_prices` / `asset_rankings`.
 
-## Mock vs live
+## Mock vs live vs shared world
 
-| Surface | Mock (no Supabase env) | Live (env + Bearer JWT) |
-|---------|------------------------|-------------------------|
-| `POST /api/life/sync` | Fixed 24h life | `apply_life_drain` → profile |
-| `GET /api/market` | Seeded prices, demo holdings, mock rankings | `market_prices` + `user_assets` + top `asset_rankings` (after drain) |
-| `POST /api/trade` | Pure TS `buy`/`sell` against client `mockState` | Postgres `buy_asset` / `sell_asset` RPCs |
-| Invest UI ticks | Client GBM soft-tick every 4s | Prices from DB / ranking Edge batch |
-| `GET /api/snatch/session` | Demo life + stake eligibility | Profile after drain |
-| `POST /api/snatch/create` | Waiting room or bot + lock | `create_time_snatch_match` |
-| `POST /api/snatch/join` | Room code → seat B + lock | `join_time_snatch_match` |
-| `POST /api/snatch/queue` | Instant bot opponent, stakes locked | Join oldest waiting or create |
-| `POST /api/snatch/lock` | Deduct stake in-process | `lock_time_snatch_stake` |
-| `POST /api/snatch/command` | Submit command; server resolves RPS | `submit_time_snatch_command` |
-| `POST /api/snatch/settle` | Pay pot / refund from stored HP | `settle_time_snatch_match` |
-| Snatch arena sync | Local broadcast bus + bot commands | Supabase Realtime `time-snatch:<id>` |
+Default (no Supabase env) is the **shared world**: cookie `time_leak_pid`, PGlite locally, hosted Postgres when `DATABASE_URL` is set. Two browsers on the same app share life balances, market prices, rankings, Snatch rooms, and the faction map. Market prices tick on the server about every 30s; clients poll ~8s.
+
+| Surface | Shared world (default) | Live Supabase (env + Bearer JWT) |
+|---------|------------------------|----------------------------------|
+| `POST /api/life/sync` | Drain cookie player | `apply_life_drain` → profile |
+| `GET /api/market` | Shared prices + real rankings (NPC-padded) | `market_prices` + `user_assets` + top `asset_rankings` |
+| `POST /api/trade` | Shared holdings + life | Postgres `buy_asset` / `sell_asset` RPCs |
+| Invest UI ticks | Server 30s GBM; UI polls | Prices from DB / ranking Edge batch |
+| `GET /api/snatch/session` | Cookie player life | Profile after drain |
+| `POST /api/snatch/queue` | Human-first waiting room, then bot fill | Join oldest waiting or create |
+| `POST /api/snatch/command` | Shared match store + poll | SQL still pending (501) |
+| Factions / territory | `GET/POST /api/territory` (first writer wins) | Same shared-world tables |
 
 **Real trades need the SQL RPCs.** The UI and `/api/trade` document that; mock mode only mirrors `src/lib/tradeAssets.ts` math in-process (not durable). Apply `sql/05_trade_assets.sql` before relying on live buys/sells.
 
@@ -76,9 +75,12 @@ Run against your Supabase/Postgres project in this order:
 | `app/page.tsx` | Home — status hub, rankings entry, settings |
 | `app/invest/page.tsx` | Invest — genre subtabs, PnL, dividends, charts |
 | `app/snatch/page.tsx` | Time Snatch lobby → arena |
-| `app/api/life/sync/route.ts` | Auth → drain → JSON for LifeTimer |
+| `app/api/life/sync/route.ts` | Cookie/JWT drain → JSON for LifeTimer |
+| `app/api/world/session/route.ts` | Shared-world cookie player + display name |
+| `app/api/territory/route.ts` | Shared faction map GET/POST |
 | `app/api/market/route.ts` | Prices, holdings, life T, rankings |
 | `app/api/trade/route.ts` | Buy / sell (RPC or mock math) |
+| `src/lib/world/` | Hosted Postgres / PGlite shared world |
 | `app/api/snatch/session/route.ts` | Stake cost + eligibility |
 | `app/api/snatch/create/route.ts` | Host waiting room |
 | `app/api/snatch/join/route.ts` | Join by room code |

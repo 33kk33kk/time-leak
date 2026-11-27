@@ -10,6 +10,7 @@ import {
 } from "react";
 import { useI18n } from "@/components/I18nProvider";
 import { useLife } from "@/components/LifeProvider";
+import { useWorld } from "@/components/WorldProvider";
 import { HexMap } from "@/components/HexMap";
 import { FactionPanel } from "@/components/FactionPanel";
 import { formatDurationSeconds } from "@/lib/formatDuration";
@@ -29,14 +30,22 @@ import {
   getTerritoryPlayerId,
   getTerritoryRevision,
   hexActionHint,
+  hydrateTerritoryState,
   isFootholdOnlyField,
   maybeAdvanceSeason,
   nextClaimCostT,
   playerFactionId,
   subscribeTerritory,
+  type BuyRaidResult,
   type HexCell,
   type TerritoryState,
 } from "@/lib/territory";
+import {
+  TERRITORY_POLL_MS,
+  fetchTerritory,
+  postTerritoryAction,
+} from "@/lib/world/client";
+import type { TerritoryAction } from "@/lib/world/types";
 import {
   firstActionHexId,
   firstFootholdHexId,
@@ -74,6 +83,7 @@ export function TerritoryPanel({
 }: TerritoryPanelProps) {
   const { t, locale } = useI18n();
   const life = useLife();
+  const world = useWorld();
   const state = useTerritoryStore();
   const [playerId, setPlayerId] = useState("local");
   const [displayName, setDisplayName] = useState("自分");
@@ -121,13 +131,41 @@ export function TerritoryPanel({
   );
 
   useEffect(() => {
-    const id = getTerritoryPlayerId();
+    const id = world.playerId || getTerritoryPlayerId();
     setPlayerId(id);
-    setDisplayName(readProfile().displayName);
+    setDisplayName(world.displayName || readProfile().displayName);
     setView(
       playerFactionId(ensureTerritoryState(), id) ? "map" : "faction"
     );
-  }, []);
+  }, [world.playerId, world.displayName]);
+
+  const applyRemoteLife = useCallback(
+    (snap: {
+      remainingTimeT: number;
+      isDead: boolean;
+      lastCalculatedAt?: string;
+    }) => {
+      life.syncFromServer({
+        remainingTimeT: snap.remainingTimeT,
+        lastCalculatedAt: snap.lastCalculatedAt,
+        isDead: snap.isDead,
+        mode: "live",
+      });
+    },
+    [life]
+  );
+
+  const dispatchTerritory = useCallback(
+    async (action: TerritoryAction) => {
+      const out = await postTerritoryAction(action);
+      if (!out) return null;
+      hydrateTerritoryState(out.state);
+      applyRemoteLife(out);
+      bump();
+      return out;
+    },
+    [applyRemoteLife, bump]
+  );
 
   useEffect(() => {
     return () => {
@@ -139,20 +177,49 @@ export function TerritoryPanel({
     if (!active) return;
     markOnboardStep("territory");
     applyQuestLife(markDailyQuest("territory"), life.adjustLifeSeconds);
-    maybeAdvanceSeason();
-    const paid = collectIncome(getTerritoryPlayerId());
-    if (paid > 0) {
-      life.adjustLifeSeconds(paid);
-      showPopup(
-        t("territoryIncomeClaimed", {
-          amount: formatDurationSeconds(paid, locale),
-        }),
-        "ok"
-      );
-      playGameSfx("tabSwitch");
-    }
-    bump();
-  }, [active, life, t, locale, bump, showPopup]);
+    let cancelled = false;
+    const load = async () => {
+      const snap = await fetchTerritory();
+      if (cancelled || !snap) {
+        maybeAdvanceSeason();
+        const paid = collectIncome(playerId || getTerritoryPlayerId());
+        if (paid > 0) {
+          life.adjustLifeSeconds(paid);
+          showPopup(
+            t("territoryIncomeClaimed", {
+              amount: formatDurationSeconds(paid, locale),
+            }),
+            "ok"
+          );
+        }
+        bump();
+        return;
+      }
+      hydrateTerritoryState(snap.state);
+      if (snap.playerId) setPlayerId(snap.playerId);
+      if (snap.displayName) setDisplayName(snap.displayName);
+      applyRemoteLife(snap);
+      if (snap.incomePaid > 0) {
+        showPopup(
+          t("territoryIncomeClaimed", {
+            amount: formatDurationSeconds(snap.incomePaid, locale),
+          }),
+          "ok"
+        );
+        playGameSfx("tabSwitch");
+      }
+      bump();
+    };
+    void load();
+    const id = window.setInterval(() => {
+      void load();
+    }, TERRITORY_POLL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- poll while tab is active
+  }, [active]);
 
   useEffect(() => {
     const onReset = (ev: Event) => {
@@ -235,14 +302,36 @@ export function TerritoryPanel({
       playGameSfx("tabSwitch");
       return;
     }
-    const remainingLifeT = Math.floor(life.remainingMs / 1000);
     saveCrashSnapshot();
-    const res = claimHex({
-      playerId,
-      hexId: hex.id,
-      remainingLifeT,
-      footholdOnlyField: isFootholdOnlyField(state),
-    });
+    void (async () => {
+      const out = await dispatchTerritory({ type: "claim", hexId: hex.id });
+      const res = (
+        out?.result ??
+        claimHex({
+          playerId,
+          hexId: hex.id,
+          remainingLifeT: Math.floor(life.remainingMs / 1000),
+          footholdOnlyField: isFootholdOnlyField(state),
+        })
+      ) as BuyRaidResult;
+      if (!out && res.ok) {
+        life.adjustLifeSeconds(-res.costT);
+      }
+    finishClaim(res, hasLand);
+    })();
+  }, [
+    selectedId,
+    state,
+    playerId,
+    life,
+    t,
+    locale,
+    showPopup,
+    bump,
+    dispatchTerritory,
+  ]);
+
+  const finishClaim = (res: BuyRaidResult, hasLand: boolean) => {
     if (!res.ok) {
       const unbuyableReasons = new Set([
         "not_adjacent",
@@ -265,7 +354,6 @@ export function TerritoryPanel({
       disarmCrashSnapshot();
       return;
     }
-    life.adjustLifeSeconds(-res.costT);
     if (res.kind === "buy") markFirstQuest("territory");
     const firstLand = !hasLand && res.kind === "buy";
     if (firstLand) {
@@ -293,7 +381,7 @@ export function TerritoryPanel({
     playGameSfx("tabSwitch");
     bump();
     disarmCrashSnapshot();
-  }, [selectedId, state, playerId, life, t, locale, bump, showPopup]);
+  };
 
   /** TIM-105: retap selected buyable/raidable hex confirms claim if life allows. */
   const onSelectHex = useCallback(
@@ -529,6 +617,7 @@ export function TerritoryPanel({
             displayName={displayName}
             onChanged={bump}
             onToast={showPopup}
+            dispatch={dispatchTerritory}
           />
         </div>
       )}
@@ -609,10 +698,12 @@ export function TerritoryPanel({
             type="button"
             className="btn-steel mt-4 min-h-11 w-full text-sm"
             onClick={() => {
-              forceResetSeason();
-              setSelectedId(null);
-              showPopup(t("territorySeasonReset"), "ok");
-              bump();
+              void dispatchTerritory({ type: "forceReset" }).then((out) => {
+                if (!out) forceResetSeason();
+                setSelectedId(null);
+                showPopup(t("territorySeasonReset"), "ok");
+                bump();
+              });
             }}
           >
             {t("territoryForceReset")}

@@ -288,6 +288,7 @@ export function TimeSnatchArena({
   const onSettledRef = useRef(onSettled);
   onSettledRef.current = onSettled;
   const cinemaLock = useRef(false);
+  const handledRevealRef = useRef("");
   const emitSettledFromJsonRef = useRef<
     (
       json: {
@@ -740,7 +741,6 @@ export function TimeSnatchArena({
           },
           body: JSON.stringify({
             matchId: match.id,
-            lifeDeathUserId: deadUserId,
           }),
           cache: "no-store",
         });
@@ -764,15 +764,28 @@ export function TimeSnatchArena({
               ...json,
               match: json.match,
               endReason: "life_death",
-              lifeDeathUserId:
-                json.lifeDeathUserId ?? deadUserId,
+              lifeDeathUserId: json.lifeDeathUserId,
             },
             outcome
           );
           return;
         }
+        if (res.status === 409 || res.status === 403) {
+          lifeRetireRef.current = false;
+          cinemaLock.current = false;
+          setBusy(false);
+          setPhase("idle");
+          return;
+        }
       } catch {
-        // fall through to local result so arena never sticks
+        // fall through only for your own death so the arena never sticks
+      }
+      if (!life.isDead) {
+        lifeRetireRef.current = false;
+        cinemaLock.current = false;
+        setBusy(false);
+        setPhase("idle");
+        return;
       }
       // Local fallback — house-paid: stake already locked; survivor wins.
       const payout = lifePayoutT(
@@ -828,6 +841,7 @@ export function TimeSnatchArena({
       seat,
       stakeT,
       insuranceArmed,
+      life.isDead,
       life.remainingTimeT,
       emitSettledFromJson,
     ]
@@ -950,6 +964,7 @@ export function TimeSnatchArena({
           return;
         }
         if (json.revealed) {
+          handledRevealRef.current = `${json.match.roundNumber}:${json.revealed.commitA}:${json.revealed.commitB}:${json.revealed.result}`;
           await runRevealCinema({
             ...json.revealed,
             after: json.match,
@@ -987,6 +1002,75 @@ export function TimeSnatchArena({
   onCommitRef.current = (opts) => {
     void onCommit(opts);
   };
+
+  useEffect(() => {
+    if (!active || match.status !== "active") return;
+    if (phase !== "idle" && phase !== "suspense") return;
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const res = await fetch(
+          `/api/snatch/command?matchId=${encodeURIComponent(match.id)}`,
+          { cache: "no-store" }
+        );
+        const json = (await res.json().catch(() => null)) as {
+          match?: SnatchMatchRow;
+        } | null;
+        if (cancelled || !json?.match) return;
+        const next = json.match;
+        if (
+          next.lastResult &&
+          next.lastCommitA != null &&
+          next.lastCommitB != null
+        ) {
+          const key = `${next.roundNumber}:${next.lastCommitA}:${next.lastCommitB}:${next.lastResult}`;
+          if (handledRevealRef.current !== key && !cinemaLock.current) {
+            handledRevealRef.current = key;
+            await runRevealCinema({
+              commitA: next.lastCommitA,
+              commitB: next.lastCommitB,
+              result: next.lastResult,
+              matchOver:
+                Boolean(next.winnerId) || next.winsA >= 3 || next.winsB >= 3,
+              outcome:
+                next.winnerId === next.playerA
+                  ? "a"
+                  : next.winnerId === next.playerB
+                    ? "b"
+                    : null,
+              after: next,
+            });
+            return;
+          }
+        }
+        setMatch((prev) => {
+          if (
+            prev.roundNumber === next.roundNumber &&
+            prev.pendingCommitA === next.pendingCommitA &&
+            prev.pendingCommitB === next.pendingCommitB &&
+            prev.bankA === next.bankA &&
+            prev.status === next.status
+          ) {
+            return prev;
+          }
+          return next;
+        });
+        const minePending =
+          seat === "a" ? next.pendingCommitA : next.pendingCommitB;
+        if (minePending && phase === "idle") setPhase("suspense");
+      } catch {
+        /* keep local match */
+      }
+    };
+    const id = window.setInterval(() => {
+      void poll();
+    }, 800);
+    void poll();
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [active, match.id, match.status, phase, seat, runRevealCinema]);
 
   const turnSec = (turnLeftMs / 1000).toFixed(1);
   const turnUrgent = turnLeftMs <= 5_000;

@@ -61,6 +61,7 @@ export type SnatchSessionResponse = {
   isDead: boolean;
   canAffordStake: boolean;
   stakeT: number;
+  playerId?: string;
   note: string;
 };
 

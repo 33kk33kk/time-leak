@@ -19,8 +19,11 @@ import {
   searchFactions,
   updateFactionSettings,
   type Faction,
+  type FactionCreateResult,
+  type FactionJoinResult,
   type TerritoryState,
 } from "@/lib/territory";
+import type { TerritoryAction } from "@/lib/world/types";
 
 /** Stable until a full page reload — not on tab remount or shuffle clicks. */
 const REC_SEED = Date.now();
@@ -32,6 +35,9 @@ export type FactionPanelProps = {
   onChanged: () => void;
   /** Centered Territory toast — action feedback, not inline status. */
   onToast: (text: string, tone?: "ok" | "warn") => void;
+  dispatch?: (
+    action: TerritoryAction
+  ) => Promise<{ result: unknown } | null>;
 };
 
 function FactionJoinRow({
@@ -97,6 +103,7 @@ export function FactionPanel({
   displayName,
   onChanged,
   onToast,
+  dispatch,
 }: FactionPanelProps) {
   const { t } = useI18n();
   const myFid = playerFactionId(state, playerId);
@@ -115,8 +122,9 @@ export function FactionPanel({
 
   useEffect(() => {
     if (myFid) return;
+    if (dispatch) return;
     if (ensureDemoFactions()) onChanged();
-  }, [myFid, onChanged]);
+  }, [myFid, onChanged, dispatch]);
 
   const recommended = useMemo(
     () => pickRecommendedFactions(state, FACTION_REC_COUNT, REC_SEED),
@@ -128,39 +136,59 @@ export function FactionPanel({
   );
 
   const onCreate = () => {
-    const res = createFaction({ playerId, name, joinMode });
-    if (!res.ok) {
-      onToast(
-        t(
-          `territoryFactionErr_${res.reason}` as "territoryFactionErr_name_invalid"
-        ),
-        "warn"
-      );
-      return;
-    }
-    onToast(t("territoryFactionCreated"), "ok");
-    setName("");
-    onChanged();
+    void (async () => {
+      let res: FactionCreateResult;
+      if (dispatch) {
+        const out = await dispatch({ type: "createFaction", name, joinMode });
+        res = (out?.result ?? { ok: false, reason: "name_invalid" }) as FactionCreateResult;
+      } else {
+        res = createFaction({ playerId, name, joinMode });
+      }
+      if (!res.ok) {
+        onToast(
+          t(
+            `territoryFactionErr_${res.reason}` as "territoryFactionErr_name_invalid"
+          ),
+          "warn"
+        );
+        return;
+      }
+      onToast(t("territoryFactionCreated"), "ok");
+      setName("");
+      onChanged();
+    })();
   };
 
   const onJoin = (factionId: string) => {
-    const res = requestJoinFaction({
-      playerId,
-      displayName,
-      factionId,
-    });
-    if (!res.ok) {
+    void (async () => {
+      let res: FactionJoinResult;
+      if (dispatch) {
+        const out = await dispatch({
+          type: "join",
+          factionId,
+          displayName,
+        });
+        res = (out?.result ?? { ok: false, reason: "not_found" }) as FactionJoinResult;
+      } else {
+        res = requestJoinFaction({
+          playerId,
+          displayName,
+          factionId,
+        });
+      }
+      if (!res.ok) {
+        onToast(
+          t(`territoryJoinErr_${res.reason}` as "territoryJoinErr_full"),
+          "warn"
+        );
+        return;
+      }
       onToast(
-        t(`territoryJoinErr_${res.reason}` as "territoryJoinErr_full"),
-        "warn"
+        res.status === "joined" ? t("territoryJoined") : t("territoryApplied"),
+        "ok"
       );
-      return;
-    }
-    onToast(
-      res.status === "joined" ? t("territoryJoined") : t("territoryApplied"),
-      "ok"
-    );
-    onChanged();
+      onChanged();
+    })();
   };
 
   if (myFaction) {
@@ -238,16 +266,28 @@ export function FactionPanel({
               className="btn-primary min-h-12 px-3 text-[15px]"
               onClick={() => {
                 haptic(12);
-                const res = updateFactionSettings({
-                  leaderId: playerId,
-                  factionId: myFaction.id,
-                  joinMode: settingsMode,
-                });
-                onToast(
-                  res.ok ? t("territorySettingsSaved") : t("territorySettingsFail"),
-                  res.ok ? "ok" : "warn"
-                );
-                onChanged();
+                void (async () => {
+                  let res: { ok: boolean };
+                  if (dispatch) {
+                    const out = await dispatch({
+                      type: "settings",
+                      factionId: myFaction.id,
+                      joinMode: settingsMode,
+                    });
+                    res = (out?.result ?? { ok: false }) as { ok: boolean };
+                  } else {
+                    res = updateFactionSettings({
+                      leaderId: playerId,
+                      factionId: myFaction.id,
+                      joinMode: settingsMode,
+                    });
+                  }
+                  onToast(
+                    res.ok ? t("territorySettingsSaved") : t("territorySettingsFail"),
+                    res.ok ? "ok" : "warn"
+                  );
+                  onChanged();
+                })();
               }}
             >
               {t("territorySaveSettings")}
@@ -273,25 +313,41 @@ export function FactionPanel({
                         type="button"
                         className="min-h-9 bg-[color:var(--gain)] px-2 font-bold text-[#0a0c10]"
                         onClick={() => {
-                          const res = resolveApplication({
-                            leaderId: playerId,
-                            factionId: myFaction.id,
-                            applicantId: a.playerId,
-                            accept: true,
-                          });
-                          if (!res.ok) {
-                            onToast(
-                              res.reason === "full"
-                                ? t("territoryJoinErr_full")
-                                : res.reason === "already_in_faction"
-                                  ? t("territoryJoinErr_already_in_faction")
-                                  : t("territorySettingsFail"),
-                              "warn"
-                            );
-                          } else {
-                            onToast(t("territoryAccepted"), "ok");
-                          }
-                          onChanged();
+                          void (async () => {
+                            let res: { ok: boolean; reason?: string };
+                            if (dispatch) {
+                              const out = await dispatch({
+                                type: "resolveApp",
+                                factionId: myFaction.id,
+                                applicantId: a.playerId,
+                                accept: true,
+                              });
+                              res = (out?.result ?? { ok: false }) as {
+                                ok: boolean;
+                                reason?: string;
+                              };
+                            } else {
+                              res = resolveApplication({
+                                leaderId: playerId,
+                                factionId: myFaction.id,
+                                applicantId: a.playerId,
+                                accept: true,
+                              });
+                            }
+                            if (!res.ok) {
+                              onToast(
+                                res.reason === "full"
+                                  ? t("territoryJoinErr_full")
+                                  : res.reason === "already_in_faction"
+                                    ? t("territoryJoinErr_already_in_faction")
+                                    : t("territorySettingsFail"),
+                                "warn"
+                              );
+                            } else {
+                              onToast(t("territoryAccepted"), "ok");
+                            }
+                            onChanged();
+                          })();
                         }}
                       >
                         {t("territoryAccept")}
@@ -300,18 +356,31 @@ export function FactionPanel({
                         type="button"
                         className="min-h-9 bg-[color:var(--surface-strong)] px-2 font-bold text-[color:var(--ink)]"
                         onClick={() => {
-                          const res = resolveApplication({
-                            leaderId: playerId,
-                            factionId: myFaction.id,
-                            applicantId: a.playerId,
-                            accept: false,
-                          });
-                          if (!res.ok) {
-                            onToast(t("territorySettingsFail"), "warn");
-                          } else {
-                            onToast(t("territoryRejected"), "ok");
-                          }
-                          onChanged();
+                          void (async () => {
+                            let res: { ok: boolean };
+                            if (dispatch) {
+                              const out = await dispatch({
+                                type: "resolveApp",
+                                factionId: myFaction.id,
+                                applicantId: a.playerId,
+                                accept: false,
+                              });
+                              res = (out?.result ?? { ok: false }) as { ok: boolean };
+                            } else {
+                              res = resolveApplication({
+                                leaderId: playerId,
+                                factionId: myFaction.id,
+                                applicantId: a.playerId,
+                                accept: false,
+                              });
+                            }
+                            if (!res.ok) {
+                              onToast(t("territorySettingsFail"), "warn");
+                            } else {
+                              onToast(t("territoryRejected"), "ok");
+                            }
+                            onChanged();
+                          })();
                         }}
                       >
                         {t("territoryReject")}

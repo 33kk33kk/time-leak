@@ -1,8 +1,7 @@
 /**
  * POST /api/snatch/settle — pay pot / refund (mock store or live RPC).
- * Body: { matchId: string, lifeDeathUserId?: string }
- * Winner is derived from duel state, unless lifeDeathUserId forces a forfeit
- * (mid-match real-life death → survivor wins).
+ * Body: { matchId: string }
+ * Shared world: caller must be a seat; winner / life-death from server state.
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -21,6 +20,15 @@ import {
   resolveAccessToken,
   supabaseEnvPresent,
 } from "@/lib/supabaseServer";
+import {
+  settleSharedSnatchMatch,
+  syncPlayerBalanceFromStore,
+} from "@/lib/world/engine";
+import {
+  respond,
+  sharedWorldActive,
+  withSharedPlayer,
+} from "@/lib/world/request";
 import { channelNameForMatch } from "@/lib/timeSnatchChannel";
 import { SNATCH_STAKE_T, type MatchOutcome } from "@/lib/timeSnatchRules";
 
@@ -65,12 +73,64 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "matchId required" }, { status: 400 });
   }
 
+  if (sharedWorldActive()) {
+    return withSharedPlayer(req, async ({ playerId, issued }) => {
+      try {
+        const settled = await settleSharedSnatchMatch(playerId, matchId);
+        const synced = await syncPlayerBalanceFromStore(playerId);
+        const insuranceRefundT =
+          playerId === settled.match.playerA
+            ? settled.insuranceRefundAT
+            : playerId === settled.match.playerB
+              ? settled.insuranceRefundBT
+              : 0;
+        const endReason = settled.match.lifeDeathUserId
+          ? ("life_death" as const)
+          : undefined;
+        return respond(req, playerId, issued, {
+          mode: "live",
+          match: toSnatchMatchRow(settled.match),
+          outcome: settled.outcome,
+          deltaT: settled.deltaTFor(playerId),
+          remainingTimeT: synced.remainingTimeT,
+          efficiency: settled.efficiency,
+          multiplier: settled.multiplier,
+          burned: settled.burned,
+          baseVictory: settled.baseVictory,
+          bankBonus: settled.bankBonus,
+          bankKept: settled.bankKept,
+          insuranceRefundT,
+          endReason,
+          lifeDeathUserId: settled.match.lifeDeathUserId || undefined,
+        } satisfies SnatchSettleResponse);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "settle failed";
+        const status =
+          message === "forbidden"
+            ? 403
+            : message === "match still active"
+              ? 409
+              : 400;
+        return respond(
+          req,
+          playerId,
+          issued,
+          { error: message },
+          { status }
+        );
+      }
+    });
+  }
+
   if (!supabaseEnvPresent()) {
     try {
       syncDemoBalanceFromClient(readMockLifeHeader(req.headers));
-      const lifeDeathUserId = body.lifeDeathUserId?.trim() || null;
-      if (lifeDeathUserId) {
-        forceMockMatchLifeDeath(matchId, lifeDeathUserId);
+      const claimedDead = body.lifeDeathUserId?.trim() || null;
+      if (claimedDead) {
+        const bal = getMockBalance(claimedDead);
+        if (bal.isDead || bal.remainingTimeT <= 0) {
+          forceMockMatchLifeDeath(matchId, claimedDead);
+        }
       }
       const {
         match,
@@ -92,10 +152,9 @@ export async function POST(req: NextRequest) {
           : SNATCH_DEMO_USER_ID === match.playerB
             ? insuranceRefundBT
             : 0;
-      const endReason =
-        match.lifeDeathUserId || lifeDeathUserId
-          ? ("life_death" as const)
-          : undefined;
+      const endReason = match.lifeDeathUserId
+        ? ("life_death" as const)
+        : undefined;
       return NextResponse.json({
         mode: "mock",
         match: toSnatchMatchRow(match),
@@ -110,8 +169,7 @@ export async function POST(req: NextRequest) {
         bankKept,
         insuranceRefundT,
         endReason,
-        lifeDeathUserId:
-          match.lifeDeathUserId || lifeDeathUserId || undefined,
+        lifeDeathUserId: match.lifeDeathUserId || undefined,
       } satisfies SnatchSettleResponse);
     } catch (err) {
       return NextResponse.json(

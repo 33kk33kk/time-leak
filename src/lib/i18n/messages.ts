@@ -22,7 +22,7 @@ const ja = {
   homeCtaSnatch: "Time Snatch",
   homeRemainingLabel: "残り寿命",
   homeLivedLabel: "経過時間",
-  homeSyncHint: "初回のみ24時間。以降は端末に期限を保存し、タブを閉じても続きから。",
+  homeSyncHint: "初回のみ24時間。寿命・投資・Snatch・派閥はサーバーで共有され、定期的に同期します。",
   homeStatusTitle: "ステータス",
   homeAssetsTitle: "資産（ジャンル別）",
   homeAssetCash: "現物",
@@ -1032,7 +1032,7 @@ const en: Record<MessageKey, string> = {
   homeRemainingLabel: "Remaining life",
   homeLivedLabel: "Time lived",
   homeSyncHint:
-    "First visit starts at 24h. After that the deadline stays on this device across tabs and remounts.",
+    "First visit starts at 24h. Life, invest, Snatch, and factions sync on the shared server.",
   homeStatusTitle: "Status",
   homeAssetsTitle: "Assets by genre",
   homeAssetCash: "Spot",

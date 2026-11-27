@@ -1,27 +1,38 @@
 /**
- * Next.js App Router Route Handler — POST/GET /api/life/sync
- *
- * Auth user → apply_life_drain() RPC (auth.uid()) → JSON for LifeTimer.
- * Life balance fields are RPC-only; clients cannot UPDATE them via RLS.
- *
- * Mock-safe: if Supabase env vars are absent, returns a deterministic demo payload.
+ * POST/GET /api/life/sync
+ * Shared world: cookie player + drain.
+ * Supabase: existing apply_life_drain RPC.
  */
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import type { LifeProfileOutput } from "@/lib/applyLifeDrain";
+import { resetPlayerLife, revivePlayer } from "@/lib/world/engine";
+import type { LifeReviveKind } from "@/lib/lifePersistence";
+import {
+  respond,
+  sharedWorldActive,
+  withSharedPlayer,
+} from "@/lib/world/request";
 
 export type LifeSyncResponse = {
   remainingTimeT: number;
   isDead: boolean;
   lastCalculatedAt: string;
+  mode: "mock" | "live";
+  playerId?: string;
 };
 
-function jsonLife(out: LifeProfileOutput | LifeSyncResponse): LifeSyncResponse {
+function jsonLife(
+  out: LifeProfileOutput | Omit<LifeSyncResponse, "mode">,
+  extra: Partial<LifeSyncResponse> = {}
+): LifeSyncResponse {
   return {
     remainingTimeT: out.remainingTimeT,
     isDead: out.isDead,
     lastCalculatedAt: out.lastCalculatedAt,
+    mode: extra.mode ?? "live",
+    playerId: extra.playerId,
   };
 }
 
@@ -32,10 +43,6 @@ function envPresent(): boolean {
   );
 }
 
-/**
- * User-scoped client (RLS applies). Use for auth.getUser() and for RPCs
- * granted to `authenticated` that read identity from auth.uid().
- */
 function createUserClient(accessToken: string): SupabaseClient {
   return createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -46,15 +53,6 @@ function createUserClient(accessToken: string): SupabaseClient {
       },
     }
   );
-}
-
-function mockSyncResponse(): LifeSyncResponse {
-  const now = new Date();
-  return {
-    remainingTimeT: 86_400, // 24h demo life
-    isDead: false,
-    lastCalculatedAt: now.toISOString(),
-  };
 }
 
 async function resolveAccessToken(req: NextRequest): Promise<string | null> {
@@ -79,6 +77,7 @@ async function syncLifeForUser(
         remainingTimeT: Number(row.remaining_time_t),
         isDead: Boolean(row.is_dead),
         lastCalculatedAt: new Date(row.last_calculated_at).toISOString(),
+        mode: "live",
       };
     }
   }
@@ -89,9 +88,63 @@ async function syncLifeForUser(
   );
 }
 
+type SyncBody = {
+  reset?: boolean;
+  revive?: LifeReviveKind;
+  displayName?: string;
+};
+
+async function sharedHandle(req: NextRequest): Promise<NextResponse> {
+  let body: SyncBody = {};
+  if (req.method === "POST") {
+    body = ((await req.json().catch(() => ({}))) as SyncBody) ?? {};
+  }
+
+  return withSharedPlayer(
+    req,
+    async ({ player, playerId, issued }) => {
+      try {
+        let next = player;
+        if (req.method === "POST" && body.reset) {
+          next = await resetPlayerLife(playerId);
+        } else if (
+          req.method === "POST" &&
+          (body.revive === "pack" || body.revive === "ad")
+        ) {
+          next = await revivePlayer(playerId, body.revive);
+        }
+        return respond(
+          req,
+          playerId,
+          issued,
+          jsonLife(next, { mode: "live", playerId })
+        );
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "sync failed";
+        const status = message.endsWith("when dead") ? 409 : 400;
+        return respond(req, playerId, issued, { error: message }, { status });
+      }
+    },
+    { displayName: body.displayName }
+  );
+}
+
 async function handle(req: NextRequest): Promise<NextResponse> {
+  if (sharedWorldActive()) {
+    return sharedHandle(req);
+  }
+
   if (!envPresent()) {
-    return NextResponse.json(mockSyncResponse());
+    return NextResponse.json(
+      jsonLife(
+        {
+          remainingTimeT: 86_400,
+          isDead: false,
+          lastCalculatedAt: new Date().toISOString(),
+        },
+        { mode: "mock" }
+      )
+    );
   }
 
   const token = await resolveAccessToken(req);
@@ -111,7 +164,7 @@ async function handle(req: NextRequest): Promise<NextResponse> {
 
   try {
     const life = await syncLifeForUser(userClient);
-    return NextResponse.json(jsonLife(life));
+    return NextResponse.json(jsonLife(life, { mode: "live", playerId: user.id }));
   } catch (err) {
     const message = err instanceof Error ? err.message : "sync failed";
     return NextResponse.json({ error: message }, { status: 500 });

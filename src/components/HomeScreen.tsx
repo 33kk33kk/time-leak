@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useI18n } from "@/components/I18nProvider";
 import { LifeClockText, useLife } from "@/components/LifeProvider";
+import { useWorld } from "@/components/WorldProvider";
 import { useBgm } from "@/components/BgmProvider";
 import { RankingBoard, type RankingBoardKind } from "@/components/RankingBoard";
 import { HomeRetentionBlocks } from "@/components/HomeRetentionBlocks";
@@ -97,6 +98,7 @@ export type HomeScreenProps = {
 export function HomeScreen({ active = true }: HomeScreenProps) {
   const { t, locale, setLocale } = useI18n();
   const life = useLife();
+  const world = useWorld();
   const bgm = useBgm();
   const [snatch, setSnatch] = useState<SnatchStats>({
     wins: 0,
@@ -253,13 +255,14 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
       mode: "mock" | "live";
       prices: MarketPriceRow[];
       rankings: RankingRow[];
+      snatchRankings?: RankingRow[];
+      playerId?: string;
     };
     setPrices(data.prices);
-    // Prefer a full mock top-100 board so the Home ranking frame feels real.
     setRankings(
-      data.mode === "mock" || data.rankings.length < 20
-        ? mockRankings(Math.floor(life.remainingTimeT))
-        : data.rankings.slice(0, 100)
+      data.mode === "live" && data.rankings.length > 0
+        ? data.rankings.slice(0, 100)
+        : mockRankings(Math.floor(life.remainingTimeT))
     );
     {
       const stats = readSnatchStats();
@@ -268,7 +271,11 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
         bestStreak: stats.bestWinStreak,
         winningsT: stats.winningsT,
       };
-      setSnatchRankings(mockSnatchRankings(you));
+      setSnatchRankings(
+        data.mode === "live" && data.snatchRankings && data.snatchRankings.length > 0
+          ? data.snatchRankings.slice(0, 100)
+          : mockSnatchRankings(you)
+      );
       setSnatchOutside(mockSnatchOutsideTop100(you));
     }
     setRankingsMode(data.mode);
@@ -281,13 +288,22 @@ export function HomeScreen({ active = true }: HomeScreenProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once when life hydrates; not every tick
   }, [life.ready]);
 
+  useEffect(() => {
+    if (!life.ready || !active) return;
+    const id = window.setInterval(() => {
+      void loadMarket();
+    }, 8_000);
+    return () => window.clearInterval(id);
+  }, [life.ready, active, loadMarket]);
+
   const incomeT = hourlyIncomeT(life.holdings, prices);
 
   const highlightId =
-    rankingsMode === "mock" || rankingsMode == null
+    world.playerId ||
+    (rankingsMode === "mock" || rankingsMode == null
       ? MOCK_DEMO_USER_ID
-      : rankings.find((r) => r.displayName === "You")?.userId ??
-        MOCK_DEMO_USER_ID;
+      : rankings.find((r) => r.userId === world.playerId)?.userId ??
+        MOCK_DEMO_USER_ID);
 
   const activeRankings =
     rankingKind === "assets" ? rankings : snatchRankings;

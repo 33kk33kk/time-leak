@@ -18,6 +18,9 @@ import {
 } from "@/lib/formatDuration";
 import {
   INITIAL_LIFE_SECONDS,
+  REVIVE_AD_SECONDS,
+  REVIVE_PACK_SECONDS,
+  type LifeReviveKind,
   clearDeadline,
   clearHoldings,
   deadlineFromRemaining,
@@ -38,6 +41,7 @@ import {
 import { clearPrestige } from "@/lib/prestige";
 import { isTimePactActive } from "@/lib/inventory";
 import { shouldShowTutorial } from "@/lib/firstTutorial";
+import { useWorld } from "@/components/WorldProvider";
 
 /** Fired when wall-clock drain begins after first-run tutorial skip/complete. */
 export const LIFE_STARTED_EVENT = "time-leak:life-started";
@@ -70,8 +74,8 @@ type LifeContextValue = {
   setHoldings: (holdings: PersistedHoldings) => void;
   /** Death reset — fresh 24h mock life. */
   resetAfterDeath: () => void;
-  /** Mock revive pack — keep progress, restore life seconds. */
-  reviveFromDeath: (seconds: number) => void;
+  /** Death revive pack/ad — keep progress, restore a server-capped amount. */
+  reviveFromDeath: (kind: LifeReviveKind) => void;
   /**
    * Soft display ms — same as remainingMs for non-chip consumers.
    * HUD uses `LifeClockText` (real h/m/s + random decimals).
@@ -158,6 +162,7 @@ export type LifeProviderProps = {
 };
 
 export function LifeProvider({ accessToken, children }: LifeProviderProps) {
+  const world = useWorld();
   holdIfTutorial();
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -268,17 +273,29 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
     applyDeadline(fresh, true);
     setHoldings(holdingsFresh);
     setError(null);
-    setMode("mock");
+    setMode("live");
+    void fetch("/api/life/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({ reset: true }),
+    }).catch(() => undefined);
   }, [applyDeadline, setHoldings]);
 
   const reviveFromDeath = useCallback(
-    (seconds: number) => {
-      const add = Math.max(60, Math.floor(seconds));
+    (kind: LifeReviveKind) => {
+      const add = kind === "pack" ? REVIVE_PACK_SECONDS : REVIVE_AD_SECONDS;
       pauseAtMs = null;
       writeStoredPauseAt(null);
       setLifePaused(false);
       applyDeadline(Date.now() + add * 1_000, true);
       setError(null);
+      void fetch("/api/life/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ revive: kind }),
+      }).catch(() => undefined);
     },
     [applyDeadline]
   );
@@ -300,8 +317,9 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
     }
   }, []);
 
-  // Hydrate from localStorage first; only bootstrap 24h on first visit.
+  // Hydrate from localStorage first; shared world overwrites once the cookie exists.
   useEffect(() => {
+    if (!world.ready) return;
     let cancelled = false;
 
     (async () => {
@@ -314,40 +332,10 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
         applyDeadline(storedDeadline, false);
         setMode("mock");
         setReady(true);
-
-        try {
-          const headers: HeadersInit = {};
-          if (accessToken) {
-            headers.Authorization = `Bearer ${accessToken}`;
-          }
-          const res = await fetch("/api/life/sync", {
-            method: "POST",
-            headers,
-            cache: "no-store",
-          });
-          if (!res.ok || cancelled) return;
-          const data = (await res.json()) as {
-            remainingTimeT: number;
-            isDead: boolean;
-            lastCalculatedAt: string;
-            mode?: "mock" | "live";
-          };
-          if (accessToken && data && !("error" in data) && pauseAtMs == null) {
-            syncFromServer({
-              remainingTimeT: data.remainingTimeT,
-              lastCalculatedAt: data.lastCalculatedAt,
-              isDead: data.isDead,
-              mode: "live",
-            });
-          }
-        } catch {
-          /* keep local */
-        }
-        return;
       }
 
       try {
-        const headers: HeadersInit = {};
+        const headers: HeadersInit = { "Content-Type": "application/json" };
         if (accessToken) {
           headers.Authorization = `Bearer ${accessToken}`;
         }
@@ -361,14 +349,12 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
             error?: string;
           } | null;
           if (!cancelled) {
-            if (res.status === 401 || !accessToken) {
+            if (storedDeadline == null || !wasBootstrapped()) {
               const fresh = Date.now() + INITIAL_LIFE_SECONDS * 1_000;
               applyDeadline(fresh, true);
-              setMode("mock");
-              setReady(true);
-              return;
             }
-            setError(body?.error ?? `sync failed (${res.status})`);
+            setMode("mock");
+            setError(res.status === 401 ? null : body?.error ?? null);
             setReady(true);
           }
           return;
@@ -377,20 +363,32 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
           remainingTimeT: number;
           isDead: boolean;
           lastCalculatedAt: string;
+          mode?: "mock" | "live";
         };
         if (cancelled) return;
-        const next = deadlineFromRemaining(
-          data.remainingTimeT,
-          Date.now(),
-          data.lastCalculatedAt
-        );
-        applyDeadline(next, true);
-        setMode(accessToken ? "live" : "mock");
+        if (data.mode === "live" && pauseAtMs == null) {
+          syncFromServer({
+            remainingTimeT: data.remainingTimeT,
+            lastCalculatedAt: data.lastCalculatedAt,
+            isDead: data.isDead,
+            mode: "live",
+          });
+        } else if (storedDeadline == null || !wasBootstrapped()) {
+          const next = deadlineFromRemaining(
+            data.remainingTimeT,
+            Date.now(),
+            data.lastCalculatedAt
+          );
+          applyDeadline(next, true);
+          setMode(data.mode ?? "mock");
+        }
         setReady(true);
       } catch {
         if (cancelled) return;
-        const fresh = Date.now() + INITIAL_LIFE_SECONDS * 1_000;
-        applyDeadline(fresh, true);
+        if (storedDeadline == null || !wasBootstrapped()) {
+          const fresh = Date.now() + INITIAL_LIFE_SECONDS * 1_000;
+          applyDeadline(fresh, true);
+        }
         setMode("mock");
         setError(null);
         setReady(true);
@@ -400,7 +398,39 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
     return () => {
       cancelled = true;
     };
-  }, [accessToken, applyDeadline, syncFromServer]);
+  }, [accessToken, applyDeadline, syncFromServer, world.ready]);
+
+  useEffect(() => {
+    if (!ready || mode !== "live") return;
+    const id = window.setInterval(() => {
+      void fetch("/api/life/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+      })
+        .then(async (res) => {
+          if (!res.ok) return;
+          const data = (await res.json()) as {
+            remainingTimeT: number;
+            isDead: boolean;
+            lastCalculatedAt: string;
+            mode?: "mock" | "live";
+          };
+          if (data.mode !== "live" || pauseAtMs != null) return;
+          const localT = remainingFromDeadline(deadlineRef.current).remainingTimeT;
+          const diff = localT - data.remainingTimeT;
+          if (Math.abs(diff) < 2.5) return;
+          syncFromServer({
+            remainingTimeT: data.remainingTimeT,
+            lastCalculatedAt: data.lastCalculatedAt,
+            isDead: data.isDead,
+            mode: "live",
+          });
+        })
+        .catch(() => undefined);
+    }, 20_000);
+    return () => window.clearInterval(id);
+  }, [ready, mode, syncFromServer]);
 
   // Coarse 1Hz tick for tree consumers (Invest cash, Snatch lobby, map).
   // HUD uses LifeClockText (real h/m/s + random decimals).

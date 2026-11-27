@@ -14,6 +14,11 @@ export const LIFE_DEADLINE_KEY = "time-leak.deadlineEpochMs";
 export const LIFE_HOLDINGS_KEY = "time-leak.holdings";
 export const LIFE_BOOTSTRAPPED_KEY = "time-leak.bootstrapped";
 export const INITIAL_LIFE_SECONDS = 86_400;
+/** Death revive pack (keep progress). Server-capped; not client-chosen. */
+export const REVIVE_PACK_SECONDS = 4 * 3600;
+/** Rewarded-ad revive. Server-capped; not client-chosen. */
+export const REVIVE_AD_SECONDS = 2 * 3600;
+export type LifeReviveKind = "pack" | "ad";
 
 export type PersistedHoldings = Record<AssetId, number>;
 

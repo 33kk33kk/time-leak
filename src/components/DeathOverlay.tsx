@@ -13,9 +13,6 @@ import { isFirstSession } from "@/lib/playLoop";
 import { playMockRewardedAd } from "@/lib/mockRewardedAd";
 import { haptic } from "@/lib/haptics";
 
-const REVIVE_PACK_T = 4 * 3600;
-const REVIVE_AD_T = 2 * 3600;
-
 export function DeathOverlay() {
   const { t } = useI18n();
   const life = useLife();
@@ -27,9 +24,9 @@ export function DeathOverlay() {
   if (!life.ready || !life.isDead) return null;
   if (isSnatchDeathDeferred()) return null;
 
-  function revive(seconds: number) {
+  function revive(kind: "pack" | "ad") {
     haptic(20);
-    life.reviveFromDeath(seconds);
+    life.reviveFromDeath(kind);
   }
 
   return (
@@ -83,7 +80,7 @@ export function DeathOverlay() {
           <button
             type="button"
             disabled={busy}
-            onClick={() => revive(REVIVE_PACK_T)}
+            onClick={() => revive("pack")}
             className="border border-current/45 bg-black/25 px-7 py-3 text-sm font-semibold tracking-[0.08em] transition hover:bg-black/40 active:scale-[0.98] disabled:opacity-40"
           >
             {t("deathRevivePack")}
@@ -96,7 +93,7 @@ export function DeathOverlay() {
               setBusy(true);
               void playMockRewardedAd(1200).then((ok) => {
                 setBusy(false);
-                if (ok) revive(REVIVE_AD_T);
+                if (ok) revive("ad");
               });
             }}
             className="border border-current/30 bg-black/15 px-7 py-3 text-sm font-semibold tracking-[0.08em] disabled:opacity-40"

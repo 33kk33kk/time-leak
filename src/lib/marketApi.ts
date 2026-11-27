@@ -13,6 +13,9 @@ export type MarketResponse = {
   prices: MarketPriceRow[];
   holdings: { assetId: AssetId; amount: number }[];
   rankings: RankingRow[];
+  snatchRankings?: RankingRow[];
+  playerId?: string;
+  displayName?: string;
   tradeNote: string;
 };
 

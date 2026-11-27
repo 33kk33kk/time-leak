@@ -18,6 +18,12 @@ import {
   resolveAccessToken,
   supabaseEnvPresent,
 } from "@/lib/supabaseServer";
+import { marketSnapshot } from "@/lib/world/engine";
+import {
+  respond,
+  sharedWorldActive,
+  withSharedPlayer,
+} from "@/lib/world/request";
 
 export type { MarketResponse };
 
@@ -152,7 +158,30 @@ async function liveMarket(
   return NextResponse.json(body);
 }
 
+async function sharedMarket(req: NextRequest): Promise<NextResponse> {
+  return withSharedPlayer(req, async ({ playerId, issued }) => {
+    const snap = await marketSnapshot(playerId);
+    const body: MarketResponse = {
+      mode: "live",
+      remainingTimeT: snap.remainingTimeT,
+      isDead: snap.isDead,
+      lastCalculatedAt: snap.lastCalculatedAt,
+      prices: snap.prices,
+      holdings: snap.holdings,
+      rankings: snap.rankings,
+      snatchRankings: snap.snatchRankings,
+      playerId: snap.playerId,
+      displayName: snap.displayName,
+      tradeNote: TRADE_NOTE,
+    };
+    return respond(req, playerId, issued, body);
+  });
+}
+
 export async function GET(req: NextRequest): Promise<NextResponse> {
+  if (sharedWorldActive()) {
+    return sharedMarket(req);
+  }
   if (!supabaseEnvPresent()) {
     return NextResponse.json(mockMarketResponse());
   }
