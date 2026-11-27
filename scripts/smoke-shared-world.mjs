@@ -12,11 +12,25 @@ function cookieJar() {
     header() {
       return cookies.join("; ");
     },
+    plant(name, value) {
+      const idx = cookies.findIndex((c) => c.startsWith(`${name}=`));
+      const pair = `${name}=${value}`;
+      if (idx >= 0) cookies[idx] = pair;
+      else cookies.push(pair);
+    },
     absorb(res) {
       const raw = res.headers.getSetCookie?.() ?? [];
       for (const line of raw) {
         const pair = line.split(";")[0];
-        if (pair) cookies.push(pair);
+        if (!pair) continue;
+        const name = pair.split("=")[0];
+        const idx = cookies.findIndex((c) => c.startsWith(`${name}=`));
+        const deleted =
+          /(?:^|;)\s*max-age=0(?:;|$)/i.test(line) ||
+          pair === `${name}=` ||
+          pair === `${name}=""`;
+        if (idx >= 0) cookies.splice(idx, 1);
+        if (!deleted) cookies.push(pair);
       }
     },
   };
@@ -78,9 +92,10 @@ assert(
 const mkt = await req(a, "/api/market");
 assert(mkt.json.mode === "live", "market not live");
 assert(Array.isArray(mkt.json.prices) && mkt.json.prices.length > 0, "no prices");
+assert(mkt.json.playerId === sessA.json.playerId, "market session drifted");
 assert(
-  mkt.json.rankings.some((r) => r.userId === sessA.json.playerId),
-  "A missing from rankings"
+  (mkt.json.snatchRankings || []).some((r) => r.userId === sessA.json.playerId),
+  "A missing from snatch rankings"
 );
 
 const trade = await req(a, "/api/trade", {
@@ -117,7 +132,11 @@ const cheatRevive = await req(a, "/api/life/sync", {
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify({ revive: "pack" }),
 });
-assert(cheatRevive.res.status === 409, `alive revive ${cheatRevive.res.status}`);
+assert(cheatRevive.res.ok, `revive ignored ${cheatRevive.res.status}`);
+assert(
+  Math.abs(cheatRevive.json.remainingTimeT - lifeAfterBuy) < 5,
+  `revive applied (${cheatRevive.json.remainingTimeT})`
+);
 
 const lifeAfterCheat = await req(a, "/api/life/sync", { method: "POST" });
 assert(
@@ -216,6 +235,37 @@ assert(
   fakeDeath.json?.endReason !== "life_death",
   "forged opponent death paid out"
 );
+
+const thief = cookieJar();
+thief.plant("time_leak_pid", sessA.json.playerId);
+const stolen = await req(thief, "/api/life/sync", { method: "POST" });
+assert(stolen.res.ok, `thief life ${stolen.res.status}`);
+assert(
+  stolen.json.playerId !== sessA.json.playerId,
+  "copied player id took over account"
+);
+assert(
+  Math.abs(stolen.json.remainingTimeT - 86_400) < 5,
+  "thief inherited victim life"
+);
+
+const rater = cookieJar();
+const raterSess = await req(rater, "/api/world/session", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ displayName: "レート" }),
+});
+await req(rater, "/api/snatch/queue", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ stakeT: 1800, rating: 9999 }),
+});
+const mktRate = await req(rater, "/api/market");
+const rateRow = (mktRate.json.snatchRankings || []).find(
+  (r) => r.userId === raterSess.json.playerId
+);
+assert(rateRow, "rater missing from snatch board");
+assert(rateRow.snatchRating !== 9999, "client snatch rating persisted");
 
 console.log("ok: two players, shared life/market/faction/snatch");
 console.log(`  A=${sessA.json.playerId} B=${sessB.json.playerId}`);

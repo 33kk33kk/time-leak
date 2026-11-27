@@ -1,53 +1,104 @@
 /**
- * Cookie-issued player identity for the shared world (no Supabase Auth).
+ * Cookie-issued session for the shared world (no Supabase Auth).
+ * The browser holds an opaque session token, never the player UUID.
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { sql } from "@/lib/world/db";
 
+export const SESSION_COOKIE = "time_leak_sid";
+/** Legacy forgeable player-id cookie — always cleared. */
 export const PLAYER_COOKIE = "time_leak_pid";
 
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SESSION_RE = /^[0-9a-f]{64}$/i;
 
-export function isPlayerId(value: string | undefined | null): value is string {
-  return Boolean(value && UUID_RE.test(value));
+export function isSessionToken(value: string | undefined | null): value is string {
+  return Boolean(value && SESSION_RE.test(value));
 }
 
-export function readPlayerCookie(req: NextRequest): string | null {
-  const raw = req.cookies.get(PLAYER_COOKIE)?.value?.trim() ?? "";
-  return isPlayerId(raw) ? raw : null;
+export function issueSessionToken(): string {
+  return (
+    crypto.randomUUID().replaceAll("-", "") +
+    crypto.randomUUID().replaceAll("-", "")
+  );
 }
 
-export function issuePlayerId(): string {
-  return crypto.randomUUID();
+export function readSessionCookie(req: NextRequest): string | null {
+  const raw = req.cookies.get(SESSION_COOKIE)?.value?.trim() ?? "";
+  return isSessionToken(raw) ? raw : null;
 }
 
-export type ResolvedPlayerId = {
+export type ResolvedSession = {
   playerId: string;
+  token: string;
   issued: boolean;
 };
 
-export function resolvePlayerId(req: NextRequest): ResolvedPlayerId {
-  const existing = readPlayerCookie(req);
-  if (existing) return { playerId: existing, issued: false };
-  return { playerId: issuePlayerId(), issued: true };
+export async function lookupSessionPlayerId(
+  token: string
+): Promise<string | null> {
+  const rows = await sql<{ player_id: string }>(
+    "select player_id from player_sessions where id = $1",
+    [token]
+  );
+  return rows[0]?.player_id ?? null;
 }
 
-export function attachPlayerCookie(
+export async function insertPlayerSession(
+  token: string,
+  playerId: string
+): Promise<void> {
+  await sql(
+    `insert into player_sessions (id, player_id)
+     values ($1, $2)
+     on conflict (id) do nothing`,
+    [token, playerId]
+  );
+}
+
+export async function resolveWorldSession(
+  req: NextRequest
+): Promise<ResolvedSession> {
+  const token = readSessionCookie(req);
+  if (token) {
+    const playerId = await lookupSessionPlayerId(token);
+    if (playerId) return { playerId, token, issued: false };
+  }
+  return {
+    playerId: crypto.randomUUID(),
+    token: issueSessionToken(),
+    issued: true,
+  };
+}
+
+function cookieBase(req: NextRequest) {
+  return {
+    httpOnly: true,
+    sameSite: "lax" as const,
+    path: "/",
+    secure: req.nextUrl.protocol === "https:",
+  };
+}
+
+export function attachSessionCookie(
   req: NextRequest,
   res: NextResponse,
-  playerId: string,
+  token: string,
   issued: boolean
 ): NextResponse {
-  if (!issued) return res;
+  if (issued) {
+    res.cookies.set({
+      name: SESSION_COOKIE,
+      value: token,
+      ...cookieBase(req),
+      maxAge: 60 * 60 * 24 * 365,
+    });
+  }
   res.cookies.set({
     name: PLAYER_COOKIE,
-    value: playerId,
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 365,
-    secure: req.nextUrl.protocol === "https:",
+    value: "",
+    ...cookieBase(req),
+    maxAge: 0,
   });
   return res;
 }
@@ -55,10 +106,9 @@ export function attachPlayerCookie(
 export function jsonWithPlayer<T>(
   req: NextRequest,
   body: T,
-  playerId: string,
-  issued: boolean,
+  _playerId: string,
+  _issued: boolean,
   init?: { status?: number }
 ): NextResponse {
-  const res = NextResponse.json(body, init);
-  return attachPlayerCookie(req, res, playerId, issued);
+  return NextResponse.json(body, init);
 }

@@ -91,13 +91,12 @@ export async function POST(req: NextRequest) {
           Math.floor(player.remainingTimeT),
           player.isDead
         );
-        let match = createMockMatch(playerId, stakeT, { rating });
+        let match = createMockMatch(playerId, stakeT, {
+          rating: player.snatchRating,
+        });
         if (simulateOpponent) {
           simulateMockOpponent(match.id);
           match = lockBothMockStakes(match.id);
-        }
-        if (insuranceArmed) {
-          match = armMockInsurance(match.id, playerId, true);
         }
         await persistSnatchMatch(match.id);
         const synced = await syncPlayerBalanceFromStore(playerId);

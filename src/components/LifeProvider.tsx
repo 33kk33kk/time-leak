@@ -290,12 +290,6 @@ export function LifeProvider({ accessToken, children }: LifeProviderProps) {
       setLifePaused(false);
       applyDeadline(Date.now() + add * 1_000, true);
       setError(null);
-      void fetch("/api/life/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        cache: "no-store",
-        body: JSON.stringify({ revive: kind }),
-      }).catch(() => undefined);
     },
     [applyDeadline]
   );

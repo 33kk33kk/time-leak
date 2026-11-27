@@ -7,8 +7,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import type { LifeProfileOutput } from "@/lib/applyLifeDrain";
-import { resetPlayerLife, revivePlayer } from "@/lib/world/engine";
-import type { LifeReviveKind } from "@/lib/lifePersistence";
+import { resetPlayerLife } from "@/lib/world/engine";
 import {
   respond,
   sharedWorldActive,
@@ -90,7 +89,6 @@ async function syncLifeForUser(
 
 type SyncBody = {
   reset?: boolean;
-  revive?: LifeReviveKind;
   displayName?: string;
 };
 
@@ -107,11 +105,6 @@ async function sharedHandle(req: NextRequest): Promise<NextResponse> {
         let next = player;
         if (req.method === "POST" && body.reset) {
           next = await resetPlayerLife(playerId);
-        } else if (
-          req.method === "POST" &&
-          (body.revive === "pack" || body.revive === "ad")
-        ) {
-          next = await revivePlayer(playerId, body.revive);
         }
         return respond(
           req,

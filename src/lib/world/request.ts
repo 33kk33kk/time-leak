@@ -7,9 +7,10 @@ import {
   withWorldLock,
 } from "@/lib/world/engine";
 import {
-  attachPlayerCookie,
+  attachSessionCookie,
+  insertPlayerSession,
   jsonWithPlayer,
-  resolvePlayerId,
+  resolveWorldSession,
 } from "@/lib/world/identity";
 
 export function sharedWorldActive(): boolean {
@@ -26,13 +27,20 @@ export async function withSharedPlayer(
   opts?: { displayName?: string }
 ): Promise<NextResponse> {
   return withWorldLock(async () => {
-    const { playerId, issued } = resolvePlayerId(req);
+    const session = await resolveWorldSession(req);
     await hydrateSnatchFromDb();
-    const player = await ensurePlayer(playerId, {
+    const player = await ensurePlayer(session.playerId, {
       displayName: opts?.displayName,
     });
-    const res = await fn({ player, playerId, issued });
-    return attachPlayerCookie(req, res, playerId, issued);
+    if (session.issued) {
+      await insertPlayerSession(session.token, player.id);
+    }
+    const res = await fn({
+      player,
+      playerId: player.id,
+      issued: session.issued,
+    });
+    return attachSessionCookie(req, res, session.token, session.issued);
   });
 }
 
